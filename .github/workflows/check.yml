@@ -1,0 +1,9 @@
+name: check
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  company-check:
+    uses: constantum-group/claude-files/.github/workflows/company-check.yml@main
