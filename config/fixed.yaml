@@ -1,12 +1,12 @@
 # Fixed pipeline. It starts with the baseline values; milestone 7 (fixes) changes them.
 # The model, effort and token settings stay the same as the baseline, so that the comparison is fair.
-chunk_size_tokens: 1000
-chunk_overlap_tokens: 100
-top_k: 4
-embedding_model: text-embedding-3-small
-answer_model: claude-haiku-5-5
-answer_effort: medium
-answer_max_tokens: 4096
-judge_model: gpt-6-luna
-judge_effort: medium
-judge_max_tokens: 2048
+chunk_size_tokens: 1000  # common default for a first RAG build
+chunk_overlap_tokens: 100  # common default for a first RAG build
+top_k: 4  # common default for a first RAG build
+embedding_model: text-embedding-3-small  # D-new-setup-06: low cost, no shutdown announced
+answer_model: claude-haiku-5-5  # D-new-setup-06: pinned snapshot, lowest cost
+answer_effort: medium  # D-new-setup-10: provider default; replaces temperature 0
+answer_max_tokens: 4096  # D-new-setup-10: thinking counts toward the limit
+judge_model: gpt-6-luna  # D-new-setup-06: other model family than the answer model
+judge_effort: medium  # D-new-setup-10: provider default
+judge_max_tokens: 2048  # D-new-setup-10: a label and a short reason fit
