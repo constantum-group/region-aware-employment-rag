@@ -1,0 +1,22 @@
+# Secrets
+.env
+*.key
+
+# Python
+__pycache__/
+.venv/
+
+# Caches, logs and temporary results
+cache/
+logs/
+results/tmp/
+
+# Private project files (they are kept in the private company records)
+RULES.md
+STATE.md
+CONTRIBUTING.md
+handovers/
+2026-11-rag-demo/
+
+# Personal Claude Code settings
+.claude/settings.local.json
