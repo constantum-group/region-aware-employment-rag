@@ -1,6 +1,6 @@
 # ARCHITECTURE
 
-Change this file in the same commit as the code that it describes. Status: planned design. No code exists yet.
+Change this file in the same commit as the code that it describes. Status: the skeleton and the settings loader exist. Other modules are planned.
 
 ## 1. Layout
 
@@ -37,10 +37,10 @@ region-aware-employment-rag/
 ## 2. Module contracts
 
 ### 2.1 Settings (`src/ragdemo/settings.py`)
-- Input: a version name (`baseline`, `fix1`…`fix4`, `fixed`). The loader reads `config/<version>.yaml` and the environment (`.env`).
-- Output: one validated, read-only settings object.
-- Errors: the loader stops with `settings: <cause>` when the config file is missing, a key is missing or unknown, a value has the wrong type or range, or the API key is not set.
-- Limits: no default for a missing key. The startup log prints each parameter (name and value), never the API key.
+- Input: a version name (`baseline`, `fix1`…`fix4`, `fixed`). `load(version)` reads `config/<version>.yaml` and the environment variables `OPENAI_API_KEY` and `ANTHROPIC_API_KEY` (from the shell, or from `.env`; the shell value wins).
+- Output: one read-only `Settings` object: `version`, `config_path`, `config` (the parameters of §5), and the two keys (not shown in its `repr`).
+- Errors: `SettingsError` with the text `settings: <cause>` when the config file is missing, the file is not a mapping, a key is missing or unknown, a value has the wrong type or range, `chunk_overlap_tokens` is not smaller than `chunk_size_tokens`, or an API key is not set.
+- Limits: no default for a missing key. Types are strict (`"1000"` is not an integer). The log (logger `ragdemo.settings`, level INFO) gives each parameter as `name=value`, never an API key.
 
 ### 2.2 Pipeline interface (`src/ragdemo/pipeline.py`)
 
@@ -97,10 +97,13 @@ Each parameter is in `config/*.yaml`, in this table, and in the startup log.
 | `chunk_size_tokens` | 1000 | Common default for a first RAG build. |
 | `chunk_overlap_tokens` | 100 | Common default for a first RAG build. |
 | `top_k` | 4 | Common default for a first RAG build. |
-| `embedding_model` | open (D-new-setup-06) | — |
-| `answer_model` | open (D-new-setup-06) | — |
-| `judge_model` | open (D-new-setup-06) | — |
-| `temperature` | 0 | Repeatable answers for the evaluation. |
+| `embedding_model` | `text-embedding-3-small` | D-new-setup-06: low cost, no shutdown announced, common first-build choice. |
+| `answer_model` | `claude-haiku-5-5` | D-new-setup-06: pinned snapshot, lowest cost. |
+| `answer_effort` | `medium` | D-new-setup-10: provider default; replaces temperature 0. |
+| `answer_max_tokens` | 4096 | D-new-setup-10: thinking counts toward the limit, so leave room. |
+| `judge_model` | `gpt-6-luna` | D-new-setup-06: different model family from the answer model, lowest cost. |
+| `judge_effort` | `medium` | D-new-setup-10: provider default. |
+| `judge_max_tokens` | 2048 | D-new-setup-10: a judge label and a short reason fit. |
 
 ## 6. Commands (`make` targets)
 `install`, `test`, `lint`, `ingest`, `chunk VERSION=`, `index VERSION=`, `ask`, `validate-questions`, `run VERSION= SET=`, `eval VERSION= SET=`, `compare A= B= SET=`, `costs`, `app`.
