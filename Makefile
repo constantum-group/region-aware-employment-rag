@@ -5,11 +5,11 @@ install:
 	uv sync --locked
 
 test:
-	uv run pytest
+	uv run --locked pytest
 
 lint:
-	uv run ruff check .
-	uv run ruff format --check .
+	uv run --locked ruff check .
+	uv run --locked ruff format --check .
 
 # The targets below are added in later milestones. Until then they stop with an error.
 ingest:
