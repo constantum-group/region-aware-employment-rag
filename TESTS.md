@@ -14,7 +14,7 @@ ID format: `T-<module>-NN`, for example `T-settings-01`.
 
 ## Test entries
 
-The contributor approves each test list before Claude writes the entries. Approved: 2026-11-27 (T-skeleton-01, T-settings-01 to 09, L-setup-01, L-setup-02).
+The contributor approves each test list before Claude writes the entries. Approved: 2026-11-27 (T-skeleton-01, T-settings-01 to 11, L-setup-01, L-setup-02).
 
 | ID | Requirement | Input | Expected result | Level |
 |---|---|---|---|---|
@@ -27,6 +27,8 @@ The contributor approves each test list before Claude writes the entries. Approv
 | T-settings-06 | Settings contract: wrong type or range | `top_k` 0; `chunk_size_tokens` "1000"; overlap 1000; `answer_effort` "none"; `judge_max_tokens` -1 | `SettingsError` that names the key, for each input | unit |
 | T-settings-07 | Settings contract: API key not set | Each of `OPENAI_API_KEY`, `ANTHROPIC_API_KEY` removed | `SettingsError` that names the variable | unit |
 | T-settings-08 | Startup log; no secrets in logs | `load("baseline")` with fake keys | The log has each `name=value`; no key in the log or in `repr` | unit |
+| T-settings-10 | Settings contract: file not readable as a mapping | `baseline.yaml` with invalid YAML; with a list | `SettingsError` that names `baseline.yaml`, for each input | unit |
+| T-settings-11 | Settings contract: the shell value wins | `OPENAI_API_KEY` in the shell and a different value in `.env` | The settings hold the shell value | unit |
 | T-settings-09 | `.env.example` documents the environment | `.env.example` | Its variables equal `OPENAI_API_KEY` and `ANTHROPIC_API_KEY`, with empty values | unit |
 
 ## Live checklist

@@ -96,7 +96,12 @@ def load(
 
 
 def _parse_config(path: Path) -> PipelineConfig:
-    raw: Any = yaml.safe_load(path.read_text(encoding="utf-8"))
+    try:
+        raw: Any = yaml.safe_load(path.read_text(encoding="utf-8"))
+    except yaml.YAMLError as error:
+        raise SettingsError(
+            f"settings: {path.name} is not valid YAML: {error}"
+        ) from error
     if not isinstance(raw, dict):
         raise SettingsError(
             f"settings: {path.name} must hold a mapping of parameter names to values"

@@ -110,6 +110,22 @@ def test_missing_api_key_fails(monkeypatch, fake_keys, no_env_file, missing):
         load("baseline", env_file=no_env_file)
 
 
+@pytest.mark.parametrize("text", ["top_k: [4, 6\n", "- top_k\n- 4\n"])
+def test_unreadable_config_fails(tmp_path, fake_keys, no_env_file, text):
+    """T-settings-10: bad YAML or a non-mapping stops with an error naming the file."""
+    (tmp_path / "baseline.yaml").write_text(text, encoding="utf-8")
+    with pytest.raises(SettingsError, match=r"settings: baseline\.yaml"):
+        load("baseline", config_dir=tmp_path, env_file=no_env_file)
+
+
+def test_shell_key_wins_over_env_file(tmp_path, fake_keys):
+    """T-settings-11: an API key set in the shell wins over the same key in .env."""
+    env_file = tmp_path / ".env"
+    env_file.write_text("OPENAI_API_KEY=sk-from-env-file\n", encoding="utf-8")
+    loaded = load("baseline", env_file=env_file)
+    assert loaded.openai_api_key == FAKE_OPENAI_KEY
+
+
 def test_log_has_parameters_and_no_keys(caplog, fake_keys, no_env_file):
     """T-settings-08: the startup log lists each parameter and never an API key."""
     caplog.set_level(logging.INFO, logger=settings.__name__)
