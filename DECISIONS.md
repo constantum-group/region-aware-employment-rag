@@ -49,9 +49,39 @@ IDs: "D-NNN" on `main`. "D-new-<feature>-NN" on a branch. The owner gives the fi
 ### D-new-setup-07: Code licence for our own code (MIT or Apache-2.0)
 - Status: OPEN. `main` has no `LICENSE` file yet.
 
+### D-new-ci-01: Where CI runs — the company `check` command, with uv from `pipx run`
+- Status: PROPOSED 2026-11-27 (branch `ci/lint-tests-ci`).
+- Facts:
+  - The company workflow runs on `ubuntu-latest`, runs `bash -c "<check>"`, and installs no Python tools [verified, `constantum-group/claude-files` `.github/workflows/company-check.yml`, 2026-11-27].
+  - The Ubuntu 24.04 runner has `make` 4.3, `pipx` 1.16.7 and Python 3.12.3, and has no uv [verified, `actions/runner-images` `images/ubuntu/Ubuntu2404-Readme.md`, image 20261122.23.1, 2026-11-27].
+- Decision: `check` in `.claude/claude-files.json` is `export UV="pipx run --spec uv==0.13.9 uv" && make install && bash check.sh unit`. The `Makefile` calls `$(UV)` (default `uv`, `?=` reads the environment), so the same targets run locally and in CI. uv 0.13.9 is the version that wrote `uv.lock` (lock `revision = 5`) [run, 2026-11-27].
+- Options:
+  - (a) This decision: no new workflow file.
+  - (b) A new `.github/workflows/ci.yml` with `astral-sh/setup-uv`. It does not remove the problem: `check` must be set, and the company job runs it without uv.
+  - (c) Ask for a uv step in the company workflow. That changes a company file for one project.
+- Weak points: the `check` text is long. The CI uv version is pinned in `check`, and each contributor installs uv on their own. A uv older than 0.13.9 can possibly not read lock `revision = 5` [unknown]. The company build-check hook also runs `check` on each contributor laptop, so the laptop needs `make` and `pipx` on PATH.
+- Test that can show it is wrong: L-ci-01. The `check` workflow is not green on the pull request.
+- Reason (owner): ______
+
+### D-new-ci-02: Secret scan — gitleaks in pre-commit and in the company CI
+- Status: PROPOSED 2026-11-27 (branch `ci/lint-tests-ci`).
+- Facts:
+  - The company workflow already runs gitleaks 8.21.2 on the full history at each push [verified, `company-check.yml`, 2026-11-27].
+  - gitleaks is MIT [reported, GitHub repository metadata, 2026-11-27]. The pre-commit hook `gitleaks` at `v8.21.2` runs `gitleaks protect --staged` [verified, `.pre-commit-hooks.yaml` at `v8.21.2`, 2026-11-27]. The hook does not use the gitleaks GitHub Action, so the Action licence key question does not apply.
+- Decision: the pre-commit hook `gitleaks` at `v8.21.2` (the same version as the company CI) blocks a commit with a secret. The company CI scans the history. The owner turns on GitHub secret scanning and push protection in the repository settings (brief rule 6).
+- Options: (a) this decision; (b) GitHub secret scanning and push protection only (no local block before the commit).
+- Weak points: the hook is `language: golang`, so pre-commit downloads a Go toolchain into its cache at the first commit. A contributor can skip the hook with `--no-verify`. The CI scan and push protection stay as the second and third checks.
+- Test that can show it is wrong: L-ci-02. The fake key commit is made.
+- Reason (owner): ______
+
 ## Easy to reverse
 - D-new-setup-08: `make` is the command entry point. `check.sh` (from the CI setup) calls the `make` targets.
 - D-new-setup-09: Fact labels are [verified], [reported], [run], [unknown], with a source and a date.
 - D-new-setup-11: Settings libraries: pydantic 2 (MIT), PyYAML (MIT), python-dotenv (BSD-3-Clause). Build backend: uv_build (MIT OR Apache-2.0). Dev tools: pytest (MIT), ruff (MIT). Versions pinned in `pyproject.toml`; licences checked on PyPI, 2026-11-27.
 - D-new-setup-12: `config/fixed.yaml` starts with the baseline values. Milestone 7 changes them.
 - D-new-setup-13: `make` targets of later milestones exist now and stop with "not implemented yet".
+- D-new-ci-03: Dev tool pre-commit 4.7.0 (MIT), pinned in `pyproject.toml`. New locked packages: cfgv (MIT), distlib (PSF-2.0), filelock (MIT), identify (MIT), nodeenv (BSD; PyPI gives only the classifier "BSD License"), platformdirs (MIT), python-discovery (MIT), virtualenv (MIT). Licences checked on PyPI, 2026-11-27.
+- D-new-ci-04: The pre-commit ruff hooks are `local` hooks that call `uv run --locked ruff`, so they use the ruff version of `uv.lock` (no second pin).
+- D-new-ci-05: Test levels are the pytest markers `model` and `sim` (`--strict-markers`). The unit level is each test without these markers.
+- D-new-ci-06: `test-results/` is git-ignored. The pull request text names the result file. The reviewer can ask for it.
+- D-new-ci-07: ruff keeps its default rules. No `[tool.ruff]` section.
