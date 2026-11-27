@@ -108,6 +108,19 @@ Each parameter is in `config/*.yaml`, in this table, and in the startup log.
 ## 6. Commands (`make` targets)
 `install`, `test`, `lint`, `ingest`, `chunk VERSION=`, `index VERSION=`, `ask`, `validate-questions`, `run VERSION= SET=`, `eval VERSION= SET=`, `compare A= B= SET=`, `costs`, `app`.
 
+`make` variables: `UV` (the uv command, default `uv`; CI sets a pinned `pipx run`, D-new-ci-01) and `PYTEST_ARGS` (extra pytest arguments, default empty).
+
+### 6.1 `check.sh`
+- Input: one argument, the test level: `unit`, `model`, `sim`, or `all`.
+- Steps: `make lint`, then `make test` for the level. `unit` selects the tests without the `model` and `sim` markers. `model` and `sim` select their marker. `all` selects every test.
+- Output: the result on the screen and in `test-results/<level>-<UTC time>.txt` (in the current folder, git-ignored). The last line of the file gives the exit code.
+- Errors: no argument or a wrong argument stops with the usage message and exit code 2. The exit code is not zero when the lint or a test fails.
+- Limits: `model` and `sim` fail until tests of that level exist (pytest exit code 5, "no tests collected"; `make` then stops with exit code 2). It needs `bash` and `make` on PATH.
+
+### 6.2 Checks on each commit and each push
+- pre-commit (`.pre-commit-config.yaml`): `ruff check`, `ruff format`, and `gitleaks` on the staged files. Install it one time: `uv run pre-commit install`.
+- CI: the company `check` workflow runs `check` from `.claude/claude-files.json`: it sets `UV` to `pipx run --spec uv==0.13.9 uv` (the runner has no uv), then runs `make install` and `bash check.sh unit`. It also scans the full history with gitleaks. CI makes no API call.
+
 ## 7. Git tags
 
 | Tag | When |
