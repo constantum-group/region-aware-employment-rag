@@ -30,6 +30,11 @@ The contributor approves each test list before Claude writes the entries. Approv
 | T-settings-10 | Settings contract: file not readable as a mapping | `baseline.yaml` with invalid YAML; with a list | `SettingsError` that names `baseline.yaml`, for each input | unit |
 | T-settings-11 | Settings contract: the shell value wins | `OPENAI_API_KEY` in the shell and a different value in `.env` | The settings hold the shell value | unit |
 | T-settings-09 | `.env.example` documents the environment | `.env.example` | Its variables equal `OPENAI_API_KEY` and `ANTHROPIC_API_KEY`, with empty values | unit |
+| T-ci-01 | `check.sh` contract: wrong argument | `./check.sh` with no argument; `./check.sh wrong` | Non-zero exit code; the usage message on stderr; no `make` call | unit |
+| T-ci-02 | `check.sh` contract: result file | `./check.sh unit` with a stub `make` | Exit code 0; one file `test-results/unit-<UTC time>.txt` that holds the `make lint` call, the `make test` call with the unit marker expression, and the exit code line | unit |
+| T-ci-03 | `check.sh` contract: failure exit code | `./check.sh unit` with a stub `make` that fails for `lint`; for `test` | Non-zero exit code, for each input | unit |
+
+Approved: 2026-11-27 (T-ci-01, T-ci-02, T-ci-03, L-ci-01, L-ci-02).
 
 ## Live checklist
 
@@ -37,3 +42,5 @@ The contributor approves each test list before Claude writes the entries. Approv
 |---|---|---|---|---|
 | L-setup-01 | Skeleton runs on a fresh clone | Clone the repository into a new folder; run `make install && make test` | Both commands pass | pass, 2026-11-27 (owner, branch `chore/project-setup` at `ebff79f`) |
 | L-setup-02 | The API keys have a spending cap | Open the OpenAI project `rag-demo` and the Anthropic workspace `rag-demo` | Each shows a monthly limit of USD 10; the Anthropic workspace is not the default | pass, 2026-11-27 (owner report; workspace `rag-demo`; the loader finds both keys) |
+| L-ci-01 | Each pull request runs lint and unit tests, with no API call | Open a pull request from `ci/lint-tests-ci` | The `check` workflow is green; its log shows `check.sh unit: exit code 0` | not run |
+| L-ci-02 | The secret scan stops a key before it goes into git | On a local throwaway branch, `uv run pre-commit install`, add a file with a clearly fake test key, `git commit`. Do not push. Delete the branch. | The `gitleaks` hook fails and the commit is not made | not run |
