@@ -14,14 +14,24 @@ ID format: `T-<module>-NN`, for example `T-settings-01`.
 
 ## Test entries
 
+The contributor approves each test list before Claude writes the entries. Approved: 2026-11-27 (T-skeleton-01, T-settings-01 to 09, L-setup-01, L-setup-02).
+
 | ID | Requirement | Input | Expected result | Level |
 |---|---|---|---|---|
-| — | — | — | — | — |
-
-No entries yet. The contributor approves each test list before Claude writes the entries.
+| T-skeleton-01 | Skeleton: the package installs and imports | `import ragdemo` after `make install` | `ragdemo.__version__` equals the version in `pyproject.toml` | unit |
+| T-settings-01 | ARCHITECTURE §5 parameter table | `load("baseline")` with fake keys | The config values equal the table | unit |
+| T-settings-02 | The version is a config flag | `baseline.yaml` (`top_k` 4) and `fixed.yaml` (`top_k` 6) in a temporary folder | Each load reads its own file; `top_k` is 4 and 6 | unit |
+| T-settings-03 | Settings contract: unknown version | `load("fix9")` | `SettingsError` that names `fix9` | unit |
+| T-settings-04 | Settings contract: missing key | Config without `top_k` | `SettingsError` that names `top_k` | unit |
+| T-settings-05 | Settings contract: unknown key | Config with `temperature: 0` | `SettingsError` that names `temperature` | unit |
+| T-settings-06 | Settings contract: wrong type or range | `top_k` 0; `chunk_size_tokens` "1000"; overlap 1000; `answer_effort` "none"; `judge_max_tokens` -1 | `SettingsError` that names the key, for each input | unit |
+| T-settings-07 | Settings contract: API key not set | Each of `OPENAI_API_KEY`, `ANTHROPIC_API_KEY` removed | `SettingsError` that names the variable | unit |
+| T-settings-08 | Startup log; no secrets in logs | `load("baseline")` with fake keys | The log has each `name=value`; no key in the log or in `repr` | unit |
+| T-settings-09 | `.env.example` documents the environment | `.env.example` | Its variables equal `OPENAI_API_KEY` and `ANTHROPIC_API_KEY`, with empty values | unit |
 
 ## Live checklist
 
 | ID | Requirement | Step | Expected result | Last result |
 |---|---|---|---|---|
-| — | — | — | — | — |
+| L-setup-01 | Skeleton runs on a fresh clone | Clone the repository into a new folder; run `make install && make test` | Both commands pass | not run |
+| L-setup-02 | The API keys have a spending cap | Open the OpenAI project `rag-demo` and the Anthropic workspace `rag-demo` | Each shows a monthly limit of USD 10; the Anthropic workspace is not the default | not run |

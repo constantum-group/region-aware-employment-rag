@@ -1,0 +1,131 @@
+import logging
+from pathlib import Path
+
+import pytest
+import yaml
+
+from ragdemo import settings
+from ragdemo.settings import ENV_KEYS, SettingsError, load
+
+REPO_ROOT = Path(__file__).resolve().parents[1]
+
+FAKE_OPENAI_KEY = "sk-test-openai-not-a-real-key"
+FAKE_ANTHROPIC_KEY = "sk-ant-test-not-a-real-key"
+
+# The baseline parameter table of ARCHITECTURE.md §5.
+BASELINE = {
+    "chunk_size_tokens": 1000,
+    "chunk_overlap_tokens": 100,
+    "top_k": 4,
+    "embedding_model": "text-embedding-3-small",
+    "answer_model": "claude-haiku-5-5",
+    "answer_effort": "medium",
+    "answer_max_tokens": 4096,
+    "judge_model": "gpt-6-luna",
+    "judge_effort": "medium",
+    "judge_max_tokens": 2048,
+}
+
+
+@pytest.fixture
+def no_env_file(tmp_path):
+    """A .env path that does not exist, so that no real key file is read."""
+    return tmp_path / "missing.env"
+
+
+@pytest.fixture
+def fake_keys(monkeypatch):
+    monkeypatch.setenv("OPENAI_API_KEY", FAKE_OPENAI_KEY)
+    monkeypatch.setenv("ANTHROPIC_API_KEY", FAKE_ANTHROPIC_KEY)
+
+
+def write_config(directory, version, values):
+    path = directory / f"{version}.yaml"
+    path.write_text(yaml.safe_dump(values), encoding="utf-8")
+    return path
+
+
+def test_baseline_values_match_parameter_table(fake_keys, no_env_file):
+    """T-settings-01: load("baseline") returns the ARCHITECTURE.md §5 values."""
+    loaded = load("baseline", env_file=no_env_file)
+    assert loaded.config.model_dump() == BASELINE
+
+
+def test_version_selects_config_file(tmp_path, fake_keys, no_env_file):
+    """T-settings-02: the version name alone selects the config file."""
+    write_config(tmp_path, "baseline", BASELINE)
+    write_config(tmp_path, "fixed", {**BASELINE, "top_k": 6})
+
+    baseline = load("baseline", config_dir=tmp_path, env_file=no_env_file)
+    fixed = load("fixed", config_dir=tmp_path, env_file=no_env_file)
+
+    assert baseline.config_path.name == "baseline.yaml"
+    assert fixed.config_path.name == "fixed.yaml"
+    assert (baseline.config.top_k, fixed.config.top_k) == (4, 6)
+
+
+def test_unknown_version_fails(fake_keys, no_env_file):
+    """T-settings-03: an unknown version name stops with an error that names it."""
+    with pytest.raises(SettingsError, match="no config for version 'fix9'"):
+        load("fix9", env_file=no_env_file)
+
+
+def test_missing_key_fails(tmp_path, fake_keys, no_env_file):
+    """T-settings-04: a missing config key stops with an error that names the key."""
+    values = {k: v for k, v in BASELINE.items() if k != "top_k"}
+    write_config(tmp_path, "baseline", values)
+    with pytest.raises(SettingsError, match="top_k"):
+        load("baseline", config_dir=tmp_path, env_file=no_env_file)
+
+
+def test_unknown_key_fails(tmp_path, fake_keys, no_env_file):
+    """T-settings-05: an unknown config key stops with an error that names the key."""
+    write_config(tmp_path, "baseline", {**BASELINE, "temperature": 0})
+    with pytest.raises(SettingsError, match="temperature"):
+        load("baseline", config_dir=tmp_path, env_file=no_env_file)
+
+
+@pytest.mark.parametrize(
+    ("key", "value"),
+    [
+        ("top_k", 0),
+        ("chunk_size_tokens", "1000"),
+        ("chunk_overlap_tokens", 1000),
+        ("answer_effort", "none"),
+        ("judge_max_tokens", -1),
+    ],
+)
+def test_wrong_value_fails(tmp_path, fake_keys, no_env_file, key, value):
+    """T-settings-06: a wrong type or range stops with an error naming the key."""
+    write_config(tmp_path, "baseline", {**BASELINE, key: value})
+    with pytest.raises(SettingsError, match=key):
+        load("baseline", config_dir=tmp_path, env_file=no_env_file)
+
+
+@pytest.mark.parametrize("missing", ENV_KEYS)
+def test_missing_api_key_fails(monkeypatch, fake_keys, no_env_file, missing):
+    """T-settings-07: an unset API key stops with an error naming the variable."""
+    monkeypatch.delenv(missing)
+    with pytest.raises(SettingsError, match=missing):
+        load("baseline", env_file=no_env_file)
+
+
+def test_log_has_parameters_and_no_keys(caplog, fake_keys, no_env_file):
+    """T-settings-08: the startup log lists each parameter and never an API key."""
+    caplog.set_level(logging.INFO, logger=settings.__name__)
+    loaded = load("baseline", env_file=no_env_file)
+
+    for name, value in BASELINE.items():
+        assert f"{name}={value}" in caplog.text
+    for secret in (FAKE_OPENAI_KEY, FAKE_ANTHROPIC_KEY):
+        assert secret not in caplog.text
+        assert secret not in repr(loaded)
+
+
+def test_env_example_lists_every_key_without_values():
+    """T-settings-09: .env.example lists each variable the loader reads, empty."""
+    lines = (REPO_ROOT / ".env.example").read_text(encoding="utf-8").splitlines()
+    entries = [line for line in lines if line.strip() and not line.startswith("#")]
+    pairs = dict(entry.split("=", 1) for entry in entries)
+    assert set(pairs) == set(ENV_KEYS)
+    assert all(value == "" for value in pairs.values())
