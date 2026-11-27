@@ -35,5 +35,5 @@ The contributor approves each test list before Claude writes the entries. Approv
 
 | ID | Requirement | Step | Expected result | Last result |
 |---|---|---|---|---|
-| L-setup-01 | Skeleton runs on a fresh clone | Clone the repository into a new folder; run `make install && make test` | Both commands pass | not run |
-| L-setup-02 | The API keys have a spending cap | Open the OpenAI project `rag-demo` and the Anthropic workspace `rag-demo` | Each shows a monthly limit of USD 10; the Anthropic workspace is not the default | not run |
+| L-setup-01 | Skeleton runs on a fresh clone | Clone the repository into a new folder; run `make install && make test` | Both commands pass | pass, 2026-11-27 (owner, branch `chore/project-setup` at `ebff79f`) |
+| L-setup-02 | The API keys have a spending cap | Open the OpenAI project `rag-demo` and the Anthropic workspace `rag-demo` | Each shows a monthly limit of USD 10; the Anthropic workspace is not the default | pass, 2026-11-27 (owner report; workspace `rag-demo`; the loader finds both keys) |
