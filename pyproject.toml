@@ -23,3 +23,8 @@ build-backend = "uv_build"
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
+addopts = "--strict-markers"
+markers = [
+    "model: real API calls with recorded data (./check.sh model)",
+    "sim: the full program with simulated inputs (./check.sh sim)",
+]

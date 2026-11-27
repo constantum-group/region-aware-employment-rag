@@ -1,15 +1,20 @@
 .PHONY: install test lint ingest index ask eval
 
+# The uv command. CI has no uv, so .claude/claude-files.json sets UV to a pinned `pipx run` (D-new-ci-01).
+UV ?= uv
+# Extra pytest arguments. check.sh sets them to select a test level.
+PYTEST_ARGS ?=
+
 # Install the locked dependencies. Fails if uv.lock does not match pyproject.toml.
 install:
-	uv sync --locked
+	$(UV) sync --locked
 
 test:
-	uv run --locked pytest
+	$(UV) run --locked pytest $(PYTEST_ARGS)
 
 lint:
-	uv run --locked ruff check .
-	uv run --locked ruff format --check .
+	$(UV) run --locked ruff check .
+	$(UV) run --locked ruff format --check .
 
 # The targets below are added in later milestones. Until then they stop with an error.
 ingest:
