@@ -80,7 +80,7 @@ All versions use this signature. The evaluation and the app use only this functi
 
 | Version | Adds |
 |---|---|
-| baseline | Fixed chunks of approximately 1,000 tokens, 100 overlap; no metadata; vector top-4; prompt "answer the question"; temperature 0 |
+| baseline | Fixed chunks of approximately 1,000 tokens, 100 overlap; no metadata; vector top-4; prompt "answer the question"; fixed effort (D-new-setup-10) |
 | fix1 | Section-aware chunks (maximum approximately 500 tokens) with a title and region header |
 | fix2 | Region metadata; asker region from the parameter, else found in the question; retrieval filtered by region |
 | fix3a | BM25 + vector, top-20 each, reciprocal rank fusion (k = 60) |
