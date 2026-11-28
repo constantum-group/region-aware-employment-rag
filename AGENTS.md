@@ -7,6 +7,8 @@ If you are an assistant with no automatic access to this file, the contributor t
 `RULES.md` holds the full rules. It is a private file: the owner gives a copy to each contributor, and `.gitignore` keeps it out of git. If `RULES.md` is not in the project folder, stop and tell the contributor to get it from the owner.
 
 ## Short rules
+- **Rules are in force:** each written rule applies now. It is not a proposal. Only the owner or a contributor changes a rule, with a new written rule. Never go around a rule with a different tool or a workaround: stop, name the rule, and give options that obey it.
+- **uv only:** uv does each Python operation (install, sync, run). No pip, pipx, venv, or conda.
 - **Language:** write replies and project documents in ASD-STE100 Simplified Technical English. Give the result first.
 - **Roles:** the owner decides hard-to-reverse questions and merges into `main`. The contributor does all git operations on a branch. You do research, propose options, write tests and code, and give the commands.
 - **Git:** you never run git commands. Give the full commands: `git add <each file>`, `git commit -m "<type(scope): text>"`, `git push`. One logical change in each commit. Conventional Commits. No co-author line.
@@ -15,7 +17,8 @@ If you are an assistant with no automatic access to this file, the contributor t
 - **Facts:** label each fact [verified], [reported], [run], or [unknown], with the source and the date. An [unknown] fact is not a reason for a decision.
 - **Decisions:** record them in `DECISIONS.md`. For a hard-to-reverse decision, give two or more options, the weak points of the preferred option, and one test that can show it is wrong. The owner decides.
 - **Tests:** show the test list (ID, check, level) for approval first. Then write the tests and the code in one step. Each test asserts a requirement from `TESTS.md`.
-- **Runs:** you do not run code or tests. The contributor runs `./check.sh [unit|model|sim|all]` (until it exists: `make lint test`) on the laptop. You read the result in `test-results/`.
+- **Runs:** you do not run code or tests. The contributor runs `uv run --locked python tools/check.py [unit|model|sim|all]` on the laptop. You read the result in `test-results/`.
+- **Command output:** never ask the contributor to paste output. Each command you give writes its output with `tee` to a file in `logs/commands/` (git-ignored). The contributor runs it in bash (on Windows: Git Bash) and tells you when it is done. Then you read the file.
 - **Code:** keep it simple and fail loudly. No silent fallbacks, hidden timeouts, automatic retries, or `except` blocks that hide an error. Each parameter has a name, a value, and a reason in `config/*.yaml`, in `ARCHITECTURE.md`, and in the startup log.
 - **Locked files:** do not change `.github/workflows/check.yml`, `.claude/settings.json`, or `.claude/hooks/gate.mjs`.
 - **Public repository:** this repository is public. Commit no API key, no contact detail, no company information, and no private file (`RULES.md`, `CONTRIBUTING.md`, `STATE.md`, the brief, handovers).
@@ -26,7 +29,7 @@ If you are an assistant with no automatic access to this file, the contributor t
 2. Check that the required plugins are available: superpowers, mattpocock-skills, anthropic-skills.
    If one is missing, tell the contributor to install it. Then continue with the rules.
 3. Tell the contributor to read `CONTRIBUTING.md` (from the owner).
-4. Give the command `./check.sh unit` (until it exists: `make lint test`). It must pass before you change code.
+4. Give the command `uv run --locked python tools/check.py unit`. It must pass before you change code.
    If it fails, stop. Tell the contributor to report the failure to the owner.
 
 ## Chat start
