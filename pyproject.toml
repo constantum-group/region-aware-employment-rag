@@ -25,8 +25,8 @@ build-backend = "uv_build"
 testpaths = ["tests"]
 addopts = "--strict-markers"
 markers = [
-    "model: real API calls with recorded data (./check.sh model)",
-    "sim: the full program with simulated inputs (./check.sh sim)",
+    "model: real API calls with recorded data (uv run --locked python tools/check.py model)",
+    "sim: the full program with simulated inputs (uv run --locked python tools/check.py sim)",
 ]
 
 [tool.uv]
