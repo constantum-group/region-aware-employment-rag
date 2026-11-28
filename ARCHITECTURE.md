@@ -31,6 +31,7 @@ region-aware-employment-rag/
 ├── app/               local API + ask page
 ├── docs/              interface.md, limits.md, acceptance.md
 ├── logs/calls.jsonl   (git-ignored)
+├── tools/check.py     the check for each test level (§6.1)
 └── tests/
 ```
 
@@ -105,21 +106,23 @@ Each parameter is in `config/*.yaml`, in this table, and in the startup log.
 | `judge_effort` | `medium` | D-new-setup-10: provider default. |
 | `judge_max_tokens` | 2048 | D-new-setup-10: a judge label and a short reason fit. |
 
-## 6. Commands (`make` targets)
+## 6. Commands (`tools/check.py` and `make` targets)
 `install`, `test`, `lint`, `ingest`, `chunk VERSION=`, `index VERSION=`, `ask`, `validate-questions`, `run VERSION= SET=`, `eval VERSION= SET=`, `compare A= B= SET=`, `costs`, `app`.
 
-`make` variables: `UV` (the uv command, default `uv`; CI sets a pinned `pipx run`, D-new-ci-01) and `PYTEST_ARGS` (extra pytest arguments, default empty).
+The `make` targets are optional shortcuts. Each one calls uv directly (D-new-ci-09). The check does not need `make`.
 
-### 6.1 `check.sh`
+### 6.1 `tools/check.py`
+- Command: `uv run --locked python tools/check.py <level>`. It is the same on Linux, macOS and Windows, in bash, sh and `cmd.exe` (D-new-ci-08). `uv run --locked` syncs the environment from `uv.lock` first.
 - Input: one argument, the test level: `unit`, `model`, `sim`, or `all`.
-- Steps: `make lint`, then `make test` for the level. `unit` selects the tests without the `model` and `sim` markers. `model` and `sim` select their marker. `all` selects every test.
-- Output: the result on the screen and in `test-results/<level>-<UTC time>.txt` (in the current folder, git-ignored). The last line of the file gives the exit code.
-- Errors: no argument or a wrong argument stops with the usage message and exit code 2. The exit code is not zero when the lint or a test fails.
-- Limits: `model` and `sim` fail until tests of that level exist (pytest exit code 5, "no tests collected"; `make` then stops with exit code 2). It needs `bash` and `make` on PATH.
+- Steps, in this order: `ruff check .`, `ruff format --check .`, then pytest for the level. `unit` selects the tests without the `model` and `sim` markers. `model` and `sim` select their marker. `all` selects every test. Each step runs with the Python of the project environment (`python -m ruff`, `python -m pytest`).
+- Output: the result on the screen and in `test-results/<level>-<UTC time>.txt` (in the project folder, git-ignored). Each step starts with a `$ <step>` line. The last line gives the exit code and the file path.
+- Errors: no argument, a wrong argument or more than one argument prints the usage message on stderr and exits with code 2, before any step. The first step that fails stops the check, and the check exits with the exit code of that step (D-new-ci-10).
+- Limits: `model` and `sim` exit with code 5 ("no tests collected") until tests of that level exist. The output of a step shows when the step ends, not while it runs. It needs uv 0.13.9 or newer (`[tool.uv] required-version` in `pyproject.toml`).
 
 ### 6.2 Checks on each commit and each push
 - pre-commit (`.pre-commit-config.yaml`): `ruff check`, `ruff format`, and `gitleaks` on the staged files. Install it one time: `uv run pre-commit install`.
-- CI: the company `check` workflow runs `check` from `.claude/claude-files.json`: it sets `UV` to `pipx run --spec uv==0.13.9 uv` (the runner has no uv), then runs `make install` and `bash check.sh unit`. It also scans the full history with gitleaks. CI makes no API call.
+- CI: the company `check` workflow installs uv with `astral-sh/setup-uv` (because the repository has a `uv.lock`), then runs `check` from `.claude/claude-files.json`: `uv run --locked python tools/check.py unit`. It also scans the full history with gitleaks. CI makes no API call.
+- Laptops: the company build-check hook runs the same `check` at the end of each agent turn when the working tree has changes.
 
 ## 7. Git tags
 
