@@ -14,7 +14,7 @@ If you are an assistant with no automatic access to this file, the contributor t
 - **Plan:** no product code before `PLAN.md` shows "APPROVED" and a date. Build no feature that `PLAN.md` does not list.
 - **Facts:** label each fact [verified], [reported], [run], or [unknown], with the source and the date. An [unknown] fact is not a reason for a decision.
 - **Decisions:** record them in `DECISIONS.md`. For a hard-to-reverse decision, give two or more options, the weak points of the preferred option, and one test that can show it is wrong. The owner decides.
-- **Tests:** show the test list (ID, check, level) for approval first. Then write the tests and the code in one step. Each test asserts a requirement from `TESTS.md`.
+- **Tests:** automatic and required. Write the tests and the code in one step, and run the tests. Do not ask for approval of a test list. Report only when all tests pass. Each test asserts a requirement from `TESTS.md`.
 - **Runs:** you do not run code or tests. The contributor runs `./check.sh [unit|model|sim|all]` (until it exists: `make lint test`) on the laptop. You read the result in `test-results/`.
 - **Code:** keep it simple and fail loudly. No silent fallbacks, hidden timeouts, automatic retries, or `except` blocks that hide an error. Each parameter has a name, a value, and a reason in `config/*.yaml`, in `ARCHITECTURE.md`, and in the startup log.
 - **Locked files:** do not change `.github/workflows/check.yml`, `.claude/settings.json`, or `.claude/hooks/gate.mjs`.
