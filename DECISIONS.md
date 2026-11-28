@@ -82,10 +82,12 @@ IDs: "D-NNN" on `main`. "D-new-<feature>-NN" on a branch. The owner gives the fi
   - The Ubuntu 24.04 runner has no uv [verified, `actions/runner-images` `images/ubuntu/Ubuntu2404-Readme.md`, image 20260823.283.1, 2026-11-28].
   - uv supports macOS, Linux and Windows, and `uv run` runs a command in the project environment [verified, docs.astral.sh/uv, 2026-11-28].
   - `astral-sh/setup-uv` (MIT) installs uv in GitHub Actions. With no version input, it reads `required-version` from `uv.toml` or `pyproject.toml` [verified, github.com/astral-sh/setup-uv README, v10.3.2, 2026-11-28].
+  - The organisation allows only actions that `constantum-group` owns or that GitHub made. The run of pull request #3 stopped with "The action astral-sh/setup-uv@v10.3.2 is not allowed" [run, GitHub Actions run 46137588162, 2026-11-28].
+  - The official uv installer installs a pinned version from a versioned URL (`https://astral.sh/uv/<version>/install.sh`). `UV_NO_MODIFY_PATH=1` stops it from changing shell profiles [verified, docs.astral.sh/uv/getting-started/installation, 2026-11-28].
 - Decision:
   - `check` in `.claude/claude-files.json` is `uv run --locked python tools/check.py unit`. It has no shell syntax, so the same text runs in bash, sh and `cmd.exe`. `uv run --locked` also syncs the environment, so `make install` is not needed.
   - `tools/check.py` replaces `check.sh`: plain Python, the same on each OS.
-  - The company workflow installs uv with `astral-sh/setup-uv@v10.3.2` when the repository has a `uv.lock` (pull request to `claude-files`, 2026-11-28).
+  - The company workflow installs uv when the repository has a `uv.lock` (see D-new-ci-11 for how).
   - `pyproject.toml` sets `[tool.uv] required-version = ">=0.13.9"`, the version that wrote `uv.lock`.
 - Options:
   - (a) This decision.
@@ -109,3 +111,4 @@ IDs: "D-NNN" on `main`. "D-new-<feature>-NN" on a branch. The owner gives the fi
 - D-new-ci-07: ruff keeps its default rules. No `[tool.ruff]` section.
 - D-new-ci-09: `tools/check.py` is the command entry point for checks. The `make` targets `install`, `test` and `lint` are optional shortcuts that call uv directly. Replaces D-new-setup-08.
 - D-new-ci-10: `check.py` stops at the first step that fails and exits with the exit code of that step. pytest exit code 5 ("no tests collected") stays 5.
+- D-new-ci-11: The company workflow installs uv with the official installer at a pinned version (`UV_VERSION: 0.13.10` in `company-check.yml`), in a `run` step, the same way as gitleaks. It does not use `astral-sh/setup-uv`, because the organisation Actions policy blocks actions from other owners. A repository that needs a newer uv asks for a new `UV_VERSION`.

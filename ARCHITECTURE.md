@@ -121,7 +121,7 @@ The `make` targets are optional shortcuts. Each one calls uv directly (D-new-ci-
 
 ### 6.2 Checks on each commit and each push
 - pre-commit (`.pre-commit-config.yaml`): `ruff check`, `ruff format`, and `gitleaks` on the staged files. Install it one time: `uv run pre-commit install`.
-- CI: the company `check` workflow installs uv with `astral-sh/setup-uv` (because the repository has a `uv.lock`), then runs `check` from `.claude/claude-files.json`: `uv run --locked python tools/check.py unit`. It also scans the full history with gitleaks. CI makes no API call.
+- CI: the company `check` workflow installs uv at the pinned `UV_VERSION` with the official installer (because the repository has a `uv.lock`, D-new-ci-11), then runs `check` from `.claude/claude-files.json`: `uv run --locked python tools/check.py unit`. It also scans the full history with gitleaks. CI makes no API call.
 - Laptops: the company build-check hook runs the same `check` at the end of each agent turn when the working tree has changes.
 
 ## 7. Git tags
