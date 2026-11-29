@@ -98,6 +98,15 @@ IDs: "D-NNN" on `main`. "D-new-<feature>-NN" on a branch. The owner gives the fi
 - Test that can show it is wrong: L-ci-01 (the company check is not green on the pull request) or L-ci-03 (the company hook fails in `cmd.exe` on a Windows laptop).
 - Reason (owner): one check command that works the same in CI and on each laptop, with uv as the only Python tool (`RULES.md` §0). The CI machine gets uv from the company workflow, not from a workaround in this repository.
 
+### D-new-topics-03: Topic shortlist — 20 topics after the first go/no-go count
+- Status: ACCEPTED 2026-11-29 (owner).
+- Facts: the first 15 topics gave 8 that differ between GB and NI and 7 that are the same [verified, the GOV.UK and nidirect pages of each topic, 2026-11-29]. The go/no-go rule (`PLAN.md` §6) needs 10 or more.
+- Decision: add 5 topics: 3 that differ (discrimination at work, tribunal claims, Sunday working) and 2 that are the same (working time limits, shared parental leave). Each new topic was classified from its two pages. Result: 11 of 20 differ. GO.
+- Options: (a) this decision; (b) a second licence-checked source; (c) a lower threshold in `PLAN.md` §6.
+- Weak points: the 3 new differing topics were looked for after the first count, so the share of differing topics is not a neutral sample. The README must say: 8 of the first 15 topics differ, then 5 topics were added.
+- Test that can show it is wrong: RAG 3 cannot write 10 or more trap questions with a clear GB/NI difference from these pages.
+- Reason (owner): the gate checks that there are enough real GB/NI differences for trap questions. A topic that was looked for is still a real difference. The 2 same topics keep control questions in the mix.
+
 ## Easy to reverse
 - D-new-setup-08: `make` is the command entry point. `check.sh` (from the CI setup) calls the `make` targets. Replaced 2026-11-28 by D-new-ci-09.
 - D-new-setup-09: Fact labels are [verified], [reported], [run], [unknown], with a source and a date.

@@ -15,15 +15,16 @@ def read_topics():
 def test_topics_csv_has_urls_for_each_region():
     """T-topics-01: RAG 2.1 "Done when": each topic has one or more URLs per region.
 
-    Requirement (ARCHITECTURE §1, D-new-topics-01): columns topic, gb_urls,
-    ni_urls, difference; 12 to 15 topics; no duplicate topic; URLs separated
-    by ";"; each GB URL on www.gov.uk and each NI URL on www.nidirect.gov.uk.
+    Requirement (ARCHITECTURE §1, D-new-topics-01, D-new-topics-03): columns
+    topic, gb_urls, ni_urls, difference; 12 to 20 topics; no duplicate topic;
+    URLs separated by ";"; each GB URL on www.gov.uk and each NI URL on
+    www.nidirect.gov.uk.
     """
     fieldnames, rows = read_topics()
     assert fieldnames == ["topic", "gb_urls", "ni_urls", "difference"]
 
     topics = [row["topic"] for row in rows]
-    assert 12 <= len(topics) <= 15
+    assert 12 <= len(topics) <= 20
     assert len(set(topics)) == len(topics)
     for row in rows:
         assert row["topic"] == row["topic"].strip().lower() != ""
