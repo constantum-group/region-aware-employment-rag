@@ -66,7 +66,7 @@ All versions use this signature. The evaluation and the app use only this functi
   - The fetcher does not follow a redirect.
 - Output: for each page, in `data/raw/<region>/`:
   - `<slug>.json` (GB, the Content API response), `<slug>.calendar.json` (GB calendar pages only), or `<slug>.html` (NI). The fetcher saves the response bytes with no change.
-  - `<slug>.meta.json`, written last:
+  - `<slug>.meta.json`, written last. `attempts` is the number of tries of all requests of the page (a calendar page has 2 requests):
 
     ```json
     {"url": "https://www.gov.uk/paternity-pay-leave", "region": "GB", "slug": "paternity-pay-leave",
@@ -95,7 +95,7 @@ All versions use this signature. The evaluation and the app use only this functi
   - a 429 response with a `Retry-After` value that is not a number of seconds, or that is larger than `fetch_retry_wait_seconds` (no retry);
   - the last try fails after a connection error, a timeout, a 429, or a 5xx;
   - a `.meta.json` file that cannot be read, that is for a different URL, or whose files are missing or have a different `sha256` (to fetch the page again, delete `<slug>.*`).
-- Log (logger `ragdemo.ingest.fetch`): at the start, each parameter as `name=value` (INFO). Then one line for each page, `saved` or `skipped` (INFO), and one line for each retry (WARNING). At the end: the number of pages saved, skipped, and the number of retries (INFO).
+- Log (logger `ragdemo.ingest.fetch`): at the start, each parameter as `name=value` (INFO). Then one line for each page: `saved` with `requests=N retries=N`, or `skipped` (INFO). One line for each retry (WARNING). At the end: the number of pages saved, skipped, and the number of retries (INFO).
 - Limits:
   - The fetcher does not read `robots.txt` during a run. The delay comes from the nidirect `robots.txt` (`Crawl-delay: 10`) [verified, nidirect.gov.uk/robots.txt, 2026-11-29].
   - A page that changed on the site after it was saved is not fetched again.
