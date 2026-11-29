@@ -64,7 +64,7 @@ IDs: "D-NNN" on `main`. "D-new-<feature>-NN" on a branch. The owner gives the fi
 - Reason (owner): ______
 
 ### D-new-ci-02: Secret scan — gitleaks in pre-commit and in the company CI
-- Status: PROPOSED 2026-11-27 (branch `ci/lint-tests-ci`).
+- Status: ACCEPTED 2026-11-29 (owner). The hook is on `main` since pull request #2 (`ci/lint-tests-ci`).
 - Facts:
   - The company workflow already runs gitleaks 8.21.2 on the full history at each push [verified, `company-check.yml`, 2026-11-27].
   - gitleaks is MIT [reported, GitHub repository metadata, 2026-11-27]. The pre-commit hook `gitleaks` at `v8.21.2` runs `gitleaks protect --staged` [verified, `.pre-commit-hooks.yaml` at `v8.21.2`, 2026-11-27]. The hook does not use the gitleaks GitHub Action, so the Action licence key question does not apply.
@@ -72,7 +72,7 @@ IDs: "D-NNN" on `main`. "D-new-<feature>-NN" on a branch. The owner gives the fi
 - Options: (a) this decision; (b) GitHub secret scanning and push protection only (no local block before the commit).
 - Weak points: the hook is `language: golang`, so pre-commit downloads a Go toolchain into its cache at the first commit. A contributor can skip the hook with `--no-verify`. The CI scan and push protection stay as the second and third checks.
 - Test that can show it is wrong: L-ci-02. The fake key commit is made.
-- Reason (owner): ______
+- Reason (owner): L-ci-02 passed (2026-11-27): the hook stopped a fake key before the commit. The CI scan and push protection stay as the second and third checks.
 
 ### D-new-ci-08: One check command for every machine — `tools/check.py` run by uv; CI gets uv from the company workflow
 - Status: ACCEPTED 2026-11-28 (owner). Replaces D-new-ci-01.
