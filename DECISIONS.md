@@ -64,7 +64,7 @@ IDs: "D-NNN" on `main`. "D-new-<feature>-NN" on a branch. The owner gives the fi
 - Reason (owner): ______
 
 ### D-new-ci-02: Secret scan — gitleaks in pre-commit and in the company CI
-- Status: PROPOSED 2026-11-27 (branch `ci/lint-tests-ci`).
+- Status: ACCEPTED 2026-11-29 (owner). The hook is on `main` since pull request #2 (`ci/lint-tests-ci`).
 - Facts:
   - The company workflow already runs gitleaks 8.21.2 on the full history at each push [verified, `company-check.yml`, 2026-11-27].
   - gitleaks is MIT [reported, GitHub repository metadata, 2026-11-27]. The pre-commit hook `gitleaks` at `v8.21.2` runs `gitleaks protect --staged` [verified, `.pre-commit-hooks.yaml` at `v8.21.2`, 2026-11-27]. The hook does not use the gitleaks GitHub Action, so the Action licence key question does not apply.
@@ -72,7 +72,7 @@ IDs: "D-NNN" on `main`. "D-new-<feature>-NN" on a branch. The owner gives the fi
 - Options: (a) this decision; (b) GitHub secret scanning and push protection only (no local block before the commit).
 - Weak points: the hook is `language: golang`, so pre-commit downloads a Go toolchain into its cache at the first commit. A contributor can skip the hook with `--no-verify`. The CI scan and push protection stay as the second and third checks.
 - Test that can show it is wrong: L-ci-02. The fake key commit is made.
-- Reason (owner): ______
+- Reason (owner): L-ci-02 passed (2026-11-27): the hook stopped a fake key before the commit. The CI scan and push protection stay as the second and third checks.
 
 ### D-new-ci-08: One check command for every machine — `tools/check.py` run by uv; CI gets uv from the company workflow
 - Status: ACCEPTED 2026-11-28 (owner). Replaces D-new-ci-01.
@@ -98,6 +98,15 @@ IDs: "D-NNN" on `main`. "D-new-<feature>-NN" on a branch. The owner gives the fi
 - Test that can show it is wrong: L-ci-01 (the company check is not green on the pull request) or L-ci-03 (the company hook fails in `cmd.exe` on a Windows laptop).
 - Reason (owner): one check command that works the same in CI and on each laptop, with uv as the only Python tool (`RULES.md` §0). The CI machine gets uv from the company workflow, not from a workaround in this repository.
 
+### D-new-topics-03: Topic shortlist — 20 topics after the first go/no-go count
+- Status: ACCEPTED 2026-11-29 (owner).
+- Facts: the first 15 topics gave 8 that differ between GB and NI and 7 that are the same [verified, the GOV.UK and nidirect pages of each topic, 2026-11-29]. The go/no-go rule (`PLAN.md` §6) needs 10 or more.
+- Decision: add 5 topics: 3 that differ (discrimination at work, tribunal claims, Sunday working) and 2 that are the same (working time limits, shared parental leave). Claude read the two pages of each new topic before it gave the topic a label. Result: 11 of 20 differ. GO.
+- Options: (a) this decision; (b) a second licence-checked source; (c) a lower threshold in `PLAN.md` §6.
+- Weak points: we searched for the 3 new differing topics after the first count. Thus the topic set is not a random sample. The README must say: 8 of the first 15 topics differ, then 5 topics were added.
+- Test that can show it is wrong: the question set cannot get 10 or more trap questions with a clear GB/NI difference from these pages.
+- Reason (owner): the gate checks that there are enough real GB/NI differences for trap questions. A topic that we searched for is still a real difference. The 2 same topics keep control questions in the mix.
+
 ## Easy to reverse
 - D-new-setup-08: `make` is the command entry point. `check.sh` (from the CI setup) calls the `make` targets. Replaced 2026-11-28 by D-new-ci-09.
 - D-new-setup-09: Fact labels are [verified], [reported], [run], [unknown], with a source and a date.
@@ -112,3 +121,5 @@ IDs: "D-NNN" on `main`. "D-new-<feature>-NN" on a branch. The owner gives the fi
 - D-new-ci-09: `tools/check.py` is the command entry point for checks. The `make` targets `install`, `test` and `lint` are optional shortcuts that call uv directly. Replaces D-new-setup-08.
 - D-new-ci-10: `check.py` stops at the first step that fails and exits with the exit code of that step. pytest exit code 5 ("no tests collected") stays 5.
 - D-new-ci-11: The company workflow installs uv with the official installer at a pinned version (`UV_VERSION: 0.13.10` in `company-check.yml`), in a `run` step, the same way as gitleaks. It does not use `astral-sh/setup-uv`, because the organisation Actions policy blocks actions from other owners. A repository that needs a newer uv asks for a new `UV_VERSION`.
+- D-new-topics-01: `data/topics.csv` has one row for each topic. A topic name is short and lowercase, with a space between words. A cell with more than one URL uses `;` between URLs, with no spaces. GB URLs start with `https://www.gov.uk/`. NI URLs start with `https://www.nidirect.gov.uk/`.
+- D-new-topics-02: The `difference` value is `same`, or the NI rule and then the GB rule: `NI: <rule>; GB: <rule>`. Amounts use the form `783 GBP`. Each value comes from the two pages of the topic, read on 2026-11-29. Two values have weak support. Sick pay: the nidirect pages give no rate and link to GOV.UK. Bank holidays: the GB rule is for England and Wales; Scotland has different bank holidays (write this in the question `notes`).

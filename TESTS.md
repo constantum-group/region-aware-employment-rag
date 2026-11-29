@@ -35,6 +35,8 @@ The contributor approves each test list before Claude writes the entries. Approv
 | T-ci-03 | `check.py` contract: failure exit code | `check.py unit` with a fake runner that fails with code 7 for ruff check; for ruff format; for pytest | Exit code 7; no step runs after the failed step; the result file gives exit code 7, for each input | unit |
 | T-ci-04 | D-new-ci-08: one check command for bash, sh and `cmd.exe` | `.claude/claude-files.json` | `check` is `uv run --locked python tools/check.py unit`, with no `export`, `&&`, `\|\|`, `\|`, `;`, `$`, `%`, `make`, `bash` or `pipx` | unit |
 | T-ci-05 | D-new-ci-08: the uv version that can read `uv.lock` | `pyproject.toml` | `[tool.uv] required-version` is `>=0.13.9` | unit |
+| T-topics-01 | Each topic has one or more URLs for each region; D-new-topics-01, D-new-topics-03 | `data/topics.csv` | Columns `topic`, `gb_urls`, `ni_urls`, `difference`; 12 to 20 topics (D-new-topics-03); no duplicate topic; each topic lowercase; one or more URLs per region; each GB URL starts with `https://www.gov.uk/`, each NI URL with `https://www.nidirect.gov.uk/` | unit |
+| T-topics-02 | Each topic has a `difference` value; D-new-topics-02 | `data/topics.csv` | Each `difference` value is `same`, or starts with `NI: ` and holds `; GB: ` | unit |
 
 Approved: 2026-11-27 (T-ci-01, T-ci-02, T-ci-03 for `check.sh`, L-ci-01, L-ci-02). Approved: 2026-11-28 (owner; T-ci-01 to T-ci-03 changed for `tools/check.py`, T-ci-04, T-ci-05, L-ci-01 changed, L-ci-03).
 
