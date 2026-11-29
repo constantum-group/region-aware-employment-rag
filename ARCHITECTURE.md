@@ -57,7 +57,7 @@ All versions use this signature. The evaluation and the app use only this functi
 ### 2.3 Page fetcher (`src/ragdemo/ingest/fetch.py`)
 - Command: `uv run --locked python -m ragdemo.ingest.fetch`. It has no arguments. An argument prints the usage message on stderr and exits with code 2, before any request.
 - Input: `data/topics.csv` (columns `gb_urls` and `ni_urls`, URLs separated by `;`, D-new-topics-01) and `config/ingest.yaml` (§5.1). The fetcher does not use `settings.load()` and does not need API keys.
-- URL rules: a GB URL starts with `https://www.gov.uk/`. An NI URL starts with `https://www.nidirect.gov.uk/articles/`. The slug is the last segment of the URL path (D-new-fetcher-04). A URL that is in more than one topic is fetched one time.
+- URL rules: a GB URL starts with `https://www.gov.uk/`. An NI URL starts with `https://www.nidirect.gov.uk/articles/`. A URL with a query or a fragment is not permitted. The slug is the last segment of the URL path, in lowercase words and `-` (D-new-fetcher-04). A URL that is in more than one topic is fetched one time.
 - Requests:
   - GB: the Content API, `https://www.gov.uk/api/content/<path>`. The fetcher does not fetch the GOV.UK HTML.
   - GB calendar pages: when the Content API response has `schema_name` `calendar`, the fetcher also gets `<url>.json`, for example `https://www.gov.uk/bank-holidays.json` (D-new-fetcher-02).
@@ -85,9 +85,10 @@ All versions use this signature. The evaluation and the app use only this functi
   - GB: the JSON can be read. `details` has `body` or `parts`, or `schema_name` is `calendar`.
   - GB calendar file: the JSON can be read, and each top-level value has `division` and a list `events`.
   - NI: the body is not empty.
-- Retries (RULES.md §7 exception, owner, 2026-11-29): only after a connection error, a timeout, HTTP 429, or HTTP 5xx. A maximum of `fetch_max_attempts` tries, with `fetch_retry_wait_seconds` between two tries. Each retry writes a WARNING log line with the URL and the cause. There is no retry for a different error.
+- Retries (RULES.md §7 exception, owner, 2026-11-29): only after a connection error, a timeout, HTTP 429, or HTTP 5xx. A maximum of `fetch_max_attempts` tries, with `fetch_retry_wait_seconds` between two tries. A connection error includes a DNS or TLS failure and a connection that closes before the full response arrives. Each retry writes a WARNING log line with the module prefix `fetch:`, the URL and the cause. There is no retry for a different error.
 - Errors: `FetchError` with the text `fetch: <url or file>: <cause>`. The run stops at the first error, logs the error, and exits with code 1. The pages that are saved before the error stay saved. The fetcher fetches and checks all responses of a page before it writes the first file, so a failed page leaves no file. Errors:
   - `config/ingest.yaml` is missing, is not a mapping, or has a missing, unknown or wrong value;
+  - `data/topics.csv` is missing, or it has no `gb_urls` or no `ni_urls` column;
   - a URL that does not agree with the URL rules, or two different URLs with the same slug in one region;
   - HTTP 403, 404, or a different 4xx status (no retry);
   - a redirect (the cause gives the new URL: update `data/topics.csv`);
@@ -162,7 +163,7 @@ Each parameter is in `config/*.yaml`, in this table, and in the startup log.
 | `fetch_max_attempts` | 3 | Covers a short network or server problem (RULES.md §7 exception, 2026-11-29). |
 | `fetch_retry_wait_seconds` | 60 | A longer wait after a 429 or a 5xx gives the server time to recover. |
 | `fetch_timeout_seconds` | 30 | The time limit of one request. RULES.md §7 does not permit a hidden timeout. |
-| `user_agent` | `region-aware-employment-rag/0.1 (public research demo)` | Gives the project name (card RAG 2.3). No contact details (brief rule 6). |
+| `user_agent` | `region-aware-employment-rag/0.1 (public research demo)` | Gives the project name (card RAG 2.3). No contact details, because the repository is public. |
 
 ## 6. Commands (`tools/check.py` and `make` targets)
 `install`, `test`, `lint`, `ingest`, `chunk VERSION=`, `index VERSION=`, `ask`, `validate-questions`, `run VERSION= SET=`, `eval VERSION= SET=`, `compare A= B= SET=`, `costs`, `app`.

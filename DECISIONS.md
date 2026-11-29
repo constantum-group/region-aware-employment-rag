@@ -129,7 +129,7 @@ IDs: "D-NNN" on `main`. "D-new-<feature>-NN" on a branch. The owner gives the fi
 - Facts: `https://www.nidirect.gov.uk/articles/parental-bereavement-leave-and-pay` gives HTTP 301 to `…/parental-bereavement-leave-and-pay-bereavements-6-april-2026` [run, fetch run 1, 2026-11-29]. That page is "bereavements before 6 April 2026" and covers a stillbirth after 24 weeks only. The page for bereavements on or after 6 April 2026 also covers a miscarriage before 24 weeks [verified, nidirect.gov.uk, 2026-11-29]. The `difference` value of the topic comes from that page.
 - Decision: remove the old URL from `data/topics.csv`. NI keeps only `…/parental-bereavement-leave-and-pay-bereavements-or-after-6-april-2026`. The `difference` value does not change. `topics.csv` now has 44 URLs (20 GB, 24 NI).
 - Options: (a) this decision; (b) replace the old URL with the redirect target, so that the corpus has both NI pages.
-- Weak points: the rules from before 6 April 2026 can possibly still apply to some people today [unknown]. A question about such a bereavement has no source in the corpus.
+- Weak points: the rules from before 6 April 2026 can apply to some people today [unknown]. A question about such a bereavement has no source in the corpus.
 - Test that can show it is wrong: in RAG 3, a question needs the rules from before 6 April 2026.
 - Reason (owner): the corpus is current guidance. A split by date in one region adds a trap that the demo does not measure.
 

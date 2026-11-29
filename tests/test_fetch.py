@@ -44,6 +44,9 @@ CAL_JSON = "https://www.gov.uk/bank-holidays.json"
 GUIDE = json.dumps(
     {"schema_name": "guide", "details": {"parts": [{"title": "Overview"}]}}
 ).encode()
+ANSWER = json.dumps(
+    {"schema_name": "answer", "details": {"body": "<p>Rates</p>"}}
+).encode()
 CALENDAR_PAGE = json.dumps({"schema_name": "calendar", "details": {}}).encode()
 CALENDAR = json.dumps(
     {"england-and-wales": {"division": "england-and-wales", "events": []}}
@@ -185,6 +188,20 @@ def test_url_in_two_topics_is_fetched_one_time(project):
     assert http.urls == [GB_API, NI_URL]
 
 
+@pytest.mark.parametrize("problem", ["missing", "no-ni-column"])
+def test_wrong_topics_file_fails(project, problem):
+    """T-fetch-23: a missing topics file or column stops with the file name."""
+    paths = project()
+    if problem == "missing":
+        paths["topics_path"].unlink()
+        cause = "file not found"
+    else:
+        paths["topics_path"].write_text("topic,gb_urls\na," + GB_URL + "\n")
+        cause = "column not found: ni_urls"
+    with pytest.raises(FetchError, match=rf"fetch: topics\.csv: {cause}"):
+        go(paths, FakeHttp({}))
+
+
 def test_real_topics_pass_the_url_rules():
     """T-fetch-05: each URL of data/topics.csv passes the URL rules (no network)."""
     pages = read_topics(REPO_ROOT / "data" / "topics.csv")
@@ -192,15 +209,16 @@ def test_real_topics_pass_the_url_rules():
     assert len(pages) == len({page.url for page in pages})
 
 
-def test_gb_page_is_saved_from_content_api(project):
+@pytest.mark.parametrize("sample", [GUIDE, ANSWER], ids=["parts", "body"])
+def test_gb_page_is_saved_from_content_api(project, sample):
     """T-fetch-06: a GB page comes from the Content API, with the bytes and meta."""
     paths = project(ni_urls=NI_URL)
-    http = FakeHttp({GB_API: [ok_json(GUIDE)], NI_URL: [ok_html()]})
+    http = FakeHttp({GB_API: [ok_json(sample)], NI_URL: [ok_html()]})
     go(paths, http)
 
     assert http.calls[0] == (GB_API, INGEST["user_agent"], 30)
     saved = paths["raw_dir"] / "GB" / "paternity-pay-leave.json"
-    assert saved.read_bytes() == GUIDE
+    assert saved.read_bytes() == sample
     assert meta(paths, "GB", "paternity-pay-leave") == {
         "url": GB_URL,
         "region": "GB",
@@ -212,8 +230,8 @@ def test_gb_page_is_saved_from_content_api(project):
                 "name": "paternity-pay-leave.json",
                 "source_url": GB_API,
                 "content_type": "application/json",
-                "bytes": len(GUIDE),
-                "sha256": hashlib.sha256(GUIDE).hexdigest(),
+                "bytes": len(sample),
+                "sha256": hashlib.sha256(sample).hexdigest(),
             }
         ],
     }
@@ -230,6 +248,17 @@ def test_ni_page_is_saved_as_html(project):
     assert [(f["name"], f["source_url"]) for f in files] == [
         ("paternity-leave.html", NI_URL)
     ]
+    assert not list(paths["raw_dir"].rglob("*.tmp"))
+
+
+def test_old_temporary_file_is_written_over(project):
+    """T-fetch-24: an old .tmp file from a stopped run is written over."""
+    paths = project()
+    folder = paths["raw_dir"] / "NI"
+    folder.mkdir(parents=True)
+    (folder / "paternity-leave.html.tmp").write_bytes(b"part of an old response")
+    go(paths, FakeHttp({GB_API: [ok_json(GUIDE)], NI_URL: [ok_html()]}))
+    assert (folder / "paternity-leave.html").read_bytes() == HTML
     assert not list(paths["raw_dir"].rglob("*.tmp"))
 
 
@@ -262,9 +291,11 @@ def test_second_run_skips_saved_pages(project, caplog):
     assert "skipped GB/paternity-pay-leave" in caplog.text
 
 
-@pytest.mark.parametrize("change", ["delete", "edit", "other-url"])
+@pytest.mark.parametrize(
+    "change", ["delete", "edit", "other-url", "bad-json", "no-files", "no-sha256"]
+)
 def test_changed_saved_page_fails(project, change):
-    """T-fetch-10: a saved file that is missing or changed stops the run."""
+    """T-fetch-10: a saved page that is missing, changed or unreadable stops the run."""
     paths = project()
     go(paths, FakeHttp({GB_API: [ok_json(GUIDE)], NI_URL: [ok_html()]}))
     folder = paths["raw_dir"] / "NI"
@@ -272,8 +303,16 @@ def test_changed_saved_page_fails(project, change):
         (folder / "paternity-leave.html").unlink()
     elif change == "edit":
         (folder / "paternity-leave.html").write_bytes(b"<html>edited</html>")
+    elif change == "bad-json":
+        (folder / "paternity-leave.meta.json").write_text("{not json")
     else:
-        data = meta(paths, "NI", "paternity-leave") | {"url": NI_URL + "-old"}
+        data = meta(paths, "NI", "paternity-leave")
+        if change == "other-url":
+            data["url"] = NI_URL + "-old"
+        elif change == "no-files":
+            del data["files"]
+        else:
+            del data["files"][0]["sha256"]
         (folder / "paternity-leave.meta.json").write_text(json.dumps(data))
 
     with pytest.raises(FetchError, match=r"delete paternity-leave\.\*"):
@@ -320,26 +359,35 @@ def test_html_check_failures(project, ni_answer, cause):
         go(paths, http)
 
 
-def test_failed_calendar_file_leaves_no_file(project):
+@pytest.mark.parametrize(
+    ("calendar", "cause"),
+    [
+        (ok_json(b'{"x": {}}'), "calendar entry 'x'"),
+        (ok_html(), "content type 'text/html'"),
+    ],
+)
+def test_failed_calendar_file_leaves_no_file(project, calendar, cause):
     """T-fetch-13: a bad calendar file stops the run and saves no file of the page."""
     paths = project(gb_urls=CAL_URL)
-    http = FakeHttp(
-        {CAL_API: [ok_json(CALENDAR_PAGE)], CAL_JSON: [ok_json(b'{"x": {}}')]}
-    )
-    with pytest.raises(FetchError, match="calendar entry 'x'"):
+    http = FakeHttp({CAL_API: [ok_json(CALENDAR_PAGE)], CAL_JSON: [calendar]})
+    with pytest.raises(FetchError, match=cause):
         go(paths, http)
     assert not (paths["raw_dir"] / "GB").exists()
 
 
-def test_retry_after_connection_problem(project, caplog):
-    """T-fetch-14: a connection problem gets a retry, a WARNING and the retry wait."""
+@pytest.mark.parametrize(
+    ("first", "cause"),
+    [
+        (ConnectionProblem("no response (timed out)"), "timed out"),
+        (status(503), "HTTP 503"),
+        (status(429), "HTTP 429"),
+        (status(429, {"retry-after": "60"}), "HTTP 429"),
+    ],
+)
+def test_retry_after_a_temporary_problem(project, caplog, first, cause):
+    """T-fetch-14: a temporary problem gets a retry, a WARNING and the retry wait."""
     paths = project()
-    http = FakeHttp(
-        {
-            GB_API: [ConnectionProblem("no response (timed out)"), ok_json(GUIDE)],
-            NI_URL: [ok_html()],
-        }
-    )
+    http = FakeHttp({GB_API: [first, ok_json(GUIDE)], NI_URL: [ok_html()]})
     fake_time = FakeTime()
     caplog.set_level(logging.INFO, logger=fetch.__name__)
 
@@ -349,8 +397,9 @@ def test_retry_after_connection_problem(project, caplog):
     assert "saved GB/paternity-pay-leave (requests=1 retries=1)" in caplog.text
     warnings = [r for r in caplog.records if r.levelno == logging.WARNING]
     assert len(warnings) == 1
-    assert GB_API in warnings[0].getMessage()
-    assert "timed out" in warnings[0].getMessage()
+    message = warnings[0].getMessage()
+    assert message.startswith(f"fetch: {GB_API}: ")
+    assert cause in message
 
 
 @pytest.mark.parametrize(
@@ -423,13 +472,20 @@ def test_error_exits_with_code_1(project, caplog):
 class _Handler(BaseHTTPRequestHandler):
     def do_GET(self):
         if self.path == "/page":
+            self.server.user_agents.append(self.headers["User-Agent"])
             body = b"<html>ok</html>"
             self.send_response(200)
             self.send_header("Content-Type", "text/html; charset=utf-8")
             self.send_header("Content-Length", str(len(body)))
             self.end_headers()
             self.wfile.write(body)
-            self.server.user_agents.append(self.headers["User-Agent"])
+        elif self.path == "/short":
+            self.send_response(200)
+            self.send_header("Content-Type", "text/html")
+            self.send_header("Content-Length", "100")
+            self.end_headers()
+            self.wfile.write(b"<html>")
+            self.close_connection = True
         elif self.path == "/moved":
             self.send_response(301)
             self.send_header("Location", "/page")
@@ -475,8 +531,12 @@ def test_urllib_get_returns_each_status(local_server):
     assert urllib_get(base + "/down", "test-agent", 5).status == 503
 
 
-def test_urllib_get_connection_problem():
-    """T-fetch-22: a refused connection is a ConnectionProblem."""
+def test_urllib_get_connection_problem(local_server):
+    """T-fetch-22: a refused connection or a cut response is a ConnectionProblem."""
+    cut = f"http://127.0.0.1:{local_server.server_port}/short"
+    with pytest.raises(ConnectionProblem, match="no response"):
+        urllib_get(cut, "test-agent", 5)
+
     server = ThreadingHTTPServer(("127.0.0.1", 0), _Handler)
     port = server.server_port
     server.server_close()
