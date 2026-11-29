@@ -107,6 +107,23 @@ IDs: "D-NNN" on `main`. "D-new-<feature>-NN" on a branch. The owner gives the fi
 - Test that can show it is wrong: the question set cannot get 10 or more trap questions with a clear GB/NI difference from these pages.
 - Reason (owner): the gate checks that there are enough real GB/NI differences for trap questions. A topic that we searched for is still a real difference. The 2 same topics keep control questions in the mix.
 
+### D-new-fetcher-01: Raw pages are not in git
+- Status: ACCEPTED 2026-11-29 (owner, chat of RAG 2.3).
+- Decision: `data/raw/` is git-ignored. At `corpus-v1`, git gets `data/processed/` and `data/manifest.csv`, with the `sha256` of each raw file. A private archive outside the public repository keeps the raw files of `corpus-v1` (where: decide at `corpus-v1`).
+- Options: (a) commit all of `data/raw/`; (b) this decision; (c) commit only the GOV.UK JSON.
+- Weak points: a person outside the team cannot parse the exact raw bytes again. If the private archive is lost, a parser fix after `corpus-v1` needs a new fetch, and the pages can be different.
+- Test that can show it is wrong: the README or the acceptance check (RAG 10.1) must show a parse from the source files of `corpus-v1`. Then (a) is necessary.
+- Reason (owner): raw pages give no value to a client, and they put site-wide text (contact details, forms, scripts) into the public history for ever (brief rule 6). The `sha256` in the manifest still shows which bytes were parsed.
+
+### D-new-fetcher-02: GB bank holidays come from `bank-holidays.json`
+- Status: ACCEPTED 2026-11-29 (owner, chat of RAG 2.3).
+- Facts: `https://www.gov.uk/api/content/bank-holidays` has `schema_name` `calendar` and an empty `details`: no body and no parts [verified, gov.uk, 2026-11-29]. `https://www.gov.uk/bank-holidays.json` has the divisions `england-and-wales`, `scotland` and `northern-ireland`, each with a list of events (title, date, notes, bunting), and no prose [verified, gov.uk, 2026-11-29].
+- Decision: when the Content API gives `schema_name` `calendar`, the fetcher also gets `<url>.json` and saves it as `<slug>.calendar.json`. The parser (RAG 2.4) makes text sections from the dates.
+- Options: (a) this decision; (b) the GOV.UK HTML of this one page, with a second GOV.UK parser; (c) remove the GB URL or the topic (10 of 20 topics differ, the exact limit of `PLAN.md` §6).
+- Weak points: the gold answer "8 bank holidays a year in England and Wales" comes from a count of dates. The section text is our wording, not the wording of the page.
+- Test that can show it is wrong: in RAG 3, a trap question on bank holidays cannot get a correct gold answer and gold source from the parsed calendar sections.
+- Reason (owner): the official structured source; the rule depends on the data (`calendar`), not on a list of special pages.
+
 ## Easy to reverse
 - D-new-setup-08: `make` is the command entry point. `check.sh` (from the CI setup) calls the `make` targets. Replaced 2026-11-28 by D-new-ci-09.
 - D-new-setup-09: Fact labels are [verified], [reported], [run], [unknown], with a source and a date.
@@ -123,3 +140,8 @@ IDs: "D-NNN" on `main`. "D-new-<feature>-NN" on a branch. The owner gives the fi
 - D-new-ci-11: The company workflow installs uv with the official installer at a pinned version (`UV_VERSION: 0.13.10` in `company-check.yml`), in a `run` step, the same way as gitleaks. It does not use `astral-sh/setup-uv`, because the organisation Actions policy blocks actions from other owners. A repository that needs a newer uv asks for a new `UV_VERSION`.
 - D-new-topics-01: `data/topics.csv` has one row for each topic. A topic name is short and lowercase, with a space between words. A cell with more than one URL uses `;` between URLs, with no spaces. GB URLs start with `https://www.gov.uk/`. NI URLs start with `https://www.nidirect.gov.uk/`.
 - D-new-topics-02: The `difference` value is `same`, or the NI rule and then the GB rule: `NI: <rule>; GB: <rule>`. Amounts use the form `783 GBP`. Each value comes from the two pages of the topic, read on 2026-11-29. Two values have weak support. Sick pay: the nidirect pages give no rate and link to GOV.UK. Bank holidays: the GB rule is for England and Wales; Scotland has different bank holidays (write this in the question `notes`).
+- D-new-fetcher-03: The fetcher parameters are in `config/ingest.yaml` (ARCHITECTURE.md §5.1). The fetcher does not use `settings.load()`, so it needs no API keys.
+- D-new-fetcher-04: The slug is the last segment of the URL path (lowercase words and `-`). Two different URLs with the same slug in one region stop the run.
+- D-new-fetcher-05: The fetcher uses `urllib` from the Python standard library (no new dependency, no licence check). It does not follow a redirect.
+- D-new-fetcher-06: Each page has a `<slug>.meta.json` file next to its raw files, with `fetched_at`, the tries and the `sha256` of each file. The fetcher does not write `data/manifest.csv`.
+- D-new-fetcher-07: The fetcher unit tests use small hand-made samples and a fake HTTP function. Only the `urllib_get` tests use an HTTP server on `127.0.0.1`.
