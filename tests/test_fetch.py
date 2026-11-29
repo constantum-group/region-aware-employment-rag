@@ -233,14 +233,16 @@ def test_ni_page_is_saved_as_html(project):
     assert not list(paths["raw_dir"].rglob("*.tmp"))
 
 
-def test_calendar_page_also_gets_its_json_file(project):
+def test_calendar_page_also_gets_its_json_file(project, caplog):
     """T-fetch-08: a calendar page also gets <url>.json (D-new-fetcher-02)."""
+    caplog.set_level(logging.INFO, logger=fetch.__name__)
     paths = project(gb_urls=CAL_URL)
     http = FakeHttp(
         {CAL_API: [ok_json(CALENDAR_PAGE)], CAL_JSON: [ok_json(CALENDAR)]}
         | {NI_URL: [ok_html()]}
     )
     go(paths, http)
+    assert "saved GB/bank-holidays (requests=2 retries=0)" in caplog.text
 
     folder = paths["raw_dir"] / "GB"
     assert (folder / "bank-holidays.calendar.json").read_bytes() == CALENDAR
@@ -344,6 +346,7 @@ def test_retry_after_connection_problem(project, caplog):
     assert go(paths, http, fake_time) == {"saved": 2, "skipped": 0, "retries": 1}
     assert 60 in fake_time.sleeps
     assert meta(paths, "GB", "paternity-pay-leave")["attempts"] == 2
+    assert "saved GB/paternity-pay-leave (requests=1 retries=1)" in caplog.text
     warnings = [r for r in caplog.records if r.levelno == logging.WARNING]
     assert len(warnings) == 1
     assert GB_API in warnings[0].getMessage()

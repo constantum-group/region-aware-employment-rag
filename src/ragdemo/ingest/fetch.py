@@ -356,7 +356,7 @@ def fetch_page(
     pacer: Pacer,
     now: Callable[[], datetime],
 ) -> tuple[int, int]:
-    """Fetch, check and save one page. Return the number of tries and of retries.
+    """Fetch, check and save one page. Return the number of requests and of retries.
 
     All responses of the page are fetched and checked before the first file is
     written, so a failed request leaves no file of the page.
@@ -404,7 +404,7 @@ def fetch_page(
     }
     text = json.dumps(meta, indent=2, ensure_ascii=False) + "\n"
     _write_atomic(folder / f"{page.slug}.meta.json", text.encode("utf-8"))
-    return sum(tries), sum(attempt - 1 for attempt in tries)
+    return len(tries), sum(attempt - 1 for attempt in tries)
 
 
 def run(
@@ -430,10 +430,16 @@ def run(
             summary["skipped"] += 1
             logger.info("fetch: skipped %s/%s (saved before)", page.region, page.slug)
             continue
-        attempts, retries = fetch_page(page, folder, http, config, pacer, now)
+        requests, retries = fetch_page(page, folder, http, config, pacer, now)
         summary["saved"] += 1
         summary["retries"] += retries
-        logger.info("fetch: saved %s/%s (%d tries)", page.region, page.slug, attempts)
+        logger.info(
+            "fetch: saved %s/%s (requests=%d retries=%d)",
+            page.region,
+            page.slug,
+            requests,
+            retries,
+        )
     logger.info(
         "fetch: done: %d saved, %d skipped, %d retries",
         summary["saved"],
