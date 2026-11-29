@@ -99,7 +99,7 @@ All versions use this signature. The evaluation and the app use only this functi
 - Limits:
   - The fetcher does not read `robots.txt` during a run. The delay comes from the nidirect `robots.txt` (`Crawl-delay: 10`) [verified, nidirect.gov.uk/robots.txt, 2026-11-29].
   - A page that changed on the site after it was saved is not fetched again.
-  - For 45 URLs and 1 calendar file, a run takes a minimum of approximately 8 minutes.
+  - For 44 URLs and 1 calendar file, a run takes a minimum of approximately 8 minutes.
   - The unit tests make no network call outside the laptop. They give the fetcher a fake HTTP function, a fake clock and a fake sleep, and they use small hand-made samples (D-new-fetcher-07). Only the tests of `urllib_get` use an HTTP server on `127.0.0.1`, in the test process.
 
 ## 3. Data formats
