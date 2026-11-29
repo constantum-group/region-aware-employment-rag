@@ -13,7 +13,7 @@ def read_topics():
 
 
 def test_topics_csv_has_urls_for_each_region():
-    """T-topics-01: RAG 2.1 "Done when": each topic has one or more URLs per region.
+    """T-topics-01: each topic has one or more URLs for each region.
 
     Requirement (ARCHITECTURE §1, D-new-topics-01, D-new-topics-03): columns
     topic, gb_urls, ni_urls, difference; 12 to 20 topics; no duplicate topic;
@@ -39,7 +39,7 @@ def test_topics_csv_has_urls_for_each_region():
 
 
 def test_topics_csv_has_a_difference_for_each_topic():
-    """T-topics-02: RAG 2.2 "Done when": each topic has a difference value.
+    """T-topics-02: each topic has a difference value.
 
     Requirement (D-new-topics-02): the value is "same", or it starts with
     "NI: " and holds "; GB: " (the NI rule first, then the GB rule).

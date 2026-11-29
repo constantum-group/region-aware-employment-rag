@@ -101,11 +101,11 @@ IDs: "D-NNN" on `main`. "D-new-<feature>-NN" on a branch. The owner gives the fi
 ### D-new-topics-03: Topic shortlist — 20 topics after the first go/no-go count
 - Status: ACCEPTED 2026-11-29 (owner).
 - Facts: the first 15 topics gave 8 that differ between GB and NI and 7 that are the same [verified, the GOV.UK and nidirect pages of each topic, 2026-11-29]. The go/no-go rule (`PLAN.md` §6) needs 10 or more.
-- Decision: add 5 topics: 3 that differ (discrimination at work, tribunal claims, Sunday working) and 2 that are the same (working time limits, shared parental leave). Each new topic was classified from its two pages. Result: 11 of 20 differ. GO.
+- Decision: add 5 topics: 3 that differ (discrimination at work, tribunal claims, Sunday working) and 2 that are the same (working time limits, shared parental leave). Claude read the two pages of each new topic before it gave the topic a label. Result: 11 of 20 differ. GO.
 - Options: (a) this decision; (b) a second licence-checked source; (c) a lower threshold in `PLAN.md` §6.
-- Weak points: the 3 new differing topics were looked for after the first count, so the share of differing topics is not a neutral sample. The README must say: 8 of the first 15 topics differ, then 5 topics were added.
-- Test that can show it is wrong: RAG 3 cannot write 10 or more trap questions with a clear GB/NI difference from these pages.
-- Reason (owner): the gate checks that there are enough real GB/NI differences for trap questions. A topic that was looked for is still a real difference. The 2 same topics keep control questions in the mix.
+- Weak points: we searched for the 3 new differing topics after the first count. Thus the topic set is not a random sample. The README must say: 8 of the first 15 topics differ, then 5 topics were added.
+- Test that can show it is wrong: the question set cannot get 10 or more trap questions with a clear GB/NI difference from these pages.
+- Reason (owner): the gate checks that there are enough real GB/NI differences for trap questions. A topic that we searched for is still a real difference. The 2 same topics keep control questions in the mix.
 
 ## Easy to reverse
 - D-new-setup-08: `make` is the command entry point. `check.sh` (from the CI setup) calls the `make` targets. Replaced 2026-11-28 by D-new-ci-09.
@@ -121,5 +121,5 @@ IDs: "D-NNN" on `main`. "D-new-<feature>-NN" on a branch. The owner gives the fi
 - D-new-ci-09: `tools/check.py` is the command entry point for checks. The `make` targets `install`, `test` and `lint` are optional shortcuts that call uv directly. Replaces D-new-setup-08.
 - D-new-ci-10: `check.py` stops at the first step that fails and exits with the exit code of that step. pytest exit code 5 ("no tests collected") stays 5.
 - D-new-ci-11: The company workflow installs uv with the official installer at a pinned version (`UV_VERSION: 0.13.10` in `company-check.yml`), in a `run` step, the same way as gitleaks. It does not use `astral-sh/setup-uv`, because the organisation Actions policy blocks actions from other owners. A repository that needs a newer uv asks for a new `UV_VERSION`.
-- D-new-topics-01: `data/topics.csv` format: one row for each topic; the topic name is short, lowercase, words joined by a space; more than one URL in a cell are separated by `;` with no spaces; GB URLs are on `https://www.gov.uk/`, NI URLs on `https://www.nidirect.gov.uk/`. RAG 2.2 adds the column `difference`.
-- D-new-topics-02: The `difference` value is `same`, or the NI rule then the GB rule: `NI: <rule>; GB: <rule>`. Amounts are written as `783 GBP`. Each value comes from the two pages of the topic, read on 2026-11-29.
+- D-new-topics-01: `data/topics.csv` has one row for each topic. A topic name is short and lowercase, with a space between words. A cell with more than one URL uses `;` between URLs, with no spaces. GB URLs start with `https://www.gov.uk/`. NI URLs start with `https://www.nidirect.gov.uk/`.
+- D-new-topics-02: The `difference` value is `same`, or the NI rule and then the GB rule: `NI: <rule>; GB: <rule>`. Amounts use the form `783 GBP`. Each value comes from the two pages of the topic, read on 2026-11-29. Two values have weak support. Sick pay: the nidirect pages give no rate and link to GOV.UK. Bank holidays: the GB rule is for England and Wales; Scotland has different bank holidays (write this in the question `notes`).
