@@ -50,7 +50,7 @@ IDs: "D-NNN" on `main`. "D-new-<feature>-NN" on a branch. The owner gives the fi
 - Status: OPEN. `main` has no `LICENSE` file yet.
 
 ### D-new-ci-01: Where CI runs — the company `check` command, with uv from `pipx run`
-- Status: PROPOSED 2026-11-27 (branch `ci/lint-tests-ci`).
+- Status: REPLACED 2026-11-28 by D-new-ci-08 (owner). It was merged with pull request #2 while it was PROPOSED. It breaks `RULES.md` §0: pipx gets uv, and the check needs `make` and bash.
 - Facts:
   - The company workflow runs on `ubuntu-latest`, runs `bash -c "<check>"`, and installs no Python tools [verified, `constantum-group/claude-files` `.github/workflows/company-check.yml`, 2026-11-27].
   - The Ubuntu 24.04 runner has `make` 4.3, `pipx` 1.16.7 and Python 3.12.3, and has no uv [verified, `actions/runner-images` `images/ubuntu/Ubuntu2404-Readme.md`, image 20261122.23.1, 2026-11-27].
@@ -74,8 +74,32 @@ IDs: "D-NNN" on `main`. "D-new-<feature>-NN" on a branch. The owner gives the fi
 - Test that can show it is wrong: L-ci-02. The fake key commit is made.
 - Reason (owner): ______
 
+### D-new-ci-08: One check command for every machine — `tools/check.py` run by uv; CI gets uv from the company workflow
+- Status: ACCEPTED 2026-11-28 (owner). Replaces D-new-ci-01.
+- Facts:
+  - The company workflow runs `check` with `bash -c` on `ubuntu-latest` [verified, `constantum-group/claude-files` `.github/workflows/company-check.yml`, 2026-11-28].
+  - The company build-check hook runs `check` with Node `spawnSync(…, { shell: true })` on each laptop: `cmd.exe` on Windows, `sh` on macOS and Linux [verified, `claude-files` `hooks/build-check.mjs`, 2026-11-28].
+  - The Ubuntu 24.04 runner has no uv [verified, `actions/runner-images` `images/ubuntu/Ubuntu2404-Readme.md`, image 20260823.283.1, 2026-11-28].
+  - uv supports macOS, Linux and Windows, and `uv run` runs a command in the project environment [verified, docs.astral.sh/uv, 2026-11-28].
+  - `astral-sh/setup-uv` (MIT) installs uv in GitHub Actions. With no version input, it reads `required-version` from `uv.toml` or `pyproject.toml` [verified, github.com/astral-sh/setup-uv README, v10.3.2, 2026-11-28].
+  - The organisation allows only actions that `constantum-group` owns or that GitHub made. The run of pull request #3 stopped with "The action astral-sh/setup-uv@v10.3.2 is not allowed" [run, GitHub Actions run 46137588162, 2026-11-28].
+  - The official uv installer installs a pinned version from a versioned URL (`https://astral.sh/uv/<version>/install.sh`). `UV_NO_MODIFY_PATH=1` stops it from changing shell profiles [verified, docs.astral.sh/uv/getting-started/installation, 2026-11-28].
+- Decision:
+  - `check` in `.claude/claude-files.json` is `uv run --locked python tools/check.py unit`. It has no shell syntax, so the same text runs in bash, sh and `cmd.exe`. `uv run --locked` also syncs the environment, so `make install` is not needed.
+  - `tools/check.py` replaces `check.sh`: plain Python, the same on each OS.
+  - The company workflow installs uv when the repository has a `uv.lock` (see D-new-ci-11 for how).
+  - `pyproject.toml` sets `[tool.uv] required-version = ">=0.13.9"`, the version that wrote `uv.lock`.
+- Options:
+  - (a) This decision.
+  - (b) A project workflow `.github/workflows/ci.yml` with `setup-uv`, and no company change. The company job runs `check` with no uv, so it stays red next to a green project CI.
+  - (c) Install uv inside `check`. The install command differs between bash and `cmd.exe`, and it is a hidden install (`RULES.md` §7).
+  - (d) D-new-ci-01: pipx gets uv. It breaks `RULES.md` §0, and it needs `make` and bash on each laptop.
+- Weak points: the fix depends on a company file. Each laptop must install uv 0.13.9 or newer by itself. `check.py` shows the output of a step only when the step ends.
+- Test that can show it is wrong: L-ci-01 (the company check is not green on the pull request) or L-ci-03 (the company hook fails in `cmd.exe` on a Windows laptop).
+- Reason (owner): one check command that works the same in CI and on each laptop, with uv as the only Python tool (`RULES.md` §0). The CI machine gets uv from the company workflow, not from a workaround in this repository.
+
 ## Easy to reverse
-- D-new-setup-08: `make` is the command entry point. `check.sh` (from the CI setup) calls the `make` targets.
+- D-new-setup-08: `make` is the command entry point. `check.sh` (from the CI setup) calls the `make` targets. Replaced 2026-11-28 by D-new-ci-09.
 - D-new-setup-09: Fact labels are [verified], [reported], [run], [unknown], with a source and a date.
 - D-new-setup-11: Settings libraries: pydantic 2 (MIT), PyYAML (MIT), python-dotenv (BSD-3-Clause). Build backend: uv_build (MIT OR Apache-2.0). Dev tools: pytest (MIT), ruff (MIT). Versions pinned in `pyproject.toml`; licences checked on PyPI, 2026-11-27.
 - D-new-setup-12: `config/fixed.yaml` starts with the baseline values. Milestone 7 changes them.
@@ -85,3 +109,6 @@ IDs: "D-NNN" on `main`. "D-new-<feature>-NN" on a branch. The owner gives the fi
 - D-new-ci-05: Test levels are the pytest markers `model` and `sim` (`--strict-markers`). The unit level is each test without these markers.
 - D-new-ci-06: `test-results/` is git-ignored. The pull request text names the result file. The reviewer can ask for it.
 - D-new-ci-07: ruff keeps its default rules. No `[tool.ruff]` section.
+- D-new-ci-09: `tools/check.py` is the command entry point for checks. The `make` targets `install`, `test` and `lint` are optional shortcuts that call uv directly. Replaces D-new-setup-08.
+- D-new-ci-10: `check.py` stops at the first step that fails and exits with the exit code of that step. pytest exit code 5 ("no tests collected") stays 5.
+- D-new-ci-11: The company workflow installs uv with the official installer at a pinned version (`UV_VERSION: 0.13.10` in `company-check.yml`), in a `run` step, the same way as gitleaks. It does not use `astral-sh/setup-uv`, because the organisation Actions policy blocks actions from other owners. A repository that needs a newer uv asks for a new `UV_VERSION`.
