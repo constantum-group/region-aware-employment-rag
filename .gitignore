@@ -12,6 +12,10 @@ logs/
 results/tmp/
 test-results/
 
+# Raw fetched pages: not in git (D-new-fetcher-01)
+data/raw/*
+!data/raw/.gitkeep
+
 # Private project files (they are kept in the private company records)
 RULES.md
 STATE.md
