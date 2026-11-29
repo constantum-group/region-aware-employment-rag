@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import csv
 import hashlib
+import http.client
 import json
 import logging
 import os
@@ -24,7 +25,7 @@ from collections.abc import Callable
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from pathlib import Path
-from typing import Any
+from typing import Any, Literal
 from urllib.parse import urlsplit
 
 import yaml
@@ -46,6 +47,7 @@ PREFIXES = {
     "NI": "https://www.nidirect.gov.uk/articles/",
 }
 COLUMNS = {"GB": "gb_urls", "NI": "ni_urls"}
+Region = Literal["GB", "NI"]
 SLUG_PATTERN = re.compile(r"[a-z0-9]+(-[a-z0-9]+)*")
 
 
@@ -84,7 +86,7 @@ class Response:
 
 @dataclass(frozen=True)
 class Page:
-    region: str
+    region: Region
     url: str
     slug: str
 
@@ -114,18 +116,25 @@ class _NoRedirect(urllib.request.HTTPRedirectHandler):
         return None
 
 
+def _lower(headers: Any) -> dict[str, str]:
+    return {name.lower(): value for name, value in headers.items()}
+
+
 def urllib_get(url: str, user_agent: str, timeout: int) -> Response:
     """Send one GET request. Do not follow a redirect. Return each HTTP status."""
     opener = urllib.request.build_opener(_NoRedirect)
     request = urllib.request.Request(url, headers={"User-Agent": user_agent})
     try:
         with opener.open(request, timeout=timeout) as reply:
-            headers = {name.lower(): value for name, value in reply.headers.items()}
-            return Response(reply.status, headers, reply.read())
+            return Response(reply.status, _lower(reply.headers), reply.read())
     except urllib.error.HTTPError as error:
-        headers = {name.lower(): value for name, value in error.headers.items()}
-        return Response(error.code, headers, error.read())
-    except (urllib.error.URLError, TimeoutError, ConnectionError) as error:
+        return Response(error.code, _lower(error.headers), error.read())
+    except (
+        urllib.error.URLError,
+        TimeoutError,
+        ConnectionError,
+        http.client.HTTPException,
+    ) as error:
         raise ConnectionProblem(f"no response ({error})") from error
 
 
@@ -151,8 +160,14 @@ def load_config(path: Path = CONFIG_FILE) -> FetchConfig:
 
 def read_topics(path: Path = TOPICS_CSV) -> list[Page]:
     """The pages of `topics.csv`, in file order, each URL one time."""
+    if not path.is_file():
+        raise FetchError(f"fetch: {path.name}: file not found ({path})")
     with path.open(encoding="utf-8", newline="") as f:
-        rows = list(csv.DictReader(f))
+        reader = csv.DictReader(f)
+        rows = list(reader)
+        missing = [c for c in COLUMNS.values() if c not in (reader.fieldnames or [])]
+    if missing:
+        raise FetchError(f"fetch: {path.name}: column not found: {', '.join(missing)}")
     pages: list[Page] = []
     seen_urls: set[str] = set()
     slugs: dict[tuple[str, str], str] = {}
@@ -173,7 +188,7 @@ def read_topics(path: Path = TOPICS_CSV) -> list[Page]:
     return pages
 
 
-def _page(region: str, url: str) -> Page:
+def _page(region: Region, url: str) -> Page:
     prefix = PREFIXES[region]
     if not url.startswith(prefix):
         raise FetchError(f"fetch: {url}: a {region} URL must start with {prefix}")
@@ -186,7 +201,7 @@ def _page(region: str, url: str) -> Page:
     return Page(region, url, slug)
 
 
-def request(
+def get_with_retries(
     url: str, http: Http, config: FetchConfig, pacer: Pacer
 ) -> tuple[Response, int]:
     """One request with the retries of the RULES.md §7 exception. Return the tries."""
@@ -316,6 +331,10 @@ def _write_atomic(path: Path, data: bytes) -> None:
     os.replace(temporary, path)
 
 
+def _refetch_hint(page: Page) -> str:
+    return f"delete {page.slug}.* in data/raw/{page.region}/ to fetch it again"
+
+
 def is_saved(page: Page, folder: Path) -> bool:
     """True when the page has a `.meta.json` file and its files are unchanged."""
     meta_path = folder / f"{page.slug}.meta.json"
@@ -326,24 +345,28 @@ def is_saved(page: Page, folder: Path) -> bool:
     except ValueError as error:
         raise FetchError(
             f"fetch: {page.url}: {meta_path.name} is not valid JSON ({error}); "
-            f"delete {page.slug}.* in data/raw/{page.region}/ to fetch it again"
+            + _refetch_hint(page)
         ) from error
-    if not isinstance(meta, dict) or not isinstance(meta.get("files"), list):
+    files = meta.get("files") if isinstance(meta, dict) else None
+    if not isinstance(files, list) or not all(
+        isinstance(entry, dict) and {"name", "sha256"} <= entry.keys()
+        for entry in files
+    ):
         raise FetchError(
-            f"fetch: {page.url}: {meta_path.name} has no 'files' list; "
-            f"delete {page.slug}.* in data/raw/{page.region}/ to fetch it again"
+            f"fetch: {page.url}: {meta_path.name} has no list of files with "
+            "'name' and 'sha256'; " + _refetch_hint(page)
         )
     if meta.get("url") != page.url:
         raise FetchError(
             f"fetch: {page.url}: {meta_path.name} is for {meta.get('url')}; "
-            f"delete {page.slug}.* in data/raw/{page.region}/ to fetch it again"
+            + _refetch_hint(page)
         )
-    for entry in meta["files"]:
+    for entry in files:
         path = folder / entry["name"]
         if not path.is_file() or _sha256(path.read_bytes()) != entry["sha256"]:
             raise FetchError(
                 f"fetch: {page.url}: saved file {entry['name']} is missing or changed; "
-                f"delete {page.slug}.* in data/raw/{page.region}/ to fetch it again"
+                + _refetch_hint(page)
             )
     return True
 
@@ -365,18 +388,18 @@ def fetch_page(
     tries: list[int] = []
     if page.region == "GB":
         api_url = CONTENT_API + urlsplit(page.url).path.lstrip("/")
-        response, attempts = request(api_url, http, config, pacer)
+        response, attempts = get_with_retries(api_url, http, config, pacer)
         tries.append(attempts)
         is_calendar = check_content_api(api_url, response)
         files.append((f"{page.slug}.json", api_url, response))
         if is_calendar:
             calendar_url = page.url.rstrip("/") + ".json"
-            calendar, attempts = request(calendar_url, http, config, pacer)
+            calendar, attempts = get_with_retries(calendar_url, http, config, pacer)
             tries.append(attempts)
             check_calendar(calendar_url, calendar)
             files.append((f"{page.slug}.calendar.json", calendar_url, calendar))
     else:
-        response, attempts = request(page.url, http, config, pacer)
+        response, attempts = get_with_retries(page.url, http, config, pacer)
         tries.append(attempts)
         check_html(page.url, response)
         files.append((f"{page.slug}.html", page.url, response))
