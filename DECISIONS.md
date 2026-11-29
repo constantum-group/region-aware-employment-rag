@@ -133,6 +133,15 @@ IDs: "D-NNN" on `main`. "D-new-<feature>-NN" on a branch. The owner gives the fi
 - Test that can show it is wrong: in RAG 3, a question needs the rules from before 6 April 2026.
 - Reason (owner): the corpus is current guidance. A split by date in one region adds a trap that the demo does not measure.
 
+### D-new-fetcher-09: Discrimination at work (NI) — the new URL of the religious belief page
+- Status: ACCEPTED 2026-11-29 (owner, chat of RAG 2.3; accepted with the commit of this change).
+- Facts: `https://www.nidirect.gov.uk/articles/religion-or-belief-discrimination` gives HTTP 301 to `…/religious-belief-and-political-opinion-discrimination` [run, fetch run 3, 2026-11-29]. The new page, "Religious belief and political opinion discrimination", says that political opinion is protected and names the Fair Employment Tribunal [verified, nidirect.gov.uk, 2026-11-29]. The `difference` value of the topic agrees with it.
+- Decision: replace the old URL with the new URL in `data/topics.csv`. The `difference` value does not change. 44 URLs.
+- Options: (a) this decision; (b) remove the URL and keep only `…/introduction-discrimination` for NI.
+- Weak point: the slug and the citation URL change from the URL read on 2026-11-29 for D-new-topics-03.
+- Test that can show it is wrong: the parsed page (RAG 2.4) does not hold the political opinion rule or the Fair Employment Tribunal.
+- Reason (owner): the same topic with a new name; it is the source of the NI rule in the `difference` value.
+
 ## Easy to reverse
 - D-new-setup-08: `make` is the command entry point. `check.sh` (from the CI setup) calls the `make` targets. Replaced 2026-11-28 by D-new-ci-09.
 - D-new-setup-09: Fact labels are [verified], [reported], [run], [unknown], with a source and a date.
