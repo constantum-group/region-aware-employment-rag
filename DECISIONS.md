@@ -181,6 +181,15 @@ IDs: "D-NNN" on `main`. "D-new-<feature>-NN" on a branch. The owner gives the fi
 - Test that can show it is wrong: in RAG 9, the app must link each cited passage to the place of the passage on the live page, also for NI. Then the NI links need a different method (for example a text fragment link).
 - Reason (owner): "do A on Q2 if possible and B if not" (2026-12-01). A is not possible for all sections (facts above), so B.
 
+### D-new-corpus-01: Manifest hashes — `raw_sha256` and `processed_sha256`
+- Status: ACCEPTED 2026-12-02 (the owner gave this decision to the agent in a written one-time exception, 2026-12-01)).
+- Facts: card RAG 2.6 asks for the "sha256 of processed file". D-new-fetcher-01 (ACCEPTED) says that the manifest holds the `sha256` of the raw bytes. One page (GB `bank-holidays`) has 2 raw files; each `.meta.json` file holds the `sha256` of each raw file of its page [run, `data/raw/*/*.meta.json` of 2026-11-29, 2026-12-02].
+- Decision: `data/manifest.csv` has two hash columns. `raw_sha256` is the `sha256` of the bytes of `<slug>.meta.json`, so one value fixes all raw bytes of the page. `processed_sha256` is the `sha256` of the processed file. Columns: `slug, url, region, title, words, fetched_at, raw_sha256, processed_sha256` (ARCHITECTURE.md §2.6, §3).
+- Options: (a) this decision; (b) `processed_sha256` only, as the card says (D-new-fetcher-01 would need a new decision); (c) `raw_sha256` only (nobody can check the public files against the manifest).
+- Weak points: a person outside the team cannot check `raw_sha256`, because the raw pages are private (D-new-corpus-02). The `.meta.json` file also holds `attempts`, which is not page content, so a new fetch of the same bytes gives a different `raw_sha256`.
+- Test that can show it is wrong: RAG 10.1 must show a new parse from the source files of `corpus-v1`. Then the raw archive must be public or shared, and a hash of each raw file can be better.
+- Reason (owner): see Status. The agent chose (a) because it keeps D-new-fetcher-01 and the card both true.
+
 ## Easy to reverse
 - D-new-setup-08: `make` is the command entry point. `check.sh` (from the CI setup) calls the `make` targets. Replaced 2026-11-28 by D-new-ci-09.
 - D-new-setup-09: Fact labels are [verified], [reported], [run], [unknown], with a source and a date.
@@ -209,4 +218,6 @@ IDs: "D-NNN" on `main`. "D-new-<feature>-NN" on a branch. The owner gives the fi
 - D-new-parser-08: RAG 2.6 writes `data/manifest.csv` from the `.meta.json` files and the processed files. Handover 10, open question 6 (owner, ACCEPTED 2026-12-01).
 - D-new-parser-09: One copy of each shared helper (code review of pull request #7; replaces the `load_config` copy of handover 10, question 7). `src/ragdemo/files.py` (repository root, `sha256`, `write_atomic`, `parse_json`, `read_yaml_model`), `src/ragdemo/command.py` (`run_command`) and `src/ragdemo/ingest/raw.py` (the raw page store: `save_page`, `load_page`, `Region`). The settings loader, the fetcher, the parser, `tools/check.py` and the tests use them. ARCHITECTURE.md §2.5.
 - D-new-parser-10: The parser also removes the nidirect section "Useful links" (one external link on `redundancy-pay`), as related content (card RAG 2.4; code review of pull request #7).
-- D-new-corpus-04: One reader of `data/topics.csv`: `load_topics` in `src/ragdemo/ingest/topics.py` (ARCHITECTURE.md §2.5). The fetcher uses it, and the manifest writer (RAG 2.6) will use it (D-new-parser-09: one copy of each helper). The fetcher now also needs the `topic` column; its error texts keep the same form (`fetch: topics.csv: column not found: …`).
+- D-new-corpus-03: Words per topic (RAG 2.6 statistics; handover 11, open question 3): a page counts in each topic that lists its URL, and each region is counted separately. A URL listed two times in one topic counts one time. ARCHITECTURE.md §2.6.
+- D-new-corpus-04: One reader of `data/topics.csv`: `load_topics` in `src/ragdemo/ingest/topics.py` (ARCHITECTURE.md §2.5). The fetcher and the manifest writer use it (D-new-parser-09: one copy of each helper). The fetcher now also needs the `topic` column; its error texts keep the same form (`fetch: topics.csv: column not found: …`).
+- D-new-corpus-05: The manifest writer is a separate command (`python -m ragdemo.ingest.manifest`), made as an isolated component (RULES.md §6) in a separate folder with only `files.py`, `command.py`, `raw.py`, `topics.py`, the contract and its tests. `make ingest` runs fetch, parse and manifest in this order.
