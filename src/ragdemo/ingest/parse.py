@@ -15,6 +15,7 @@ import json
 import logging
 import re
 import sys
+from collections import Counter
 from collections.abc import Callable
 from dataclasses import dataclass, field
 from html.parser import HTMLParser
@@ -111,6 +112,11 @@ BLOCK_TAGS = frozenset(
 )
 SECTION_HEADINGS = {"h2": 2, "h3": 3}
 CELL_TAGS = ("td", "th")
+# The anchor of a heading (D-new-parser-11): the rule of the GOV.UK heading ids.
+# Lowercase; keep only a-z, 0-9, spaces and hyphens; remove each character before the
+# first letter; a space becomes a hyphen.
+ANCHOR_REMOVED = re.compile(r"[^a-z0-9 -]")
+ANCHOR_START = re.compile(r"^[^a-z]+")
 # A paragraph or a line break inside a table cell.
 CELL_LINE_BREAK = "; "
 
@@ -126,11 +132,12 @@ class Section:
     url: str
     lines: list[str] = field(default_factory=list)
 
-    def to_json(self) -> dict[str, Any]:
+    def to_json(self, anchor: str) -> dict[str, Any]:
         return {
             "heading": self.heading,
             "level": self.level,
             "url": self.url,
+            "anchor": anchor,
             "text": "\n".join(self.lines),
         }
 
@@ -375,6 +382,37 @@ def check_licence(page: SavedPage, sections: list[Section]) -> str:
     return LICENCE
 
 
+def heading_anchor(heading: str) -> str:
+    """The anchor of a heading, by the rule of the GOV.UK heading ids."""
+    text = ANCHOR_REMOVED.sub("", heading.lower()).strip()
+    return ANCHOR_START.sub("", text).replace(" ", "-")
+
+
+def section_anchors(page: SavedPage, sections: list[Section]) -> list[str]:
+    """The anchor of each section (D-new-parser-11), unique for each section URL.
+
+    The second section with the same anchor and URL gets `-1`, the third `-2`.
+    """
+    counts: Counter[tuple[str, str]] = Counter()
+    anchors = []
+    for section in sections:
+        anchor = heading_anchor(section.heading)
+        if not anchor:
+            raise ParseError(
+                f"parse: {page.region}/{page.slug}: the heading {section.heading!r} "
+                "gives no anchor"
+            )
+        repeat = counts[(section.url, anchor)]
+        counts[(section.url, anchor)] += 1
+        anchors.append(f"{anchor}-{repeat}" if repeat else anchor)
+    if len(set(zip((s.url for s in sections), anchors))) != len(anchors):
+        raise ParseError(
+            f"parse: {page.region}/{page.slug}: two sections with the same URL have "
+            "the same anchor"
+        )
+    return anchors
+
+
 def parse_page(page: SavedPage) -> dict[str, Any]:
     """The processed JSON object of one page (ARCHITECTURE.md §3)."""
     title, sections = PARSERS[page.region](page)
@@ -386,7 +424,10 @@ def parse_page(page: SavedPage) -> dict[str, Any]:
         "region": page.region,
         "fetched_at": page.fetched_at,
         "licence": check_licence(page, sections),
-        "sections": [section.to_json() for section in sections],
+        "sections": [
+            section.to_json(anchor)
+            for section, anchor in zip(sections, section_anchors(page, sections))
+        ],
     }
 
 
