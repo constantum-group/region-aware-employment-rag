@@ -142,6 +142,33 @@ IDs: "D-NNN" on `main`. "D-new-<feature>-NN" on a branch. The owner gives the fi
 - Test that can show it is wrong: the parsed page (RAG 2.4) does not hold the political opinion rule or the Fair Employment Tribunal.
 - Reason (owner): the same topic with a new name; it is the source of the NI rule in the `difference` value.
 
+### D-new-parser-02: Section URL — the URL of the guide part
+- Status: ACCEPTED 2026-12-01 (owner, chat of RAG 2.4; handover 10, open question 4).
+- Facts: a GOV.UK guide has one URL for each part, for example `https://www.gov.uk/paternity-pay-leave/eligibility` shows the part "Eligibility" [verified, gov.uk, 2026-12-01]. The Content API gives each part with `title`, `slug` and `body` [run, `data/raw/GB/paternity-pay-leave.json`, 2026-12-01].
+- Decision: each section in the processed JSON has a `url` field. In a guide, it is `<guide URL>/<part slug>`. The first part of a guide and each other page (GB answer, GB calendar, NI) use the page URL.
+- Options: (a) this decision; (b) only the page URL (no field in the section); (c) the part URL and the `h2` anchor (`#id`, GOV.UK only).
+- Weak points: GOV.UK can also serve the first part at `<guide URL>/<first slug>` [unknown, 2026-12-01]. We use the guide URL, because `data/topics.csv` gives it. A gold source in RAG 3 must use the same URL form. nidirect pages have no anchors, so one NI page has one URL.
+- Test that can show it is wrong: in RAG 3, a gold source needs a finer link than the part (a citation to one `h2` on a long page).
+- Reason (owner): accepted the proposal of handover 10. A citation that opens the correct part is enough for R-01.
+
+### D-new-parser-03: GB bank holidays — England and Wales, and Scotland as its own section
+- Status: ACCEPTED 2026-12-01 (owner, chat of RAG 2.4; handover 10, open question 5).
+- Facts: `bank-holidays.calendar.json` has the divisions `england-and-wales` (83 events), `scotland` (94) and `northern-ireland` (103), 2019 to 2028 [run, `data/raw/GB/bank-holidays.calendar.json`, 2026-12-01].
+- Decision: the GB page `bank-holidays` has 2 sections: "England and Wales" and "Scotland". The `northern-ireland` division is not parsed. The NI rules come from the nidirect page.
+- Options: (a) this decision; (b) England and Wales only; (c) all 3 divisions in the GB page.
+- Weak points: a GB question that does not name a nation can retrieve the dates of both GB sections. The answer must then give both. The sections hold all the dates from 2019 to 2028, also past dates.
+- Test that can show it is wrong: in RAG 3 or RAG 6, a bank holiday question gets the dates of the wrong nation.
+- Reason (owner): accepted the proposal of handover 10. The GB page must not give NI dates as a GB rule; Scotland is part of GB but has different dates.
+
+### D-new-parser-04: GOV.UK contact and address boxes are not in the corpus
+- Status: ACCEPTED 2026-12-01 (owner, chat of RAG 2.4, after the code review of pull request #7).
+- Facts: 11 `div.contact` and 4 `div.address` boxes in the GB pages hold telephone numbers, email addresses and postal addresses of public bodies [run, count of `class="contact"` and `class="address"` in the bodies of `data/raw/GB/*.json` of 2026-11-29, 2026-12-01]. Outside these boxes, the GB text has no telephone number or email address [run, search for telephone and email patterns in the GB text of L-parse-01, 2026-12-01]. The NI main content has one helpline number, in the text of `your-rights-if-made-redundant` [run, the same search in the NI main content, 2026-12-01]. R-13: "The repository history has no secrets and no contact details."
+- Decision: the parser removes the GOV.UK `contact` and `address` boxes. It does not change the text around them.
+- Options: (a) this decision; (b) keep the boxes (R-13 is only about the contact details of the team); (c) also remove telephone numbers and email addresses from the text (one NI number).
+- Weak points: some sentences lose their end, for example "call the employment tribunal customer contact centre:" with no number. A question about how to contact a body gets no number. Option (a) is not complete for R-13: the NI number stays.
+- Test that can show it is wrong: the owner reads R-13 as "contact details of the team only". Then (b) is better for the answers.
+- Reason (owner): "parser is built with my decision" (2026-12-01): the boxes stay out of the corpus.
+
 ## Easy to reverse
 - D-new-setup-08: `make` is the command entry point. `check.sh` (from the CI setup) calls the `make` targets. Replaced 2026-11-28 by D-new-ci-09.
 - D-new-setup-09: Fact labels are [verified], [reported], [run], [unknown], with a source and a date.
@@ -163,3 +190,10 @@ IDs: "D-NNN" on `main`. "D-new-<feature>-NN" on a branch. The owner gives the fi
 - D-new-fetcher-05: The fetcher uses `urllib` from the Python standard library (no new dependency, no licence check). It does not follow a redirect.
 - D-new-fetcher-06: Each page has a `<slug>.meta.json` file next to its raw files, with `fetched_at`, the tries and the `sha256` of each file. The fetcher does not write `data/manifest.csv`.
 - D-new-fetcher-07: The fetcher unit tests use small hand-made samples and a fake HTTP function. Only the `urllib_get` tests use an HTTP server on `127.0.0.1`.
+- D-new-parser-01: The parser unit tests use small hand-made samples with the structure of the real pages (GOV.UK Content API JSON and nidirect HTML) and our own text. No real page text in `tests/` (`tests/` is public; nidirect pages hold site-wide text and contact details). Handover 10, open question 3 (agent, 2026-12-01; the owner did not veto).
+- D-new-parser-05: The parser uses `html.parser` from the Python standard library (no new dependency, no licence check).
+- D-new-parser-06: A section with no text stays in the processed file, so that the order of the headings stays complete. `h4` to `h6` are lines of text. A table row is `cell | cell`.
+- D-new-parser-07: Licence check (card RAG 2.5): GOV.UK says "All content is available under the Open Government Licence v3.0, except where otherwise stated" [verified, gov.uk footer, 2026-12-01]. nidirect says that its material is Crown copyright and can be used under the Open Government Licence; third-party rights, logos and images are not included [verified, nidirect.gov.uk/articles/crown-copyright, 2026-12-01]. The parser sets `licence` `OGL-UK-3.0` and stops when the main content of a page has `©` or the word "copyright" (an "otherwise stated" mark). No page of the 44 has one [run, L-parse-01: the parse of the 44 pages does not stop, 2026-12-01].
+- D-new-parser-08: RAG 2.6 writes `data/manifest.csv` from the `.meta.json` files and the processed files. Handover 10, open question 6 (owner, ACCEPTED 2026-12-01).
+- D-new-parser-09: One copy of each shared helper (code review of pull request #7; replaces the `load_config` copy of handover 10, question 7). `src/ragdemo/files.py` (repository root, `sha256`, `write_atomic`, `parse_json`, `read_yaml_model`), `src/ragdemo/command.py` (`run_command`) and `src/ragdemo/ingest/raw.py` (the raw page store: `save_page`, `load_page`, `Region`). The settings loader, the fetcher, the parser, `tools/check.py` and the tests use them. ARCHITECTURE.md §2.5.
+- D-new-parser-10: The parser also removes the nidirect section "Useful links" (one external link on `redundancy-pay`), as related content (card RAG 2.4; code review of pull request #7).
