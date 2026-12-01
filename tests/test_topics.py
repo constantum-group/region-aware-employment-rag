@@ -1,8 +1,7 @@
 import csv
-from pathlib import Path
 
-REPO_ROOT = Path(__file__).resolve().parents[1]
-TOPICS_CSV = REPO_ROOT / "data" / "topics.csv"
+from ragdemo.ingest.fetch import TOPICS_CSV
+
 PREFIXES = {"gb_urls": "https://www.gov.uk/", "ni_urls": "https://www.nidirect.gov.uk/"}
 
 

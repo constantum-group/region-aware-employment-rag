@@ -11,15 +11,15 @@ import logging
 import os
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Any, Literal
+from typing import Literal
 
-import yaml
 from dotenv import load_dotenv
-from pydantic import BaseModel, ConfigDict, Field, ValidationError, model_validator
+from pydantic import BaseModel, ConfigDict, Field, model_validator
+
+from ragdemo.files import REPO_ROOT, read_yaml_model
 
 logger = logging.getLogger(__name__)
 
-REPO_ROOT = Path(__file__).resolve().parents[2]
 CONFIG_DIR = REPO_ROOT / "config"
 ENV_FILE = REPO_ROOT / ".env"
 ENV_KEYS = ("OPENAI_API_KEY", "ANTHROPIC_API_KEY")
@@ -75,7 +75,9 @@ def load(
     if not path.is_file():
         raise SettingsError(f"settings: no config for version '{version}' ({path})")
 
-    config = _parse_config(path)
+    config = read_yaml_model(
+        path, PipelineConfig, f"settings: {path.name}", SettingsError
+    )
 
     load_dotenv(env_file, override=False)
     missing = [key for key in ENV_KEYS if not os.environ.get(key)]
@@ -93,27 +95,6 @@ def load(
     )
     _log_parameters(settings)
     return settings
-
-
-def _parse_config(path: Path) -> PipelineConfig:
-    try:
-        raw: Any = yaml.safe_load(path.read_text(encoding="utf-8"))
-    except yaml.YAMLError as error:
-        raise SettingsError(
-            f"settings: {path.name} is not valid YAML: {error}"
-        ) from error
-    if not isinstance(raw, dict):
-        raise SettingsError(
-            f"settings: {path.name} must hold a mapping of parameter names to values"
-        )
-    try:
-        return PipelineConfig.model_validate(raw)
-    except ValidationError as error:
-        problems = "; ".join(
-            f"{'.'.join(str(part) for part in item['loc']) or 'config'}: {item['msg']}"
-            for item in error.errors()
-        )
-        raise SettingsError(f"settings: {path.name}: {problems}") from error
 
 
 def _log_parameters(settings: Settings) -> None:

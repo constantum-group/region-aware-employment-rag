@@ -1,9 +1,7 @@
 import tomllib
-from pathlib import Path
 
 import ragdemo
-
-REPO_ROOT = Path(__file__).resolve().parents[1]
+from ragdemo.files import REPO_ROOT
 
 
 def test_package_imports_with_project_version():

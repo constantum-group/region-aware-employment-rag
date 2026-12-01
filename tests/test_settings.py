@@ -1,13 +1,11 @@
 import logging
-from pathlib import Path
 
 import pytest
 import yaml
 
 from ragdemo import settings
+from ragdemo.files import REPO_ROOT
 from ragdemo.settings import ENV_KEYS, SettingsError, load
-
-REPO_ROOT = Path(__file__).resolve().parents[1]
 
 FAKE_OPENAI_KEY = "sk-test-openai-not-a-real-key"
 FAKE_ANTHROPIC_KEY = "sk-ant-test-not-a-real-key"
