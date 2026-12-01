@@ -10,7 +10,6 @@ run with a `FetchError` that names the URL (or file) and the cause.
 
 from __future__ import annotations
 
-import csv
 import http.client
 import logging
 import re
@@ -38,10 +37,10 @@ from ragdemo.ingest.raw import (
     meta_path,
     save_page,
 )
+from ragdemo.ingest.topics import TOPICS_CSV, load_topics
 
 logger = logging.getLogger(__name__)
 
-TOPICS_CSV = REPO_ROOT / "data" / "topics.csv"
 CONFIG_FILE = REPO_ROOT / "config" / "ingest.yaml"
 USAGE = "usage: uv run --locked python -m ragdemo.ingest.fetch"
 
@@ -50,7 +49,6 @@ PREFIXES = {
     "GB": "https://www.gov.uk/",
     "NI": "https://www.nidirect.gov.uk/articles/",
 }
-COLUMNS = {"GB": "gb_urls", "NI": "ni_urls"}
 SLUG_PATTERN = re.compile(r"[a-z0-9]+(-[a-z0-9]+)*")
 
 
@@ -148,20 +146,13 @@ def load_config(path: Path = CONFIG_FILE) -> FetchConfig:
 
 def read_topics(path: Path = TOPICS_CSV) -> list[Page]:
     """The pages of `topics.csv`, in file order, each URL one time."""
-    if not path.is_file():
-        raise FetchError(f"fetch: {path.name}: file not found ({path})")
-    with path.open(encoding="utf-8", newline="") as f:
-        reader = csv.DictReader(f)
-        rows = list(reader)
-        missing = [c for c in COLUMNS.values() if c not in (reader.fieldnames or [])]
-    if missing:
-        raise FetchError(f"fetch: {path.name}: column not found: {', '.join(missing)}")
+    topics = load_topics(path, f"fetch: {path.name}", FetchError)
     pages: list[Page] = []
     seen_urls: set[str] = set()
     slugs: dict[tuple[str, str], str] = {}
-    for row in rows:
-        for region, column in COLUMNS.items():
-            for url in row[column].split(";"):
+    for topic in topics:
+        for region, urls in topic.urls.items():
+            for url in urls:
                 if url in seen_urls:
                     continue
                 page = _page(region, url)

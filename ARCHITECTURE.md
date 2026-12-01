@@ -1,6 +1,6 @@
 # ARCHITECTURE
 
-Change this file in the same commit as the code that it describes. Status: the skeleton, the settings loader, the shared helpers, the raw page store, the page fetcher and the page parser exist. Other modules are planned.
+Change this file in the same commit as the code that it describes. Status: the skeleton, the settings loader, the shared helpers, the raw page store, the topic list reader, the page fetcher, the page parser and the corpus manifest writer exist. `corpus-v1` is the frozen corpus (§7). Other modules are planned.
 
 ## 1. Layout
 
@@ -13,7 +13,7 @@ region-aware-employment-rag/
 ├── prompts/           baseline.txt, fixed.txt, judge_*.txt
 ├── data/
 │   ├── topics.csv     topic, gb_urls, ni_urls, difference
-│   ├── manifest.csv   slug, url, region, title, words, fetched_at, sha256
+│   ├── manifest.csv   slug, url, region, title, words, fetched_at, raw_sha256, processed_sha256 (§2.6, §3)
 │   ├── raw/{GB,NI}/   fetched pages and their .meta.json files (git-ignored, D-new-fetcher-01)
 │   └── processed/{GB,NI}/   one JSON file for each page (§2.4, §3)
 ├── questions/         dev.jsonl, test.jsonl, spot-check.md
@@ -21,7 +21,7 @@ region-aware-employment-rag/
 │   ├── files.py       shared file helpers (§2.5)
 │   ├── command.py     shared command entry point (§2.5)
 │   ├── settings.py    config and secrets loader
-│   ├── ingest/        raw (§2.5), fetch (§2.3), parse (§2.4)
+│   ├── ingest/        raw and topics (§2.5), fetch (§2.3), parse (§2.4), manifest (§2.6)
 │   ├── index/         chunk, embed, build
 │   ├── retrieve/      vector, bm25, fusion, rerank, region
 │   ├── generate/      prompts, structured output
@@ -58,7 +58,7 @@ All versions use this signature. The evaluation and the app use only this functi
 
 ### 2.3 Page fetcher (`src/ragdemo/ingest/fetch.py`)
 - Command: `uv run --locked python -m ragdemo.ingest.fetch`. It has no arguments. An argument prints the usage message on stderr and exits with code 2, before any request.
-- Input: `data/topics.csv` (columns `gb_urls` and `ni_urls`, URLs separated by `;`, D-new-topics-01) and `config/ingest.yaml` (§5.1). The fetcher does not use `settings.load()` and does not need API keys.
+- Input: `data/topics.csv`, read with `load_topics` (§2.5; columns `topic`, `gb_urls` and `ni_urls`, URLs separated by `;`, D-new-topics-01) and `config/ingest.yaml` (§5.1). The fetcher does not use `settings.load()` and does not need API keys.
 - URL rules: a GB URL starts with `https://www.gov.uk/`. An NI URL starts with `https://www.nidirect.gov.uk/articles/`. A URL with a query or a fragment is not permitted. The slug is the last segment of the URL path, in lowercase words and `-` (D-new-fetcher-04). A URL that is in more than one topic is fetched one time.
 - Requests:
   - GB: the Content API, `https://www.gov.uk/api/content/<path>`. The fetcher does not fetch the GOV.UK HTML.
@@ -90,7 +90,7 @@ All versions use this signature. The evaluation and the app use only this functi
 - Retries (RULES.md §7 exception, owner, 2026-11-29): only after a connection error, a timeout, HTTP 429, or HTTP 5xx. A maximum of `fetch_max_attempts` tries, with `fetch_retry_wait_seconds` between two tries. A connection error includes a DNS or TLS failure and a connection that closes before the full response arrives. Each retry writes a WARNING log line with the module prefix `fetch:`, the URL and the cause. There is no retry for a different error.
 - Errors: `FetchError` with the text `fetch: <url or file>: <cause>`. The run stops at the first error, logs the error, and exits with code 1. The pages that are saved before the error stay saved. The fetcher fetches and checks all responses of a page before it writes the first file, so a failed page leaves no file. Errors:
   - `config/ingest.yaml` is missing, is not a mapping, or has a missing, unknown or wrong value;
-  - `data/topics.csv` is missing, or it has no `gb_urls` or no `ni_urls` column;
+  - `data/topics.csv` is missing, or it has no `topic`, no `gb_urls` or no `ni_urls` column;
   - a URL that does not agree with the URL rules, or two different URLs with the same slug in one region;
   - HTTP 403, 404, or a different 4xx status (no retry);
   - a redirect (the cause gives the new URL: update `data/topics.csv`);
@@ -151,11 +151,38 @@ One copy of each helper, used by all modules (D-new-parser-09).
   - `parse_json(data, context, error)`: the JSON value of the bytes. Bytes that are not UTF-8 JSON raise `error("<context>: not valid JSON (<cause>)")`.
   - `read_yaml_model(path, model, context, error)`: reads a YAML mapping and checks it with the pydantic `model`. A missing file, YAML that is not valid, a value that is not a mapping, or a refused value raises `error("<context>: <cause>")`, with each refused key. The settings loader (§2.1) and the fetcher config (§2.3) use it.
   - The caller gives its error class and its context (`<module>: <file or URL>`), so each error message gives the module and the cause (RULES.md §7).
-- **`src/ragdemo/command.py`:** `run_command(arguments, usage, run, error, logger)` is the entry point of each command with no arguments (fetcher, parser). An argument prints `usage` on stderr and gives exit code 2 before `run` starts. An `error` from `run` is logged and gives exit code 1. A different error is not caught. Otherwise exit code 0.
+- **`src/ragdemo/command.py`:** `run_command(arguments, usage, run, error, logger)` is the entry point of each command with no arguments (fetcher, parser, manifest writer). An argument prints `usage` on stderr and gives exit code 2 before `run` starts. An `error` from `run` is logged and gives exit code 1. A different error is not caught. Otherwise exit code 0.
+- **`src/ragdemo/ingest/topics.py` (topic list):** `TOPICS_CSV` is `data/topics.csv`. `load_topics(path, context, error)` gives each row as a `Topic` (name, and the URLs of each region split at `;`, D-new-topics-01), in file order. A missing file or a missing `topic`, `gb_urls` or `ni_urls` column raises `error("<context>: <cause>")`. The caller checks the URLs. The fetcher (§2.3) and the manifest writer (§2.6) use it.
 - **`src/ragdemo/ingest/raw.py` (raw page store):** the only code that knows the form of `data/raw/<region>/`.
   - `Region` is `"GB"` or `"NI"`. `RAW_DIR` is `data/raw/`.
   - `save_page(folder, url, region, slug, fetched_at, attempts, files)`: writes each `RawFile` (name, source URL, content type, bytes) with `write_atomic`, then the `<slug>.meta.json` file (§2.3) last.
   - `load_page(folder, slug)`: reads `<slug>.meta.json` and gives a `SavedPage` (url, region, slug, fetched_at, and the bytes of each file). `RawStoreError` with the cause only (the caller adds its module and page) when: the `.meta.json` file is not valid JSON or not an object; a key of `url`, `region`, `slug`, `fetched_at`, `attempts`, `files` is missing; `region` or `slug` does not agree with the folder and the file name; `files` is not a list of entries with `name` and `sha256`; a file is missing or has a different `sha256`.
+
+### 2.6 Corpus manifest (`src/ragdemo/ingest/manifest.py`)
+- Command: `uv run --locked python -m ragdemo.ingest.manifest`, through the shared entry point (§2.5). It has no arguments and no parameters. An argument prints the usage message on stderr and exits with code 2.
+- Input:
+  - the raw pages: each `<slug>.meta.json` in `data/raw/GB/` and `data/raw/NI/`, loaded and checked with the raw page store (§2.5), so each raw file must have its `sha256`;
+  - the processed files `data/processed/<region>/<slug>.json` of the parser (§2.4, §3). `PROCESSED_DIR` and `count_words` come from the parser module, so there is one copy of each;
+  - `data/topics.csv`, read with `load_topics` (§2.5).
+  - It does not use the network or `settings.load()`.
+- Output: `data/manifest.csv` (§3), UTF-8, with `\n` at the end of each line. One row for each page, sorted by region (GB, then NI), then by slug. The file is written to `manifest.csv.tmp`, then renamed. The same inputs give the same bytes.
+  - `slug`, `url`, `region`, `fetched_at`: from the `.meta.json` file. `title`: from the processed file.
+  - `words`: the number of words of the section texts of the processed file (the text split at white space), the same count as the parser log.
+  - `raw_sha256`: the `sha256` of the bytes of `<slug>.meta.json`. That file holds the `sha256` of each raw file of the page, so this value fixes all the raw bytes of the page (D-new-corpus-01).
+  - `processed_sha256`: the `sha256` of the bytes of the processed file.
+- Statistics (card RAG 2.6), in the log (logger `ragdemo.ingest.manifest`, INFO), in this order:
+  - for each region: `manifest: <region>: N pages, N sections, N words`;
+  - `manifest: total: N pages, N sections, N words`;
+  - for each topic, in the order of `data/topics.csv`: `manifest: topic <name>: GB N words, NI N words`. A page counts in each topic that lists its URL. Each region is counted separately (D-new-corpus-03);
+  - at the end: `manifest: done: N pages`.
+- Errors: `ManifestError` with the text `manifest: <file or region/slug>: <cause>`. The run stops at the first error, logs it and exits with code 1. No manifest file is written. Errors:
+  - a region folder with no `.meta.json` files;
+  - a page that the raw page store refuses (§2.5); the text is `manifest: <region>/<slug>: <cause of the store>`;
+  - a raw page with no processed file (run the parser), or a processed file with no raw page;
+  - a processed file that is not valid JSON, that has no `title` or no list `sections`, or whose `url`, `region` or `fetched_at` differs from the `.meta.json` file;
+  - `data/topics.csv` is missing or has a missing column (§2.5);
+  - a URL of `data/topics.csv` with no page, or a page whose URL is not in `data/topics.csv`.
+- Limits: the manifest writer does not parse pages and does not check the licence. It counts the words of the processed files as they are.
 
 ## 3. Data formats
 
@@ -168,6 +195,13 @@ One copy of each helper, used by all modules (D-new-parser-09).
 ```
 
 `url` and `fetched_at` come from the `.meta.json` file. `level` is 1 (a page or guide part), 2 (`h2`, or a division of a calendar page) or 3 (`h3`). The section `url` is the URL of the guide part (D-new-parser-02). The section `anchor` is unique in its section `url`; a gold source is `<section url>#<anchor>` (D-new-parser-11). The rules are in §2.4.
+
+**Corpus manifest** (`data/manifest.csv`, §2.6, D-new-corpus-01):
+
+```
+slug,url,region,title,words,fetched_at,raw_sha256,processed_sha256
+paternity-pay-leave,https://www.gov.uk/paternity-pay-leave,GB,Paternity pay and leave,1698,2026-11-29T15:09:29Z,<64 hex>,<64 hex>
+```
 
 **Chunk:** `{chunk_id, url, text}` in the baseline. The fixed version adds `title, section, region`. Its text starts with a header, for example `[GB] Holiday entitlement › Calculating leave`.
 
@@ -222,7 +256,7 @@ Each parameter is in `config/*.yaml`, in this table, and in the startup log.
 | `user_agent` | `region-aware-employment-rag/0.1 (public research demo)` | Gives the project name (card RAG 2.3). No contact details, because the repository is public. |
 
 ## 6. Commands (`tools/check.py` and `make` targets)
-`install`, `test`, `lint`, `ingest`, `chunk VERSION=`, `index VERSION=`, `ask`, `validate-questions`, `run VERSION= SET=`, `eval VERSION= SET=`, `compare A= B= SET=`, `costs`, `app`.
+`install`, `test`, `lint`, `ingest` (fetch, then parse, then manifest), `chunk VERSION=`, `index VERSION=`, `ask`, `validate-questions`, `run VERSION= SET=`, `eval VERSION= SET=`, `compare A= B= SET=`, `costs`, `app`.
 
 The `make` targets are optional shortcuts. Each one calls uv directly (D-new-ci-09). The check does not need `make`.
 
@@ -243,7 +277,7 @@ The `make` targets are optional shortcuts. Each one calls uv directly (D-new-ci-
 
 | Tag | When |
 |---|---|
-| `corpus-v1` | Processed documents frozen |
+| `corpus-v1` | Processed documents frozen: `data/processed/` and `data/manifest.csv` of the 44 pages of 2026-11-29. The raw pages stay in the private archive (D-new-corpus-02). |
 | `test-set-frozen` | Test questions frozen, before any run on the test set |
 | `baseline-v1` | Baseline code, before its test run |
 | `fixed-v1` | Final configuration, before its test run |
