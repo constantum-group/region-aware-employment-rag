@@ -11,11 +11,8 @@ run with a `FetchError` that names the URL (or file) and the cause.
 from __future__ import annotations
 
 import csv
-import hashlib
 import http.client
-import json
 import logging
-import os
 import re
 import sys
 import time
@@ -25,21 +22,28 @@ from collections.abc import Callable
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from pathlib import Path
-from typing import Any, Literal
+from typing import Any
 from urllib.parse import urlsplit
 
-import yaml
-from pydantic import BaseModel, ConfigDict, Field, ValidationError
+from pydantic import BaseModel, ConfigDict, Field
+
+from ragdemo.command import run_command
+from ragdemo.files import REPO_ROOT, parse_json, read_yaml_model
+from ragdemo.ingest.raw import (
+    RAW_DIR,
+    RawFile,
+    RawStoreError,
+    Region,
+    load_page,
+    meta_path,
+    save_page,
+)
 
 logger = logging.getLogger(__name__)
 
-REPO_ROOT = Path(__file__).resolve().parents[3]
 TOPICS_CSV = REPO_ROOT / "data" / "topics.csv"
 CONFIG_FILE = REPO_ROOT / "config" / "ingest.yaml"
-RAW_DIR = REPO_ROOT / "data" / "raw"
 USAGE = "usage: uv run --locked python -m ragdemo.ingest.fetch"
-USAGE_EXIT_CODE = 2
-ERROR_EXIT_CODE = 1
 
 CONTENT_API = "https://www.gov.uk/api/content/"
 PREFIXES = {
@@ -47,7 +51,6 @@ PREFIXES = {
     "NI": "https://www.nidirect.gov.uk/articles/",
 }
 COLUMNS = {"GB": "gb_urls", "NI": "ni_urls"}
-Region = Literal["GB", "NI"]
 SLUG_PATTERN = re.compile(r"[a-z0-9]+(-[a-z0-9]+)*")
 
 
@@ -140,22 +143,7 @@ def urllib_get(url: str, user_agent: str, timeout: int) -> Response:
 
 def load_config(path: Path = CONFIG_FILE) -> FetchConfig:
     """Read and check `config/ingest.yaml`."""
-    if not path.is_file():
-        raise FetchError(f"fetch: {path.name}: file not found ({path})")
-    try:
-        raw: Any = yaml.safe_load(path.read_text(encoding="utf-8"))
-    except yaml.YAMLError as error:
-        raise FetchError(f"fetch: {path.name}: not valid YAML: {error}") from error
-    if not isinstance(raw, dict):
-        raise FetchError(f"fetch: {path.name}: must hold a mapping of names to values")
-    try:
-        return FetchConfig.model_validate(raw)
-    except ValidationError as error:
-        problems = "; ".join(
-            f"{'.'.join(str(part) for part in item['loc']) or 'config'}: {item['msg']}"
-            for item in error.errors()
-        )
-        raise FetchError(f"fetch: {path.name}: {problems}") from error
+    return read_yaml_model(path, FetchConfig, f"fetch: {path.name}", FetchError)
 
 
 def read_topics(path: Path = TOPICS_CSV) -> list[Page]:
@@ -269,12 +257,7 @@ def _check_media_type(url: str, response: Response, expected: str) -> None:
 
 
 def _read_json(url: str, response: Response) -> Any:
-    try:
-        return json.loads(response.body)
-    except ValueError as error:
-        raise FetchError(
-            f"fetch: {url}: response is not valid JSON ({error})"
-        ) from error
+    return parse_json(response.body, f"fetch: {url}: response", FetchError)
 
 
 def check_content_api(url: str, response: Response) -> bool:
@@ -321,54 +304,30 @@ def check_html(url: str, response: Response) -> None:
         raise FetchError(f"fetch: {url}: the response body is empty")
 
 
-def _sha256(data: bytes) -> str:
-    return hashlib.sha256(data).hexdigest()
-
-
-def _write_atomic(path: Path, data: bytes) -> None:
-    temporary = path.with_name(path.name + ".tmp")
-    temporary.write_bytes(data)
-    os.replace(temporary, path)
-
-
 def _refetch_hint(page: Page) -> str:
     return f"delete {page.slug}.* in data/raw/{page.region}/ to fetch it again"
 
 
 def is_saved(page: Page, folder: Path) -> bool:
     """True when the page has a `.meta.json` file and its files are unchanged."""
-    meta_path = folder / f"{page.slug}.meta.json"
-    if not meta_path.is_file():
+    if not meta_path(folder, page.slug).is_file():
         return False
     try:
-        meta = json.loads(meta_path.read_text(encoding="utf-8"))
-    except ValueError as error:
+        saved = load_page(folder, page.slug)
+    except RawStoreError as problem:
         raise FetchError(
-            f"fetch: {page.url}: {meta_path.name} is not valid JSON ({error}); "
-            + _refetch_hint(page)
-        ) from error
-    files = meta.get("files") if isinstance(meta, dict) else None
-    if not isinstance(files, list) or not all(
-        isinstance(entry, dict) and {"name", "sha256"} <= entry.keys()
-        for entry in files
-    ):
+            f"fetch: {page.url}: {problem}; {_refetch_hint(page)}"
+        ) from problem
+    if saved.url != page.url:
         raise FetchError(
-            f"fetch: {page.url}: {meta_path.name} has no list of files with "
-            "'name' and 'sha256'; " + _refetch_hint(page)
-        )
-    if meta.get("url") != page.url:
-        raise FetchError(
-            f"fetch: {page.url}: {meta_path.name} is for {meta.get('url')}; "
+            f"fetch: {page.url}: {page.slug}.meta.json is for {saved.url}; "
             + _refetch_hint(page)
         )
-    for entry in files:
-        path = folder / entry["name"]
-        if not path.is_file() or _sha256(path.read_bytes()) != entry["sha256"]:
-            raise FetchError(
-                f"fetch: {page.url}: saved file {entry['name']} is missing or changed; "
-                + _refetch_hint(page)
-            )
     return True
+
+
+def _raw_file(name: str, source_url: str, response: Response) -> RawFile:
+    return RawFile(name, source_url, response.media_type, response.body)
 
 
 def fetch_page(
@@ -384,49 +343,37 @@ def fetch_page(
     All responses of the page are fetched and checked before the first file is
     written, so a failed request leaves no file of the page.
     """
-    files: list[tuple[str, str, Response]] = []
+    files: list[RawFile] = []
     tries: list[int] = []
     if page.region == "GB":
         api_url = CONTENT_API + urlsplit(page.url).path.lstrip("/")
         response, attempts = get_with_retries(api_url, http, config, pacer)
         tries.append(attempts)
         is_calendar = check_content_api(api_url, response)
-        files.append((f"{page.slug}.json", api_url, response))
+        files.append(_raw_file(f"{page.slug}.json", api_url, response))
         if is_calendar:
             calendar_url = page.url.rstrip("/") + ".json"
             calendar, attempts = get_with_retries(calendar_url, http, config, pacer)
             tries.append(attempts)
             check_calendar(calendar_url, calendar)
-            files.append((f"{page.slug}.calendar.json", calendar_url, calendar))
+            files.append(
+                _raw_file(f"{page.slug}.calendar.json", calendar_url, calendar)
+            )
     else:
         response, attempts = get_with_retries(page.url, http, config, pacer)
         tries.append(attempts)
         check_html(page.url, response)
-        files.append((f"{page.slug}.html", page.url, response))
+        files.append(_raw_file(f"{page.slug}.html", page.url, response))
 
-    folder.mkdir(parents=True, exist_ok=True)
-    entries = []
-    for name, source_url, saved in files:
-        _write_atomic(folder / name, saved.body)
-        entries.append(
-            {
-                "name": name,
-                "source_url": source_url,
-                "content_type": saved.media_type,
-                "bytes": len(saved.body),
-                "sha256": _sha256(saved.body),
-            }
-        )
-    meta = {
-        "url": page.url,
-        "region": page.region,
-        "slug": page.slug,
-        "fetched_at": now().strftime("%Y-%m-%dT%H:%M:%SZ"),
-        "attempts": sum(tries),
-        "files": entries,
-    }
-    text = json.dumps(meta, indent=2, ensure_ascii=False) + "\n"
-    _write_atomic(folder / f"{page.slug}.meta.json", text.encode("utf-8"))
+    save_page(
+        folder,
+        url=page.url,
+        region=page.region,
+        slug=page.slug,
+        fetched_at=now().strftime("%Y-%m-%dT%H:%M:%SZ"),
+        attempts=sum(tries),
+        files=files,
+    )
     return len(tries), sum(attempt - 1 for attempt in tries)
 
 
@@ -473,16 +420,7 @@ def run(
 
 
 def main(arguments: list[str], **run_options: Any) -> int:
-    if arguments:
-        print(USAGE, file=sys.stderr)
-        return USAGE_EXIT_CODE
-    logging.basicConfig(level=logging.INFO, format="%(levelname)s %(message)s")
-    try:
-        run(**run_options)
-    except FetchError as error:
-        logger.error("%s", error)
-        return ERROR_EXIT_CODE
-    return 0
+    return run_command(arguments, USAGE, lambda: run(**run_options), FetchError, logger)
 
 
 if __name__ == "__main__":

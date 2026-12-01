@@ -2,11 +2,11 @@ import importlib.util
 import json
 import tomllib
 from datetime import UTC, datetime
-from pathlib import Path
 
 import pytest
 
-REPO_ROOT = Path(__file__).resolve().parents[1]
+from ragdemo.files import REPO_ROOT
+
 FIXED_NOW = datetime(2026, 11, 28, 10, 30, 0, tzinfo=UTC)
 PYTHON = "python-under-test"
 CHECK_COMMAND = "uv run --locked python tools/check.py unit"
