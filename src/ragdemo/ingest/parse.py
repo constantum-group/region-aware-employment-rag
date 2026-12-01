@@ -113,10 +113,10 @@ BLOCK_TAGS = frozenset(
 SECTION_HEADINGS = {"h2": 2, "h3": 3}
 CELL_TAGS = ("td", "th")
 # The anchor of a heading (D-new-parser-11): the rule of the GOV.UK heading ids.
-# Lowercase; keep only a-z, 0-9, spaces and hyphens; remove each character before the
-# first letter; a space becomes a hyphen.
-ANCHOR_REMOVED = re.compile(r"[^a-z0-9 -]")
-ANCHOR_START = re.compile(r"^[^a-z]+")
+# Lowercase; keep only a-z, 0-9, spaces and hyphens; remove the spaces at the start
+# and the end; remove each character before the first letter; a space becomes a hyphen.
+ANCHOR_DISALLOWED = re.compile(r"[^a-z0-9 -]")
+ANCHOR_LEADING_NON_LETTERS = re.compile(r"^[^a-z]+")
 # A paragraph or a line break inside a table cell.
 CELL_LINE_BREAK = "; "
 
@@ -131,6 +131,8 @@ class Section:
     level: int
     url: str
     lines: list[str] = field(default_factory=list)
+    # The `id` of the heading element on the page (GOV.UK `h2` and `h3`), or None.
+    page_id: str | None = None
 
     def to_json(self, anchor: str) -> dict[str, Any]:
         return {
@@ -172,6 +174,7 @@ class _Extractor(HTMLParser):
         self._dropped: list[str] = []
         self._heading_tag: str | None = None
         self._heading: list[str] = []
+        self._heading_id: str | None = None
         self._lists: list[int | None] = []
         self._row: list[str] | None = None
         self._cell: list[str] | None = None
@@ -204,6 +207,7 @@ class _Extractor(HTMLParser):
         if tag == "h1" or tag in SECTION_HEADINGS:
             self._heading_tag = tag
             self._heading = []
+            self._heading_id = dict(attr_list).get("id")
         elif tag == "ul":
             self._lists.append(None)
         elif tag == "ol":
@@ -257,7 +261,9 @@ class _Extractor(HTMLParser):
             if not self.sections[0].heading:
                 self.sections[0].heading = text
         else:
-            self.sections.append(Section(text, SECTION_HEADINGS[tag], self.url))
+            self.sections.append(
+                Section(text, SECTION_HEADINGS[tag], self.url, page_id=self._heading_id)
+            )
 
     def handle_data(self, data: str) -> None:
         if self._dropped:
@@ -384,16 +390,18 @@ def check_licence(page: SavedPage, sections: list[Section]) -> str:
 
 def heading_anchor(heading: str) -> str:
     """The anchor of a heading, by the rule of the GOV.UK heading ids."""
-    text = ANCHOR_REMOVED.sub("", heading.lower()).strip()
-    return ANCHOR_START.sub("", text).replace(" ", "-")
+    text = ANCHOR_DISALLOWED.sub("", heading.lower()).strip()
+    return ANCHOR_LEADING_NON_LETTERS.sub("", text).replace(" ", "-")
 
 
 def section_anchors(page: SavedPage, sections: list[Section]) -> list[str]:
     """The anchor of each section (D-new-parser-11), unique for each section URL.
 
-    The second section with the same anchor and URL gets `-1`, the third `-2`.
+    The second section with the same anchor and URL gets `-1`, the third `-2`. When
+    the heading has an `id` on the page, the anchor must be equal to it.
     """
     counts: Counter[tuple[str, str]] = Counter()
+    used: set[tuple[str, str]] = set()
     anchors = []
     for section in sections:
         anchor = heading_anchor(section.heading)
@@ -404,12 +412,20 @@ def section_anchors(page: SavedPage, sections: list[Section]) -> list[str]:
             )
         repeat = counts[(section.url, anchor)]
         counts[(section.url, anchor)] += 1
-        anchors.append(f"{anchor}-{repeat}" if repeat else anchor)
-    if len(set(zip((s.url for s in sections), anchors))) != len(anchors):
-        raise ParseError(
-            f"parse: {page.region}/{page.slug}: two sections with the same URL have "
-            "the same anchor"
-        )
+        if repeat:
+            anchor = f"{anchor}-{repeat}"
+        if section.page_id is not None and anchor != section.page_id:
+            raise ParseError(
+                f"parse: {page.region}/{page.slug}: the anchor {anchor!r} of the "
+                f"heading {section.heading!r} is not its page id {section.page_id!r}"
+            )
+        if (section.url, anchor) in used:
+            raise ParseError(
+                f"parse: {page.region}/{page.slug}: two sections of {section.url} "
+                f"have the anchor {anchor!r}"
+            )
+        used.add((section.url, anchor))
+        anchors.append(anchor)
     return anchors
 
 

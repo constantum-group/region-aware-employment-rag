@@ -119,7 +119,7 @@ All versions use this signature. The evaluation and the app use only this functi
   - A calendar page has one level-2 section for each division: "England and Wales" and "Scotland". Each event is one line: `<date>: <title>`, then `(<notes>)` when the event has notes.
   - A section can have no text (for example a guide part that starts with an `h2`). The parser keeps it, so that the order of the headings stays complete.
   - Section `url` (D-new-parser-02): the URL of the guide part (`<guide URL>/<part slug>`); the first part of a guide and each other page use the page URL.
-  - Section `anchor` (D-new-parser-11): made from the heading by the rule of the GOV.UK heading ids: lowercase; only `a-z`, `0-9`, spaces and hyphens stay; each character before the first letter is removed; a space becomes a hyphen. In one section URL, the second section with the same anchor gets `-1`, the third `-2`. `<section url>#<anchor>` is the gold source form of the questions (card RAG 3.1); it names one section. On the GOV.UK pages, the anchor is equal to the `id` of the heading on the page.
+  - Section `anchor` (D-new-parser-11): made from the heading by the rule of the GOV.UK heading ids: lowercase; only `a-z`, `0-9`, spaces and hyphens stay; the spaces at the start and the end are removed; each character before the first letter is removed; a space becomes a hyphen. In one section URL, the second section with the same anchor gets `-1`, the third `-2`. When the heading has an `id` on the page (the GOV.UK `h2` and `h3`), the anchor must be equal to it (option A of D-new-parser-11, where it is possible). `<section url>#<anchor>` is the gold source form of the questions (card RAG 3.1); it names one section.
 - Text: one block (paragraph, heading, list item, table row) is one line. A list item starts with `- `, or with `1. `, `2. ` in a numbered list. A table row is its cells with ` | ` between them; two paragraphs in one cell have `; ` between them. Spaces and non-breaking spaces become one space. Link texts stay; link targets are not kept.
 - Licence (card RAG 2.5): each page gets `licence` `OGL-UK-3.0` (§3). A page whose headings or text have `©` or the word `copyright` stops the run, because it can hold third-party material.
 - Output: `data/processed/<region>/<slug>.json` (§3), UTF-8, with an indent of 2 and a newline at the end. Each file is written to `<name>.tmp`, then renamed. The parser writes each file again at each run; the same raw files give the same bytes.
@@ -131,7 +131,7 @@ All versions use this signature. The evaluation and the app use only this functi
   - a removed element (for example a contact box) with no end tag before the end of the main content, because the rest of the page would be lost;
   - a raw file with an unexpected form (a missing key, a wrong type, or text that is not UTF-8), or a parser bug: the text gives the Python error;
   - a page with no text in all its sections;
-  - a heading that gives no anchor (for example `2026`), or two sections with the same URL and anchor (D-new-parser-11);
+  - a heading that gives no anchor (for example `2026`), two sections with the same URL and anchor, or an anchor that is not equal to the `id` of its heading on the page (D-new-parser-11);
   - a copyright notice in the content;
   - a file in `data/processed/<region>/` with no raw page of the same slug (delete the file).
 - Log (logger `ragdemo.ingest.parse`): one line for each page, `parse: <region>/<slug>: N sections, N words` (INFO). At the end: `parse: done: N GB pages, N NI pages` (INFO).

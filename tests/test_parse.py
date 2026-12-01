@@ -507,9 +507,9 @@ ANCHOR_GUIDE = {
     ],
 )
 def test_heading_anchor_rule(heading, anchor):
-    """T-parse-13: D-new-parser-11: the anchor of a heading follows the rule of the
-    GOV.UK heading ids (lowercase; only a-z, 0-9, spaces and hyphens; no character
-    before the first letter; a space becomes a hyphen)."""
+    """T-parse-13: D-new-parser-11: the anchor rule (lowercase; only a-z, 0-9, spaces
+    and hyphens; no spaces at the start and the end; no character before the first
+    letter; a space becomes a hyphen)."""
     assert heading_anchor(heading) == anchor
 
 
@@ -535,7 +535,7 @@ def test_anchors_are_unique_for_each_section_url(dirs):
         ("<h2>2026</h2><p>Text.</p>", "the heading '2026' gives no anchor"),
         (
             "<h2>Notes</h2><p>A.</p><h2>Notes</h2><p>B.</p><h2>Notes 1</h2><p>C.</p>",
-            "two sections with the same URL have the same anchor",
+            f"two sections of {GB_ANSWER_URL} have the anchor 'notes-1'",
         ),
     ],
 )
@@ -550,3 +550,28 @@ def test_anchor_errors_stop_the_run(dirs, body, message):
     save_gb(dirs[0], slug="example-answer", url=GB_ANSWER_URL, content=content)
     with pytest.raises(ParseError, match=f"parse: GB/example-answer: {message}"):
         parse(dirs, "GB", "example-answer")
+
+
+def test_anchor_must_equal_the_page_id_of_the_heading(dirs):
+    """T-parse-16: D-new-parser-11 (owner: "A if possible"): when a heading has an `id`
+    on the page, its anchor is that `id`; a different anchor stops the run."""
+    good = {
+        "title": "Example answer",
+        "schema_name": "answer",
+        "details": {"body": '<h2 id="how-to-claim">How to claim</h2><p>Text.</p>'},
+    }
+    save_gb(dirs[0], slug="example-answer", url=GB_ANSWER_URL, content=good)
+    page = parse(dirs, "GB", "example-answer")
+    assert page["sections"][1]["anchor"] == "how-to-claim"
+    bad = {
+        "title": "Example answer",
+        "schema_name": "answer",
+        "details": {"body": '<h2 id="claims">How to claim</h2><p>Text.</p>'},
+    }
+    save_gb(dirs[0], slug="example-answer", url=GB_ANSWER_URL, content=bad)
+    with pytest.raises(
+        ParseError,
+        match="parse: GB/example-answer: the anchor 'how-to-claim' of the heading "
+        "'How to claim' is not its page id 'claims'",
+    ):
+        run(raw_dir=dirs[0], processed_dir=dirs[1])
