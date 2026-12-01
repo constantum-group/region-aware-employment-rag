@@ -1,6 +1,6 @@
 # ARCHITECTURE
 
-Change this file in the same commit as the code that it describes. Status: the skeleton, the settings loader and the page fetcher exist. Other modules are planned.
+Change this file in the same commit as the code that it describes. Status: the skeleton, the settings loader, the page fetcher and the page parser exist. Other modules are planned.
 
 ## 1. Layout
 
@@ -15,11 +15,11 @@ region-aware-employment-rag/
 │   ├── topics.csv     topic, gb_urls, ni_urls, difference
 │   ├── manifest.csv   slug, url, region, title, words, fetched_at, sha256
 │   ├── raw/{GB,NI}/   fetched pages and their .meta.json files (git-ignored, D-new-fetcher-01)
-│   └── processed/{GB,NI}/   one JSON file for each page
+│   └── processed/{GB,NI}/   one JSON file for each page (§2.4, §3)
 ├── questions/         dev.jsonl, test.jsonl, spot-check.md
 ├── src/ragdemo/
 │   ├── settings.py    config and secrets loader
-│   ├── ingest/        fetch (§2.3), parse
+│   ├── ingest/        fetch (§2.3), parse (§2.4)
 │   ├── index/         chunk, embed, build
 │   ├── retrieve/      vector, bm25, fusion, rerank, region
 │   ├── generate/      prompts, structured output
@@ -103,6 +103,41 @@ All versions use this signature. The evaluation and the app use only this functi
   - For 44 URLs and 1 calendar file, a run takes a minimum of approximately 8 minutes.
   - The unit tests make no network call outside the laptop. They give the fetcher a fake HTTP function, a fake clock and a fake sleep, and they use small hand-made samples (D-new-fetcher-07). Only the tests of `urllib_get` use an HTTP server on `127.0.0.1`, in the test process.
 
+### 2.4 Page parser (`src/ragdemo/ingest/parse.py`)
+- Command: `uv run --locked python -m ragdemo.ingest.parse`. It has no arguments and no parameters. An argument prints the usage message on stderr and exits with code 2.
+- Input: the raw pages of the fetcher (§2.3): for each `<slug>.meta.json` in `data/raw/GB/` and `data/raw/NI/`, the files in its `files` list. The parser does not use the network, `data/topics.csv` or `settings.load()`.
+- Checks before the parse: the `.meta.json` file is a JSON object with `url`, `region`, `slug`, `fetched_at` and `files`; its `region` and `slug` agree with the folder and the file name; each raw file exists and has the `sha256` of the `.meta.json` file.
+- Main content:
+  - GB, a guide (`details.parts`): each part, in order. GB, a different page (`details.body`): the body. Both are HTML strings.
+  - GB, a calendar page (`schema_name` `calendar`, D-new-fetcher-02): `<slug>.calendar.json`, the divisions `england-and-wales` and `scotland` only (D-new-parser-03).
+  - NI: the HTML between `<article id="main-article">` and its `</article>`. The `h1` is the page title.
+- Removed from the main content: `script`, `style`, `svg`, `img`, `picture`, `noscript`, `iframe`, `form`, `button`; each element (and its children) with the class `visually-hidden`, `social-sharing`, `page-footer-text` (nidirect "For employers" links), `contact` or `address` (GOV.UK contact boxes, D-new-parser-04) or `govuk-button`; the nidirect section "More useful links". Navigation, cookie banners, feedback forms, the related-content sidebar and the footer are outside the main content.
+- Sections:
+  - Each page or guide part starts a level-1 section. Its heading is the part title (GB guide), the page title (GB, other pages) or the `h1` text (NI). Its text is the text before the first `h2`.
+  - Each `h2` starts a level-2 section and each `h3` a level-3 section. `h4` to `h6` are lines of text.
+  - A calendar page has one level-2 section for each division: "England and Wales" and "Scotland". Each event is one line: `<date>: <title>`, then `(<notes>)` when the event has notes.
+  - A section can have no text (for example a guide part that starts with an `h2`). The parser keeps it, so that the order of the headings stays complete.
+  - Section `url` (D-new-parser-02): the URL of the guide part (`<guide URL>/<part slug>`); the first part of a guide and each other page use the page URL.
+- Text: one block (paragraph, heading, list item, table row) is one line. A list item starts with `- `, or with `1. `, `2. ` in a numbered list. A table row is its cells with ` | ` between them; two paragraphs in one cell have `; ` between them. Spaces and non-breaking spaces become one space. Link texts stay; link targets are not kept.
+- Licence (card RAG 2.5): each page gets `licence` `OGL-UK-3.0` (§3). A page whose headings or text have `©` or the word `copyright` stops the run, because it can hold third-party material.
+- Output: `data/processed/<region>/<slug>.json` (§3), UTF-8, with an indent of 2 and a newline at the end. Each file is written to `<name>.tmp`, then renamed. The parser writes each file again at each run; the same raw files give the same bytes.
+- Errors: `ParseError` with the text `parse: <file or region/slug>: <cause>`. The run stops at the first error, logs it and exits with code 1. Files written before the error stay. Errors:
+  - a region folder with no `.meta.json` files;
+  - a `.meta.json` file that is not valid JSON or not an object, has a missing key, or does not agree with its folder or file name;
+  - a raw file that is missing or has a different `sha256`;
+  - a GB file with no `title`, or with no `details.body` and no `details.parts`; a calendar file with no division `england-and-wales` or `scotland`;
+  - an NI file with no or more than one `<article id="main-article">`, a main article with no end or no `h1`;
+  - a raw file that does not have the expected form (a missing key, a wrong type, or text that is not UTF-8);
+  - a page with no text in all its sections;
+  - a copyright notice in the content;
+  - a file in `data/processed/<region>/` with no raw page of the same slug (delete the file).
+- Log (logger `ragdemo.ingest.parse`): one line for each page, `parse: <region>/<slug>: N sections, N words` (INFO). At the end: `parse: done: N GB pages, N NI pages` (INFO).
+- Limits:
+  - The rules for the main content come from the 44 pages of 2026-11-29 (20 GB, 24 NI). A new page layout can keep site-wide text or lose content. The parser does not find this. Check new pages by hand.
+  - The text of a removed contact box is lost. A sentence such as "call the contact centre:" then has no number after it (D-new-parser-04).
+  - Inline contact details in the text stay (for example one helpline number on an NI page).
+  - The unit tests use small hand-made samples with the structure of the real pages (D-new-parser-01). The raw pages are not in git, so CI cannot parse them. The run on the 44 raw pages is the live test L-parse-01.
+
 ## 3. Data formats
 
 **Processed page** (`data/processed/{region}/{slug}.json`):
@@ -110,8 +145,10 @@ All versions use this signature. The evaluation and the app use only this functi
 ```json
 {"url": "...", "title": "...", "region": "GB", "fetched_at": "2026-11-27T10:00:00Z",
  "licence": "OGL-UK-3.0",
- "sections": [{"heading": "...", "level": 2, "text": "..."}]}
+ "sections": [{"heading": "...", "level": 2, "url": "...", "text": "..."}]}
 ```
+
+`url` and `fetched_at` come from the `.meta.json` file. `level` is 1 (a page or guide part), 2 (`h2`) or 3 (`h3`). The section `url` is the URL of the guide part (D-new-parser-02). The rules are in §2.4.
 
 **Chunk:** `{chunk_id, url, text}` in the baseline. The fixed version adds `title, section, region`. Its text starts with a header, for example `[GB] Holiday entitlement › Calculating leave`.
 
