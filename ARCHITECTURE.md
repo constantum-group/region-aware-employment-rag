@@ -1,6 +1,6 @@
 # ARCHITECTURE
 
-Change this file in the same commit as the code that it describes. Status: the skeleton, the settings loader, the shared helpers, the raw page store, the page fetcher and the page parser exist. Other modules are planned.
+Change this file in the same commit as the code that it describes. Status: the skeleton, the settings loader, the shared helpers, the raw page store, the topic list reader, the page fetcher and the page parser exist. Other modules are planned.
 
 ## 1. Layout
 
@@ -21,7 +21,7 @@ region-aware-employment-rag/
 │   ├── files.py       shared file helpers (§2.5)
 │   ├── command.py     shared command entry point (§2.5)
 │   ├── settings.py    config and secrets loader
-│   ├── ingest/        raw (§2.5), fetch (§2.3), parse (§2.4)
+│   ├── ingest/        raw and topics (§2.5), fetch (§2.3), parse (§2.4)
 │   ├── index/         chunk, embed, build
 │   ├── retrieve/      vector, bm25, fusion, rerank, region
 │   ├── generate/      prompts, structured output
@@ -58,7 +58,7 @@ All versions use this signature. The evaluation and the app use only this functi
 
 ### 2.3 Page fetcher (`src/ragdemo/ingest/fetch.py`)
 - Command: `uv run --locked python -m ragdemo.ingest.fetch`. It has no arguments. An argument prints the usage message on stderr and exits with code 2, before any request.
-- Input: `data/topics.csv` (columns `gb_urls` and `ni_urls`, URLs separated by `;`, D-new-topics-01) and `config/ingest.yaml` (§5.1). The fetcher does not use `settings.load()` and does not need API keys.
+- Input: `data/topics.csv`, read with `load_topics` (§2.5; columns `topic`, `gb_urls` and `ni_urls`, URLs separated by `;`, D-new-topics-01) and `config/ingest.yaml` (§5.1). The fetcher does not use `settings.load()` and does not need API keys.
 - URL rules: a GB URL starts with `https://www.gov.uk/`. An NI URL starts with `https://www.nidirect.gov.uk/articles/`. A URL with a query or a fragment is not permitted. The slug is the last segment of the URL path, in lowercase words and `-` (D-new-fetcher-04). A URL that is in more than one topic is fetched one time.
 - Requests:
   - GB: the Content API, `https://www.gov.uk/api/content/<path>`. The fetcher does not fetch the GOV.UK HTML.
@@ -90,7 +90,7 @@ All versions use this signature. The evaluation and the app use only this functi
 - Retries (RULES.md §7 exception, owner, 2026-11-29): only after a connection error, a timeout, HTTP 429, or HTTP 5xx. A maximum of `fetch_max_attempts` tries, with `fetch_retry_wait_seconds` between two tries. A connection error includes a DNS or TLS failure and a connection that closes before the full response arrives. Each retry writes a WARNING log line with the module prefix `fetch:`, the URL and the cause. There is no retry for a different error.
 - Errors: `FetchError` with the text `fetch: <url or file>: <cause>`. The run stops at the first error, logs the error, and exits with code 1. The pages that are saved before the error stay saved. The fetcher fetches and checks all responses of a page before it writes the first file, so a failed page leaves no file. Errors:
   - `config/ingest.yaml` is missing, is not a mapping, or has a missing, unknown or wrong value;
-  - `data/topics.csv` is missing, or it has no `gb_urls` or no `ni_urls` column;
+  - `data/topics.csv` is missing, or it has no `topic`, no `gb_urls` or no `ni_urls` column;
   - a URL that does not agree with the URL rules, or two different URLs with the same slug in one region;
   - HTTP 403, 404, or a different 4xx status (no retry);
   - a redirect (the cause gives the new URL: update `data/topics.csv`);
@@ -152,6 +152,7 @@ One copy of each helper, used by all modules (D-new-parser-09).
   - `read_yaml_model(path, model, context, error)`: reads a YAML mapping and checks it with the pydantic `model`. A missing file, YAML that is not valid, a value that is not a mapping, or a refused value raises `error("<context>: <cause>")`, with each refused key. The settings loader (§2.1) and the fetcher config (§2.3) use it.
   - The caller gives its error class and its context (`<module>: <file or URL>`), so each error message gives the module and the cause (RULES.md §7).
 - **`src/ragdemo/command.py`:** `run_command(arguments, usage, run, error, logger)` is the entry point of each command with no arguments (fetcher, parser). An argument prints `usage` on stderr and gives exit code 2 before `run` starts. An `error` from `run` is logged and gives exit code 1. A different error is not caught. Otherwise exit code 0.
+- **`src/ragdemo/ingest/topics.py` (topic list):** `TOPICS_CSV` is `data/topics.csv`. `load_topics(path, context, error)` gives each row as a `Topic` (name, and the URLs of each region split at `;`, D-new-topics-01), in file order. A missing file or a missing `topic`, `gb_urls` or `ni_urls` column raises `error("<context>: <cause>")`. The caller checks the URLs. The fetcher (§2.3) uses it.
 - **`src/ragdemo/ingest/raw.py` (raw page store):** the only code that knows the form of `data/raw/<region>/`.
   - `Region` is `"GB"` or `"NI"`. `RAW_DIR` is `data/raw/`.
   - `save_page(folder, url, region, slug, fetched_at, attempts, files)`: writes each `RawFile` (name, source URL, content type, bytes) with `write_atomic`, then the `<slug>.meta.json` file (§2.3) last.
