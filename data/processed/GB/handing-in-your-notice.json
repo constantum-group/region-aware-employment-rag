@@ -1,0 +1,86 @@
+{
+  "url": "https://www.gov.uk/handing-in-your-notice",
+  "title": "Handing in your notice",
+  "region": "GB",
+  "fetched_at": "2026-11-29T15:17:41Z",
+  "licence": "OGL-UK-3.0",
+  "sections": [
+    {
+      "heading": "Your employment contract",
+      "level": 1,
+      "url": "https://www.gov.uk/handing-in-your-notice",
+      "anchor": "your-employment-contract",
+      "text": "If you want to leave your job, check your employment contract to find out your employer’s policy on handing in notice.\nThere are rules about:\n- giving notice\n- how much you’ll be paid during your notice period\n- what will happen if you leave to work for a competitor"
+    },
+    {
+      "heading": "Giving notice",
+      "level": 1,
+      "url": "https://www.gov.uk/handing-in-your-notice/giving-notice",
+      "anchor": "giving-notice",
+      "text": "You must give at least a week’s notice if you’ve been in your job for more than a month.\nYour contract will tell you whether you need to give notice in writing - otherwise you can do it verbally.\nGive written notice if you think you’ll need to refer to it later, for example at an employment tribunal.\nYou may be in breach of your contract if you do not give enough notice, or give notice verbally when it should be given in writing. Your employer could take you to court.\nYour notice period usually runs from the start of the day after you handed your notice in."
+    },
+    {
+      "heading": "If you change your mind",
+      "level": 2,
+      "url": "https://www.gov.uk/handing-in-your-notice/giving-notice",
+      "anchor": "if-you-change-your-mind",
+      "text": "If you resign in the ‘heat of the moment’ (for example, during an argument) and you change your mind, you should tell your employer immediately. They can choose to accept your resignation or not."
+    },
+    {
+      "heading": "Get free advice from Acas",
+      "level": 2,
+      "url": "https://www.gov.uk/handing-in-your-notice/giving-notice",
+      "anchor": "get-free-advice-from-acas",
+      "text": "Call the Acas helpline to get advice about handing in your notice and pay rights."
+    },
+    {
+      "heading": "Payment during your notice period",
+      "level": 1,
+      "url": "https://www.gov.uk/handing-in-your-notice/payment-during-your-notice-period",
+      "anchor": "payment-during-your-notice-period",
+      "text": "You’ll usually get your normal pay rate during your notice period."
+    },
+    {
+      "heading": "If you’re off work",
+      "level": 2,
+      "url": "https://www.gov.uk/handing-in-your-notice/payment-during-your-notice-period",
+      "anchor": "if-youre-off-work",
+      "text": "You may not get your normal pay rate if you do not work during your notice period because you’re:\n- off sick\n- on holiday\n- on maternity, paternity or adoption leave, or on shared parental leave\n- willing to work but your employer has asked you not to because there’s not enough work for you\nThe amount of pay you can get depends on what is in your contract and if you’re:\n- being dismissed\n- being made redundant\n- resigning"
+    },
+    {
+      "heading": "Bonuses and commission",
+      "level": 2,
+      "url": "https://www.gov.uk/handing-in-your-notice/payment-during-your-notice-period",
+      "anchor": "bonuses-and-commission",
+      "text": "You are entitled to bonuses and commission during your notice period unless your contract states otherwise."
+    },
+    {
+      "heading": "‘Payment in lieu’ of notice period",
+      "level": 2,
+      "url": "https://www.gov.uk/handing-in-your-notice/payment-during-your-notice-period",
+      "anchor": "payment-in-lieu-of-notice-period",
+      "text": "Your employer can ask you to leave immediately after handing in your notice.\nIf they do, they’ll probably offer you a one-off payment instead of allowing you to work out your notice period - called ‘payment in lieu’.\nYou can only get payment in lieu if it’s in your contract or you agree to it. If you do not agree to it, you can work out your notice period."
+    },
+    {
+      "heading": "Disputes over notice pay",
+      "level": 2,
+      "url": "https://www.gov.uk/handing-in-your-notice/payment-during-your-notice-period",
+      "anchor": "disputes-over-notice-pay",
+      "text": "If you cannot resolve a dispute about notice pay with your employer informally, you can follow your company’s grievance procedures.\nIf this does not work, you may be able to make a complaint to an employment tribunal for breach of contract."
+    },
+    {
+      "heading": "Garden leave",
+      "level": 1,
+      "url": "https://www.gov.uk/handing-in-your-notice/garden-leave",
+      "anchor": "garden-leave",
+      "text": "Your employer may ask you not to come into work, or to work at home or another location during your notice period. This is called ‘garden leave’ (also referred to as ‘gardening leave’).\nYou’ll get the same pay and contractual benefits."
+    },
+    {
+      "heading": "Restrictive covenants",
+      "level": 1,
+      "url": "https://www.gov.uk/handing-in-your-notice/restrictive-covenants",
+      "anchor": "restrictive-covenants",
+      "text": "There may be terms in your contract that says you cannot work for a competitor or have contact with customers for a period of time after you leave the company.\nThese are called ‘restrictive covenants’.\nYour company could take you to court if you breach the restrictive covenants in your contract."
+    }
+  ]
+}

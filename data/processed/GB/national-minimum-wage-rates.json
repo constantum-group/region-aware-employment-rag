@@ -1,0 +1,65 @@
+{
+  "url": "https://www.gov.uk/national-minimum-wage-rates",
+  "title": "National Minimum Wage and National Living Wage rates",
+  "region": "GB",
+  "fetched_at": "2026-11-29T15:19:01Z",
+  "licence": "OGL-UK-3.0",
+  "sections": [
+    {
+      "heading": "National Minimum Wage and National Living Wage rates",
+      "level": 1,
+      "url": "https://www.gov.uk/national-minimum-wage-rates",
+      "anchor": "national-minimum-wage-and-national-living-wage-rates",
+      "text": "The hourly rate for the minimum wage depends on your age and whether you’re an apprentice.\nThis page is also available in Welsh (Cymraeg).\nYou must be at least:\n- school leaving age to get the National Minimum Wage\n- aged 21 to get the National Living Wage - the minimum wage will still apply for workers aged 20 and under"
+    },
+    {
+      "heading": "Current rates",
+      "level": 2,
+      "url": "https://www.gov.uk/national-minimum-wage-rates",
+      "anchor": "current-rates",
+      "text": "The rates change on 1 April every year.\n21 and over | 18 to 20 | Under 18 | Apprentice\nApril 2026 | £12.71 | £10.85 | £8 | £8\nApril 2027 | £13.21 | £11.27 | £8.31 | £8.31"
+    },
+    {
+      "heading": "Apprentices",
+      "level": 3,
+      "url": "https://www.gov.uk/national-minimum-wage-rates",
+      "anchor": "apprentices",
+      "text": "Apprentices are entitled to the apprentice rate if they’re either:\n- aged under 19\n- aged 19 or over and in the first year of their apprenticeship\nExample\nAn apprentice aged 21 in the first year of their apprenticeship is entitled to a minimum hourly rate of £8.\nApprentices are entitled to the minimum wage for their age if they both:\n- are aged 19 or over\n- have completed the first year of their apprenticeship\nExample\nAn apprentice aged 21 who has completed the first year of their apprenticeship is entitled to a minimum hourly rate of £12.71."
+    },
+    {
+      "heading": "Previous rates",
+      "level": 2,
+      "url": "https://www.gov.uk/national-minimum-wage-rates",
+      "anchor": "previous-rates",
+      "text": "The following rates were for the National Living Wage and the National Minimum Wage from April 2019."
+    },
+    {
+      "heading": "Rates between 1 April 2024 and 31 March 2026",
+      "level": 3,
+      "url": "https://www.gov.uk/national-minimum-wage-rates",
+      "anchor": "rates-between-1-april-2024-and-31-march-2026",
+      "text": "Since 1 April 2024 the National Living Wage has been for those aged 21 and over.\n21 and over | 18 to 20 | Under 18 | Apprentice\nApril 2025 to March 2026 | £12.21 | £10 | £7.55 | £7.55\nApril 2024 to March 2025 | £11.44 | £8.60 | £6.40 | £6.40"
+    },
+    {
+      "heading": "Rates between 1 April 2021 and 31 March 2024",
+      "level": 3,
+      "url": "https://www.gov.uk/national-minimum-wage-rates",
+      "anchor": "rates-between-1-april-2021-and-31-march-2024",
+      "text": "Between 1 April 2021 and 31 March 2024 the National Living Wage was for those aged 23 and over.\n23 and over | 21 to 22 | 18 to 20 | Under 18 | Apprentice\nApril 2023 to March 2024 | £10.42 | £10.18 | £7.49 | £5.28 | £5.28\nApril 2022 to March 2023 | £9.50 | £9.18 | £6.83 | £4.81 | £4.81\nApril 2021 to March 2022 | £8.91 | £8.36 | £6.56 | £4.62 | £4.30"
+    },
+    {
+      "heading": "Rates before 1 April 2021",
+      "level": 3,
+      "url": "https://www.gov.uk/national-minimum-wage-rates",
+      "anchor": "rates-before-1-april-2021",
+      "text": "Before 1 April 2021 the National Living Wage was for those aged 25 and over.\n25 and over | 21 to 24 | 18 to 20 | Under 18 | Apprentice\nApril 2020 to March 2021 | £8.72 | £8.20 | £6.45 | £4.55 | £4.15\nApril 2019 to March 2020 | £8.21 | £7.70 | £6.15 | £4.35 | £3.90"
+    },
+    {
+      "heading": "Who gets the minimum wage",
+      "level": 2,
+      "url": "https://www.gov.uk/national-minimum-wage-rates",
+      "anchor": "who-gets-the-minimum-wage",
+      "text": "Read the information on who is entitled to the minimum wage.\nYou can use the minimum wage calculator to check whether the National Minimum Wage or National Living Wage is being paid.\nContact Acas if you’re not getting the National Minimum Wage and think you should be."
+    }
+  ]
+}

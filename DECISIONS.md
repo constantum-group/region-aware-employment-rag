@@ -190,6 +190,15 @@ IDs: "D-NNN" on `main`. "D-new-<feature>-NN" on a branch. The owner gives the fi
 - Test that can show it is wrong: RAG 10.1 must show a new parse from the source files of `corpus-v1`. Then the raw archive must be public or shared, and a hash of each raw file can be better.
 - Reason (owner): see Status. The agent chose (a) because it keeps D-new-fetcher-01 and the card both true.
 
+### D-new-corpus-02: Private archive of the raw pages of `corpus-v1`
+- Status: ACCEPTED 2026-12-02 (the owner gave this decision to the agent in a written one-time exception, 2026-12-01). It closes the open question "where" of D-new-fetcher-01.
+- Facts: the raw pages are 89 files, 3.1 MB; a zip file is 0.68 MB [run, 2026-12-02].
+- Decision: the raw pages of `corpus-v1` are kept as one zip file, with its `sha256`, in the private project records of the team, outside this repository. Each team member has a copy.
+- Options: (a) this decision; (b) commit the raw pages (D-new-fetcher-01 option a, rejected); (c) a private repository for project data; (d) one laptop only (no copy).
+- Weak points: the private records are not a managed data archive. A person outside the team cannot parse the raw bytes of `corpus-v1` again.
+- Test that can show it is wrong: RAG 10.1 must show a new parse from the source files of `corpus-v1`, or a team member cannot get the zip file when a parse from the raw pages is necessary. Then (c), or a public archive, is necessary.
+- Reason (owner): see Status. The agent chose (a): it is private, each member has a copy, and it needs no new service.
+
 ## Easy to reverse
 - D-new-setup-08: `make` is the command entry point. `check.sh` (from the CI setup) calls the `make` targets. Replaced 2026-11-28 by D-new-ci-09.
 - D-new-setup-09: Fact labels are [verified], [reported], [run], [unknown], with a source and a date.
