@@ -4,7 +4,6 @@ import logging
 import threading
 from datetime import UTC, datetime
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
-from pathlib import Path
 
 import pytest
 import yaml
@@ -20,8 +19,6 @@ from ragdemo.ingest.fetch import (
     run,
     urllib_get,
 )
-
-REPO_ROOT = Path(__file__).resolve().parents[1]
 
 # The parameter table of ARCHITECTURE.md §5.1.
 INGEST = {
@@ -140,7 +137,7 @@ def meta(paths, region, slug):
 
 def test_config_file_matches_parameter_table():
     """T-fetch-01: config/ingest.yaml loads and equals ARCHITECTURE.md §5.1."""
-    assert load_config(REPO_ROOT / "config" / "ingest.yaml").model_dump() == INGEST
+    assert load_config(fetch.CONFIG_FILE).model_dump() == INGEST
 
 
 @pytest.mark.parametrize(
@@ -204,7 +201,7 @@ def test_wrong_topics_file_fails(project, problem):
 
 def test_real_topics_pass_the_url_rules():
     """T-fetch-05: each URL of data/topics.csv passes the URL rules (no network)."""
-    pages = read_topics(REPO_ROOT / "data" / "topics.csv")
+    pages = read_topics(fetch.TOPICS_CSV)
     assert {page.region for page in pages} == {"GB", "NI"}
     assert len(pages) == len({page.url for page in pages})
 

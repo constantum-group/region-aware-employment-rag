@@ -2,36 +2,41 @@
 
 Usage: uv run --locked python -m ragdemo.ingest.parse
 
-The contract is in ARCHITECTURE.md §2.4. Each page in `data/raw/<region>/` has a
-`<slug>.meta.json` file from the fetcher. The parser checks the `sha256` of each raw
-file, keeps only the main content, splits it into sections at the h2 and h3 headings,
-checks the licence and writes one JSON file for each page. The first error stops the
-run with a `ParseError` that names the file and the cause.
+The contract is in ARCHITECTURE.md §2.4. The raw page store (`raw.py`) gives each
+page with its checked files. The parser keeps only the main content, splits it into
+sections at the h2 and h3 headings, checks the licence and writes one JSON file for
+each page. The first error stops the run with a `ParseError` that names the page and
+the cause.
 """
 
 from __future__ import annotations
 
-import hashlib
 import json
 import logging
-import os
 import re
 import sys
+from collections.abc import Callable
 from dataclasses import dataclass, field
 from html.parser import HTMLParser
 from pathlib import Path
-from typing import Any
+from typing import Any, NamedTuple
+
+from ragdemo.command import run_command
+from ragdemo.files import REPO_ROOT, parse_json, write_atomic
+from ragdemo.ingest.raw import (
+    RAW_DIR,
+    REGIONS,
+    RawStoreError,
+    Region,
+    SavedPage,
+    load_page,
+)
 
 logger = logging.getLogger(__name__)
 
-REPO_ROOT = Path(__file__).resolve().parents[3]
-RAW_DIR = REPO_ROOT / "data" / "raw"
 PROCESSED_DIR = REPO_ROOT / "data" / "processed"
 USAGE = "usage: uv run --locked python -m ragdemo.ingest.parse"
-USAGE_EXIT_CODE = 2
-ERROR_EXIT_CODE = 1
 
-REGIONS = ("GB", "NI")
 # Both sites publish their pages under the Open Government Licence v3.0 (RAG 2.5).
 LICENCE = "OGL-UK-3.0"
 # A page with one of these words in its main content can hold third-party material.
@@ -42,7 +47,8 @@ CALENDAR_DIVISIONS = {"england-and-wales": "England and Wales", "scotland": "Sco
 NI_ARTICLE = re.compile(r'<article\b[^>]*\bid="main-article"[^>]*>')
 NI_ARTICLE_END = "</article>"
 # Site-wide parts inside the main content: share buttons, screen-reader labels,
-# "For employers" links (nidirect), contact and address boxes and start buttons (GOV.UK).
+# "For employers" links (nidirect), contact and address boxes (D-new-parser-04) and
+# start buttons (GOV.UK).
 DROP_CLASSES = frozenset(
     {
         "visually-hidden",
@@ -56,8 +62,9 @@ DROP_CLASSES = frozenset(
 DROP_TAGS = frozenset(
     {"script", "style", "svg", "img", "picture", "noscript", "iframe", "form", "button"}
 )
-# The related-links block that nidirect adds after the text of each page.
-DROP_HEADINGS = frozenset({"More useful links"})
+# The related-links sections at the end of nidirect pages (card RAG 2.4).
+DROP_HEADINGS = frozenset({"More useful links", "Useful links"})
+# The void elements of HTML: they have no end tag.
 VOID_TAGS = frozenset(
     {
         "area",
@@ -71,6 +78,8 @@ VOID_TAGS = frozenset(
         "link",
         "meta",
         "source",
+        "track",
+        "wbr",
     }
 )
 BLOCK_TAGS = frozenset(
@@ -97,15 +106,17 @@ BLOCK_TAGS = frozenset(
         "dl",
         "dt",
         "dd",
+        "br",
     }
 )
 SECTION_HEADINGS = {"h2": 2, "h3": 3}
+CELL_TAGS = ("td", "th")
 # A paragraph or a line break inside a table cell.
 CELL_LINE_BREAK = "; "
 
 
 class ParseError(Exception):
-    """A raw file, a `.meta.json` file or a page is wrong. The run stops."""
+    """A raw page or its content is wrong. The run stops."""
 
 
 @dataclass
@@ -122,6 +133,13 @@ class Section:
             "url": self.url,
             "text": "\n".join(self.lines),
         }
+
+
+class HtmlContent(NamedTuple):
+    """The text of an HTML fragment: its h1 text (empty if none) and its sections."""
+
+    title: str
+    sections: list[Section]
 
 
 def _clean(text: str) -> str:
@@ -143,12 +161,16 @@ class _Extractor(HTMLParser):
         self.sections = [Section(_clean(heading), 1, url)]
         self._parts: list[str] = []
         self._prefix = ""
-        self._skip = 0
+        # The open elements of a dropped element, outermost first.
+        self._dropped: list[str] = []
         self._heading_tag: str | None = None
         self._heading: list[str] = []
         self._lists: list[int | None] = []
         self._row: list[str] | None = None
         self._cell: list[str] | None = None
+
+    def _cell_text(self) -> str:
+        return _clean("".join(self._cell or []))
 
     def _flush(self) -> None:
         text = _clean("".join(self._parts))
@@ -157,26 +179,22 @@ class _Extractor(HTMLParser):
             self.sections[-1].lines.append(self._prefix + text)
             self._prefix = ""
 
-    def _dropped(self, tag: str, attrs: dict[str, str | None]) -> bool:
+    def _is_dropped(self, tag: str, attrs: dict[str, str | None]) -> bool:
         classes = set((attrs.get("class") or "").split())
         return tag in DROP_TAGS or bool(classes & DROP_CLASSES)
 
     def handle_starttag(
         self, tag: str, attr_list: list[tuple[str, str | None]]
     ) -> None:
-        if self._skip:
+        if self._dropped or self._is_dropped(tag, dict(attr_list)):
             if tag not in VOID_TAGS:
-                self._skip += 1
+                self._dropped.append(tag)
             return
-        if self._dropped(tag, dict(attr_list)):
-            if tag not in VOID_TAGS:
-                self._skip = 1
-            return
-        if tag in BLOCK_TAGS or tag == "br":
-            if self._cell is not None and _clean("".join(self._cell)):
-                self._cell = [_clean("".join(self._cell)), CELL_LINE_BREAK]
+        if tag in BLOCK_TAGS:
+            if self._cell is not None and self._cell_text():
+                self._cell = [self._cell_text(), CELL_LINE_BREAK]
             self._flush()
-        if tag in ("h1", *SECTION_HEADINGS):
+        if tag == "h1" or tag in SECTION_HEADINGS:
             self._heading_tag = tag
             self._heading = []
         elif tag == "ul":
@@ -184,37 +202,35 @@ class _Extractor(HTMLParser):
         elif tag == "ol":
             self._lists.append(0)
         elif tag == "li":
-            number = self._lists[-1] if self._lists else None
-            if number is None:
-                self._prefix = "- "
-            else:
-                self._lists[-1] = number + 1
-                self._prefix = f"{number + 1}. "
+            self._start_list_item()
         elif tag == "tr":
             self._row = []
-        elif tag in ("td", "th") and self._row is not None:
+        elif tag in CELL_TAGS and self._row is not None:
             self._cell = []
+
+    def _start_list_item(self) -> None:
+        number = self._lists[-1] if self._lists else None
+        if number is None:
+            self._prefix = "- "
+        else:
+            self._lists[-1] = number + 1
+            self._prefix = f"{number + 1}. "
 
     def handle_endtag(self, tag: str) -> None:
         if tag in VOID_TAGS:
             return
-        if self._skip:
-            self._skip -= 1
+        if self._dropped:
+            # An end tag closes its element and each element inside it that has no
+            # end tag (for example an unclosed <p>), as a browser does.
+            if tag in self._dropped:
+                innermost = len(self._dropped) - 1 - self._dropped[::-1].index(tag)
+                del self._dropped[innermost:]
             return
         if tag == self._heading_tag:
-            text = _clean("".join(self._heading))
-            self._heading_tag = None
-            if tag == "h1":
-                self.title = text
-                if not self.sections[0].heading:
-                    self.sections[0].heading = text
-            else:
-                self.sections.append(Section(text, SECTION_HEADINGS[tag], self.url))
+            self._end_heading(tag)
             return
-        if tag in ("td", "th") and self._cell is not None and self._row is not None:
-            self._row.append(
-                _clean("".join(self._cell)).rstrip(CELL_LINE_BREAK.strip())
-            )
+        if tag in CELL_TAGS and self._cell is not None and self._row is not None:
+            self._row.append(self._cell_text().rstrip(CELL_LINE_BREAK.strip()))
             self._cell = None
         elif tag == "tr" and self._row is not None:
             line = " | ".join(cell for cell in self._row if cell)
@@ -226,8 +242,18 @@ class _Extractor(HTMLParser):
         if tag in BLOCK_TAGS:
             self._flush()
 
+    def _end_heading(self, tag: str) -> None:
+        text = _clean("".join(self._heading))
+        self._heading_tag = None
+        if tag == "h1":
+            self.title = text
+            if not self.sections[0].heading:
+                self.sections[0].heading = text
+        else:
+            self.sections.append(Section(text, SECTION_HEADINGS[tag], self.url))
+
     def handle_data(self, data: str) -> None:
-        if self._skip:
+        if self._dropped:
             return
         if self._heading_tag is not None:
             self._heading.append(data)
@@ -236,82 +262,46 @@ class _Extractor(HTMLParser):
         else:
             self._parts.append(data)
 
-    def finish(self) -> list[Section]:
+    def finish(self) -> HtmlContent:
         self.close()
+        if self._dropped:
+            raise ParseError(
+                f"parse: {self.url}: a removed <{self._dropped[0]}> element has no "
+                "end tag, so the rest of the page would be lost"
+            )
         self._flush()
-        return [s for s in self.sections if s.heading not in DROP_HEADINGS]
+        sections = [s for s in self.sections if s.heading not in DROP_HEADINGS]
+        return HtmlContent(self.title, sections)
 
 
-def html_sections(fragment: str, heading: str, url: str) -> tuple[str, list[Section]]:
-    """Return the h1 text (empty if none) and the sections of an HTML fragment."""
+def html_content(fragment: str, heading: str, url: str) -> HtmlContent:
+    """The h1 text and the sections of an HTML fragment."""
     extractor = _Extractor(heading, url)
     extractor.feed(fragment)
-    sections = extractor.finish()
-    return extractor.title, sections
+    return extractor.finish()
 
 
-def _sha256(data: bytes) -> str:
-    return hashlib.sha256(data).hexdigest()
-
-
-def _read_json(path: Path, data: bytes) -> Any:
-    try:
-        return json.loads(data)
-    except (json.JSONDecodeError, UnicodeDecodeError) as error:
-        raise ParseError(f"parse: {path.name}: not valid JSON ({error})") from error
-
-
-@dataclass(frozen=True)
-class RawPage:
-    region: str
-    slug: str
-    url: str
-    fetched_at: str
-    files: dict[str, bytes]
-
-
-def read_raw_page(meta_path: Path, region: str) -> RawPage:
-    """Read a `.meta.json` file and its raw files. Check each `sha256`."""
-    meta = _read_json(meta_path, meta_path.read_bytes())
-    slug = meta_path.name.removesuffix(".meta.json")
-    if not isinstance(meta, dict):
-        raise ParseError(f"parse: {meta_path.name}: not a JSON object")
-    for key in ("url", "region", "slug", "fetched_at", "files"):
-        if key not in meta:
-            raise ParseError(f"parse: {meta_path.name}: no '{key}'")
-    if meta["region"] != region or meta["slug"] != slug:
-        raise ParseError(
-            f"parse: {meta_path.name}: region {meta['region']} and slug "
-            f"{meta['slug']} do not agree with data/raw/{region}/{slug}"
-        )
-    files = {}
-    for entry in meta["files"]:
-        path = meta_path.parent / entry["name"]
-        if not path.is_file():
-            raise ParseError(f"parse: {path.name}: the file is missing")
-        data = path.read_bytes()
-        if _sha256(data) != entry["sha256"]:
-            raise ParseError(
-                f"parse: {path.name}: the sha256 does not agree with {meta_path.name}"
-            )
-        files[entry["name"]] = data
-    return RawPage(region, slug, meta["url"], meta["fetched_at"], files)
-
-
-def _file(page: RawPage, name: str) -> tuple[Path, bytes]:
+def _saved_file(page: SavedPage, name: str) -> bytes:
+    """The bytes of the raw file `name` of the page."""
     if name not in page.files:
-        raise ParseError(f"parse: {page.slug}.meta.json: no file '{name}'")
-    return Path(name), page.files[name]
+        raise ParseError(f"parse: {page.region}/{page.slug}: no raw file '{name}'")
+    return page.files[name]
 
 
-def calendar_sections(page: RawPage) -> list[Section]:
+def _read_json_file(page: SavedPage, name: str) -> Any:
+    return parse_json(
+        _saved_file(page, name), f"parse: {page.region}/{name}", ParseError
+    )
+
+
+def calendar_sections(page: SavedPage) -> list[Section]:
     """One section for each GB division of the bank holiday calendar."""
-    path, data = _file(page, f"{page.slug}.calendar.json")
-    calendar = _read_json(path, data)
+    name = f"{page.slug}.calendar.json"
+    calendar = _read_json_file(page, name)
     sections = []
     for division, heading in CALENDAR_DIVISIONS.items():
         if not isinstance(calendar, dict) or division not in calendar:
-            raise ParseError(f"parse: {path}: no division '{division}'")
+            raise ParseError(f"parse: {page.region}/{name}: no division '{division}'")
         lines = []
         for event in calendar[division]["events"]:
             line = f"{event['date']}: {event['title']}"
@@ -322,47 +312,58 @@ def calendar_sections(page: RawPage) -> list[Section]:
     return sections
 
 
-def parse_gb(page: RawPage) -> tuple[str, list[Section]]:
+def parse_gb(page: SavedPage) -> HtmlContent:
     """Title and sections of a GOV.UK Content API page."""
-    path, data = _file(page, f"{page.slug}.json")
-    content = _read_json(path, data)
+    name = f"{page.slug}.json"
+    content = _read_json_file(page, name)
     if not isinstance(content, dict) or not content.get("title"):
-        raise ParseError(f"parse: {path}: no 'title'")
+        raise ParseError(f"parse: {page.region}/{name}: no 'title'")
     title = content["title"]
     if content.get("schema_name") == "calendar":
-        return title, calendar_sections(page)
+        return HtmlContent(title, calendar_sections(page))
     details = content.get("details") or {}
     if details.get("parts"):
         sections = []
         for index, part in enumerate(details["parts"]):
             # The first part of a guide is at the guide URL (D-new-parser-02).
             url = page.url if index == 0 else f"{page.url}/{part['slug']}"
-            sections += html_sections(part["body"], part["title"], url)[1]
-        return title, sections
+            sections += html_content(part["body"], part["title"], url).sections
+        return HtmlContent(title, sections)
     if details.get("body"):
-        return title, html_sections(details["body"], title, page.url)[1]
-    raise ParseError(f"parse: {path}: no 'details.body' and no 'details.parts'")
+        return HtmlContent(
+            title, html_content(details["body"], title, page.url).sections
+        )
+    raise ParseError(
+        f"parse: {page.region}/{name}: no 'details.body' and no 'details.parts'"
+    )
 
 
-def parse_ni(page: RawPage) -> tuple[str, list[Section]]:
+def parse_ni(page: SavedPage) -> HtmlContent:
     """Title and sections of the main content of an nidirect page."""
-    path, data = _file(page, f"{page.slug}.html")
-    html = data.decode("utf-8")
+    name = f"{page.slug}.html"
+    html = _saved_file(page, name).decode("utf-8")
     starts = list(NI_ARTICLE.finditer(html))
     if len(starts) != 1:
         raise ParseError(
-            f'parse: {path}: {len(starts)} main articles (<article id="main-article">)'
+            f"parse: {page.region}/{name}: {len(starts)} main articles "
+            '(<article id="main-article">)'
         )
     end = html.find(NI_ARTICLE_END, starts[0].end())
     if end < 0:
-        raise ParseError(f"parse: {path}: the main article has no end")
-    title, sections = html_sections(html[starts[0].end() : end], "", page.url)
-    if not title:
-        raise ParseError(f"parse: {path}: the main article has no h1 title")
-    return title, sections
+        raise ParseError(f"parse: {page.region}/{name}: the main article has no end")
+    content = html_content(html[starts[0].end() : end], "", page.url)
+    if not content.title:
+        raise ParseError(f"parse: {page.region}/{name}: the main article has no h1")
+    return content
 
 
-def check_licence(page: RawPage, sections: list[Section]) -> str:
+PARSERS: dict[Region, Callable[[SavedPage], HtmlContent]] = {
+    "GB": parse_gb,
+    "NI": parse_ni,
+}
+
+
+def check_licence(page: SavedPage, sections: list[Section]) -> str:
     """Return the licence of a page, or stop when its content has a copyright notice."""
     for section in sections:
         for text in (section.heading, *section.lines):
@@ -374,9 +375,9 @@ def check_licence(page: RawPage, sections: list[Section]) -> str:
     return LICENCE
 
 
-def parse_page(page: RawPage) -> dict[str, Any]:
+def parse_page(page: SavedPage) -> dict[str, Any]:
     """The processed JSON object of one page (ARCHITECTURE.md §3)."""
-    title, sections = parse_gb(page) if page.region == "GB" else parse_ni(page)
+    title, sections = PARSERS[page.region](page)
     if not any(section.lines for section in sections):
         raise ParseError(f"parse: {page.region}/{page.slug}: no text in the content")
     return {
@@ -389,10 +390,21 @@ def parse_page(page: RawPage) -> dict[str, Any]:
     }
 
 
-def _write_atomic(path: Path, text: str) -> None:
-    temporary = path.with_name(path.name + ".tmp")
-    temporary.write_text(text, encoding="utf-8", newline="\n")
-    os.replace(temporary, path)
+def _load(folder: Path, region: Region, slug: str) -> SavedPage:
+    try:
+        return load_page(folder, slug)
+    except RawStoreError as problem:
+        raise ParseError(f"parse: {region}/{slug}: {problem}") from problem
+
+
+def _parse(page: SavedPage) -> dict[str, Any]:
+    try:
+        return parse_page(page)
+    except (KeyError, TypeError, UnicodeDecodeError) as problem:
+        raise ParseError(
+            f"parse: {page.region}/{page.slug}: the raw file has an unexpected form, "
+            f"or the parser has a bug ({type(problem).__name__}: {problem})"
+        ) from problem
 
 
 def run(
@@ -401,10 +413,12 @@ def run(
     """Parse each raw page. Return the number of pages for each region."""
     summary = {}
     for region in REGIONS:
-        metas = sorted((raw_dir / region).glob("*.meta.json"))
-        if not metas:
+        folder = raw_dir / region
+        slugs = sorted(
+            m.name.removesuffix(".meta.json") for m in folder.glob("*.meta.json")
+        )
+        if not slugs:
             raise ParseError(f"parse: data/raw/{region}: no .meta.json files")
-        slugs = {meta.name.removesuffix(".meta.json") for meta in metas}
         out_dir = processed_dir / region
         out_dir.mkdir(parents=True, exist_ok=True)
         for old in sorted(out_dir.glob("*.json")):
@@ -413,41 +427,25 @@ def run(
                     f"parse: data/processed/{region}/{old.name}: no raw page "
                     f"with this slug; delete the file"
                 )
-        for meta in metas:
-            try:
-                page = read_raw_page(meta, region)
-                processed = parse_page(page)
-            except (KeyError, TypeError, UnicodeDecodeError) as error:
-                raise ParseError(
-                    f"parse: {region}/{meta.name}: a raw file does not have the "
-                    f"expected form ({type(error).__name__}: {error})"
-                ) from error
+        for slug in slugs:
+            processed = _parse(_load(folder, region, slug))
             text = json.dumps(processed, ensure_ascii=False, indent=2) + "\n"
-            _write_atomic(out_dir / f"{page.slug}.json", text)
+            write_atomic(out_dir / f"{slug}.json", text.encode("utf-8"))
             words = sum(len(s["text"].split()) for s in processed["sections"])
             logger.info(
                 "parse: %s/%s: %d sections, %d words",
                 region,
-                page.slug,
+                slug,
                 len(processed["sections"]),
                 words,
             )
-        summary[region] = len(metas)
+        summary[region] = len(slugs)
     logger.info("parse: done: %d GB pages, %d NI pages", summary["GB"], summary["NI"])
     return summary
 
 
 def main(arguments: list[str], **run_options: Any) -> int:
-    if arguments:
-        print(USAGE, file=sys.stderr)
-        return USAGE_EXIT_CODE
-    logging.basicConfig(level=logging.INFO, format="%(levelname)s %(message)s")
-    try:
-        run(**run_options)
-    except ParseError as error:
-        logger.error("%s", error)
-        return ERROR_EXIT_CODE
-    return 0
+    return run_command(arguments, USAGE, lambda: run(**run_options), ParseError, logger)
 
 
 if __name__ == "__main__":

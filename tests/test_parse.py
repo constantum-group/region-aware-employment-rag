@@ -1,10 +1,10 @@
-import hashlib
 import json
 import logging
 
 import pytest
 
 from ragdemo.ingest.parse import LICENCE, ParseError, main, run
+from ragdemo.ingest.raw import RawFile, save_page
 
 GB_URL = "https://www.gov.uk/example-guide"
 GB_ANSWER_URL = "https://www.gov.uk/example-answer"
@@ -97,6 +97,7 @@ NI_HTML = """<!DOCTYPE html><html><head><title>Example page | nidirect</title>
     <h1 class="page-title">
       Example page</h1>
     <div class="page-summary" role="presentation"><p>Summary of the page.</p></div>
+    <div class="contact"><p>SITE-CONTACT box with no end tag for its paragraph</div>
     <h2>Your rights</h2><p>You have a right to 1 week.</p><h4>A small heading</h4>
     <p>More text.</p><p class="info-notice">&nbsp;</p>
     <h3>Exceptions</h3><ul><li><a href="/articles/other">Other page</a></li></ul>
@@ -104,6 +105,8 @@ NI_HTML = """<!DOCTYPE html><html><head><title>Example page | nidirect</title>
     <p>SITE-EMPLOYERS link</p></div>
     <h2>More useful links</h2>
     <ul><li><a href="/information">SITE-MORE-LINKS link</a></li></ul>
+    <h2>Useful links</h2>
+    <ul><li><a href="https://example.org/">SITE-USEFUL-LINKS link</a></li></ul>
     <div id="block-originssocialsharing" class="container"><div class="social-sharing">
     <span class="social-sharing__label">SITE-SHARE label</span>
     <a class="facebook-share share-link"><span class="share-link__button">
@@ -119,27 +122,17 @@ copyright</a></footer>
 """
 
 
-def _sha256(data):
-    return hashlib.sha256(data).hexdigest()
-
-
 def save_raw(raw_dir, region, slug, url, files):
-    """Write raw files and their `.meta.json` file, as the fetcher does."""
-    folder = raw_dir / region
-    folder.mkdir(parents=True, exist_ok=True)
-    entries = []
-    for name, data in files.items():
-        (folder / name).write_bytes(data)
-        entries.append({"name": name, "bytes": len(data), "sha256": _sha256(data)})
-    meta = {
-        "url": url,
-        "region": region,
-        "slug": slug,
-        "fetched_at": FETCHED_AT,
-        "attempts": 1,
-        "files": entries,
-    }
-    (folder / f"{slug}.meta.json").write_text(json.dumps(meta), encoding="utf-8")
+    """Write raw files and their `.meta.json` file with the raw page store."""
+    save_page(
+        raw_dir / region,
+        url=url,
+        region=region,
+        slug=slug,
+        fetched_at=FETCHED_AT,
+        attempts=1,
+        files=[RawFile(name, url, "text/plain", data) for name, data in files.items()],
+    )
 
 
 def _json(value):
@@ -318,15 +311,10 @@ def test_calendar_without_a_division_stops(dirs):
     save_calendar(dirs[0], calendar)
     save_ni(dirs[0])
     with pytest.raises(
-        ParseError, match="parse: bank-holidays.calendar.json: .*scotland"
+        ParseError,
+        match="parse: GB/bank-holidays.calendar.json: no division 'scotland'",
     ):
         run(raw_dir=dirs[0], processed_dir=dirs[1])
-
-
-def _break_raw(raw_dir, change):
-    save_gb(raw_dir)
-    save_ni(raw_dir)
-    change(raw_dir / "GB")
 
 
 @pytest.mark.parametrize(
@@ -334,39 +322,20 @@ def _break_raw(raw_dir, change):
     [
         (
             lambda d: (d / "example-guide.json").write_text("{}"),
-            "parse: example-guide.json: the sha256 does not agree",
-        ),
-        (
-            lambda d: (d / "example-guide.json").unlink(),
-            "parse: example-guide.json: the file is missing",
+            "parse: GB/example-guide: example-guide.json: the sha256 does not agree",
         ),
         (
             lambda d: (d / "example-guide.meta.json").write_text("not json"),
-            "parse: example-guide.meta.json: not valid JSON",
-        ),
-        (
-            lambda d: (d / "example-guide.meta.json").write_text(
-                (d / "example-guide.meta.json").read_text().replace('"GB"', '"NI"')
-            ),
-            "parse: example-guide.meta.json: region NI and slug example-guide",
-        ),
-        (
-            lambda d: (d / "example-guide.meta.json").write_text('{"url": "x"}'),
-            "parse: example-guide.meta.json: no 'region'",
-        ),
-        (
-            lambda d: (d / "example-guide.meta.json").write_text(
-                (d / "example-guide.meta.json")
-                .read_text()
-                .replace('"sha256"', '"hash"')
-            ),
-            "parse: GB/example-guide.meta.json: a raw file does not have the expected form",
+            "parse: GB/example-guide: example-guide.meta.json: not valid JSON",
         ),
     ],
 )
-def test_raw_files_are_checked(dirs, change, message):
-    """T-parse-07: Parser contract: each raw file agrees with its `.meta.json` file."""
-    _break_raw(dirs[0], change)
+def test_raw_store_errors_name_the_page(dirs, change, message):
+    """T-parse-07: Parser contract: a raw page that the raw page store refuses
+    (ARCHITECTURE.md §2.5) stops the run with the region and the slug."""
+    save_gb(dirs[0])
+    save_ni(dirs[0])
+    change(dirs[0] / "GB")
     with pytest.raises(ParseError, match=message):
         run(raw_dir=dirs[0], processed_dir=dirs[1])
 
@@ -392,7 +361,7 @@ def test_raw_files_are_checked(dirs, change, message):
                     ]
                 },
             },
-            "a raw file does not have the expected form .*slug",
+            "unexpected form, or the parser has a bug .*slug",
         ),
         ("NI", "<html><main><h1>T</h1><p>x</p></main></html>", "0 main articles"),
         (
@@ -401,7 +370,12 @@ def test_raw_files_are_checked(dirs, change, message):
             "2 main articles",
         ),
         ("NI", '<article id="main-article"><h1>T</h1><p>x</p>', "has no end"),
-        ("NI", '<article id="main-article"><p>x</p></article>', "no h1 title"),
+        ("NI", '<article id="main-article"><p>x</p></article>', "has no h1"),
+        (
+            "NI",
+            '<article id="main-article"><h1>T</h1><div class="contact"><p>a</article>',
+            "a removed <div> element has no end tag",
+        ),
     ],
 )
 def test_content_errors_stop_the_run(dirs, region, content, message):

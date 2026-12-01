@@ -18,7 +18,8 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import TextIO
 
-REPO_ROOT = Path(__file__).resolve().parents[1]
+from ragdemo.files import REPO_ROOT
+
 RESULTS_FOLDER = "test-results"
 USAGE = "usage: uv run --locked python tools/check.py [unit|model|sim|all]"
 USAGE_EXIT_CODE = 2
