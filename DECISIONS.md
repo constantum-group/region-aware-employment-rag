@@ -169,6 +169,18 @@ IDs: "D-NNN" on `main`. "D-new-<feature>-NN" on a branch. The owner gives the fi
 - Test that can show it is wrong: the owner reads R-13 as "contact details of the team only". Then (b) is better for the answers.
 - Reason (owner): "parser is built with my decision" (2026-12-01): the boxes stay out of the corpus.
 
+### D-new-parser-11: Gold source form — `<section url>#<anchor>`, with our own anchor
+- Status: ACCEPTED 2026-12-01 (owner, chat of RAG 2.5 and RAG 2.6: "do A if possible and B if not").
+- Facts: card RAG 3.1 gives a gold source as `url#section`. The GOV.UK pages give an `id` to each `h2` and `h3`: 245 of 245 [run, `data/raw/GB/*.json` of 2026-11-29, 2026-12-01]. The nidirect pages give an `id` to 0 of 262 `h2` and `h3` in the main article [run, `data/raw/NI/*.html` of 2026-11-29, 2026-12-01]. Level-1 sections and calendar sections have no heading element. A heading text can be in a page two times: 2 cases in the NI pages [run, processed files of 2026-12-01].
+- Decision: option B, with option A where it is possible. Each section of a processed file has an `anchor` field. The anchor is made from the heading by the rule of the GOV.UK heading ids: lowercase; only `a-z`, `0-9`, spaces and hyphens stay; the spaces at the start and the end are removed; each character before the first letter is removed; a space becomes a hyphen. In one section URL, the second section with the same anchor gets `-1`, the third `-2`. When a heading has an `id` on the page (the GOV.UK `h2` and `h3`), the anchor must be equal to it: so these sections get option A, and the parser checks it at each run. A heading with no anchor, two sections with the same URL and anchor, or an anchor that is not equal to the page `id`, stop the run. A gold source is `<section url>#<anchor>`. It names exactly one section of `corpus-v1`.
+- Options: (A) the `id` of the heading in the page (a link goes to the section on the live page); (B) this decision; (C) an object `{"url", "heading"}` with no fragment.
+- Why not A: the nidirect pages have no heading ids, and level-1 and calendar sections have no heading element. A needs a second rule for these sections, and RULES.md §7 does not permit a silent fallback.
+- Why not C: card RAG 3.1 and the project brief give the form `url#section`, and long heading texts in each question are easy to type wrong.
+- Weak points: on the nidirect pages, an anchor is not on the live page, so a link opens the top of the page. A heading with "Notes" two times gives `notes` and `notes-1`; the number is not on the page. A change of a heading changes the anchor; this cannot happen after `corpus-v1`, but a new corpus version needs new gold sources.
+- Result of the rule: on the GOV.UK pages of 2026-11-29, the anchor of each `h2` and `h3` is equal to its page `id`: 245 of 245, so these links go to the section [run, L-parse-02, 2026-12-01]. The trim of spaces and the `-1` of a repeated heading are our rule; no page of 2026-11-29 shows what GOV.UK does in these cases [unknown]. The page `id` check stops the run when they differ.
+- Test that can show it is wrong: in RAG 9, the app must link each cited passage to the place of the passage on the live page, also for NI. Then the NI links need a different method (for example a text fragment link).
+- Reason (owner): "do A on Q2 if possible and B if not" (2026-12-01). A is not possible for all sections (facts above), so B.
+
 ## Easy to reverse
 - D-new-setup-08: `make` is the command entry point. `check.sh` (from the CI setup) calls the `make` targets. Replaced 2026-11-28 by D-new-ci-09.
 - D-new-setup-09: Fact labels are [verified], [reported], [run], [unknown], with a source and a date.
