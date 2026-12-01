@@ -1,6 +1,6 @@
 # ARCHITECTURE
 
-Change this file in the same commit as the code that it describes. Status: the skeleton, the settings loader, the shared helpers, the raw page store, the topic list reader, the page fetcher, the page parser and the corpus manifest writer exist. Other modules are planned.
+Change this file in the same commit as the code that it describes. Status: the skeleton, the settings loader, the shared helpers, the raw page store, the topic list reader, the page fetcher, the page parser and the corpus manifest writer exist. `corpus-v1` is the frozen corpus (§7). Other modules are planned.
 
 ## 1. Layout
 
@@ -277,7 +277,7 @@ The `make` targets are optional shortcuts. Each one calls uv directly (D-new-ci-
 
 | Tag | When |
 |---|---|
-| `corpus-v1` | Processed documents frozen |
+| `corpus-v1` | Processed documents frozen: `data/processed/` and `data/manifest.csv` of the 44 pages of 2026-11-29. The raw pages stay in the private archive (D-new-corpus-02). |
 | `test-set-frozen` | Test questions frozen, before any run on the test set |
 | `baseline-v1` | Baseline code, before its test run |
 | `fixed-v1` | Final configuration, before its test run |

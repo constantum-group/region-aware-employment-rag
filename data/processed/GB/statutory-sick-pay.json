@@ -1,0 +1,93 @@
+{
+  "url": "https://www.gov.uk/statutory-sick-pay",
+  "title": "Statutory Sick Pay (SSP) ",
+  "region": "GB",
+  "fetched_at": "2026-11-29T15:08:39Z",
+  "licence": "OGL-UK-3.0",
+  "sections": [
+    {
+      "heading": "Overview",
+      "level": 1,
+      "url": "https://www.gov.uk/statutory-sick-pay",
+      "anchor": "overview",
+      "text": "You can get up to £123.25 per week Statutory Sick Pay (SSP) if you’re too ill to work. It’s paid by your employer for up to 28 weeks.\nThis guide is also available in Welsh (Cymraeg).\nYou cannot get less than the statutory amount. You can get more if your company has a sick pay scheme (or ‘occupational scheme’) - check your employment contract.\nThere are different sick pay rules for agricultural workers.\nThere’s a separate guide on Statutory Sick Pay if you’re an employer."
+    },
+    {
+      "heading": "What you'll get",
+      "level": 1,
+      "url": "https://www.gov.uk/statutory-sick-pay/what-youll-get",
+      "anchor": "what-youll-get",
+      "text": "If you’re eligible, you can get £123.25 a week Statutory Sick Pay (SSP) or 80% of your normal weekly earnings - whichever is lower. It’s paid for up to 28 weeks.\nYou’ll be paid SSP for all the full days you’re off sick that you normally would have worked.\nYour employer will use your average weekly earnings over an 8-week period to work out much you get. You still qualify if you started your job recently and have not yet received 8 weeks’ pay. Ask your employer to find out more."
+    },
+    {
+      "heading": "How you’re paid",
+      "level": 2,
+      "url": "https://www.gov.uk/statutory-sick-pay/what-youll-get",
+      "anchor": "how-youre-paid",
+      "text": "SSP is paid by your employer in the same way as your normal wages, for example weekly or monthly.\nIf you have more than one job, you may get SSP from each employer.\nTax and National Insurance will be deducted.\nIf you think you’re not getting the right amount of SSP, talk to your employer. If you’re still not happy, contact the HM Revenue and Customs (HMRC) enquiry line."
+    },
+    {
+      "heading": "Eligibility",
+      "level": 1,
+      "url": "https://www.gov.uk/statutory-sick-pay/eligibility",
+      "anchor": "eligibility",
+      "text": "To qualify for Statutory Sick Pay (SSP) you must:\n- be classed as an employee\n- have done some work for your employer\n- have been ill for at least one full working day\nAgency workers may be entitled to Statutory Sick Pay."
+    },
+    {
+      "heading": "Telling your employer",
+      "level": 2,
+      "url": "https://www.gov.uk/statutory-sick-pay/eligibility",
+      "anchor": "telling-your-employer",
+      "text": "You must usually tell your employer you’re unable to work before the deadline they set (or within 7 days if they have not set one).\nYou could lose some of your SSP if you do not tell your employer in time."
+    },
+    {
+      "heading": "Exceptions",
+      "level": 2,
+      "url": "https://www.gov.uk/statutory-sick-pay/eligibility",
+      "anchor": "exceptions",
+      "text": "You will not qualify if you:\n- have received the maximum amount of SSP (28 weeks)\n- are getting Statutory Maternity Pay"
+    },
+    {
+      "heading": "Linked periods of sickness",
+      "level": 3,
+      "url": "https://www.gov.uk/statutory-sick-pay/eligibility",
+      "anchor": "linked-periods-of-sickness",
+      "text": "If you have regular periods of sickness, they may count as ‘linked’. To be linked, the periods must:\n- last more than one full working day\n- be 8 weeks or less apart\nYou’re no longer eligible for SSP if you have a continuous series of linked periods that lasts more than 3 years."
+    },
+    {
+      "heading": "Fit notes and asking for proof",
+      "level": 2,
+      "url": "https://www.gov.uk/statutory-sick-pay/eligibility",
+      "anchor": "fit-notes-and-asking-for-proof",
+      "text": "You must give your employer a fit note if you’re off work for more than 7 days in a row (including non-working days).\nYou can get a fit note (sometimes called a sick note) from the following healthcare professionals:\n- GP or hospital doctor\n- registered nurse\n- occupational therapist\n- pharmacist\n- physiotherapist\nThe note can be printed or digital."
+    },
+    {
+      "heading": "Other proof of sickness",
+      "level": 3,
+      "url": "https://www.gov.uk/statutory-sick-pay/eligibility",
+      "anchor": "other-proof-of-sickness",
+      "text": "If your employer agrees, you can give them another appropriate form of evidence instead of a fit note, such as:\n- an Allied Health Professional (AHP) Health and Work Report from a physiotherapist or occupational therapist, for example\n- a plan to support a return to work"
+    },
+    {
+      "heading": "If you’re not eligible or your SSP ends",
+      "level": 2,
+      "url": "https://www.gov.uk/statutory-sick-pay/eligibility",
+      "anchor": "if-youre-not-eligible-or-your-ssp-ends",
+      "text": "You may be able to apply for Universal Credit or Employment and Support Allowance (ESA). You can use form SSP1 to support your application.\nIf your SSP is ending, your employer must send you form SSP1 either:\n- within 7 days of your SSP ending, if it ends unexpectedly while you’re still sick\n- on or before the beginning of the 23rd week, if your SSP is expected to end before your sickness does\nIf you do not qualify for SSP, your employer must send you form SSP1 within 7 days of your first day off sick."
+    },
+    {
+      "heading": "How to claim",
+      "level": 1,
+      "url": "https://www.gov.uk/statutory-sick-pay/how-to-claim",
+      "anchor": "how-to-claim",
+      "text": "To claim Statutory Sick Pay (SSP), tell your employer by the deadline.\nCheck with your employer how you should tell them. If your employer needs something in writing, you can use form SC2."
+    },
+    {
+      "heading": "If you’re unhappy with a decision",
+      "level": 2,
+      "url": "https://www.gov.uk/statutory-sick-pay/how-to-claim",
+      "anchor": "if-youre-unhappy-with-a-decision",
+      "text": "Talk to your employer if you think:\n- their decision not to pay you SSP is wrong\n- you’re not getting the right amount of SSP\nYou can ask them for a reason.\nIf this does not resolve the problem, contact the HMRC Statutory Payment Disputes Team."
+    }
+  ]
+}
