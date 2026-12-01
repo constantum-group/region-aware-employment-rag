@@ -14,9 +14,15 @@ lint:
 	uv run --locked ruff check .
 	uv run --locked ruff format --check .
 
-# The targets below are added in later milestones. Until then they stop with an error.
+# Fetch the pages of data/topics.csv (pages that are saved are skipped), parse them,
+# then write data/manifest.csv and the corpus statistics (ARCHITECTURE.md §2.3, §2.4, §2.6).
+# It writes over the corpus-v1 files: use it only to make a new corpus version.
 ingest:
-	@echo "make ingest: not implemented yet (milestone 2: documents)" >&2; exit 1
+	uv run --locked python -m ragdemo.ingest.fetch
+	uv run --locked python -m ragdemo.ingest.parse
+	uv run --locked python -m ragdemo.ingest.manifest
+
+# The targets below are added in later milestones. Until then they stop with an error.
 
 index:
 	@echo "make index: not implemented yet (milestone 4: baseline)" >&2; exit 1

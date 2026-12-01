@@ -464,6 +464,14 @@ def _parse(page: SavedPage) -> dict[str, Any]:
         ) from problem
 
 
+def count_words(sections: list[dict[str, Any]]) -> int:
+    """The number of words of the section texts (the text split at white space).
+
+    The parser log and the corpus manifest (ARCHITECTURE.md §2.6) use this count.
+    """
+    return sum(len(section["text"].split()) for section in sections)
+
+
 def run(
     *, raw_dir: Path = RAW_DIR, processed_dir: Path = PROCESSED_DIR
 ) -> dict[str, int]:
@@ -488,7 +496,7 @@ def run(
             processed = _parse(_load(folder, region, slug))
             text = json.dumps(processed, ensure_ascii=False, indent=2) + "\n"
             write_atomic(out_dir / f"{slug}.json", text.encode("utf-8"))
-            words = sum(len(s["text"].split()) for s in processed["sections"])
+            words = count_words(processed["sections"])
             logger.info(
                 "parse: %s/%s: %d sections, %d words",
                 region,
