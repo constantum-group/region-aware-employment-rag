@@ -3,7 +3,7 @@ import logging
 
 import pytest
 
-from ragdemo.ingest.parse import LICENCE, ParseError, main, run
+from ragdemo.ingest.parse import LICENCE, ParseError, heading_anchor, main, run
 from ragdemo.ingest.raw import RawFile, save_page
 
 GB_URL = "https://www.gov.uk/example-guide"
@@ -198,30 +198,35 @@ def test_gb_guide_parts_become_sections(dirs):
             "heading": "Overview",
             "level": 1,
             "url": GB_URL,
+            "anchor": "overview",
             "text": "Intro text of the guide.",
         },
         {
             "heading": "First rule",
             "level": 2,
             "url": GB_URL,
+            "anchor": "first-rule",
             "text": "You get 2 weeks.\nA note with a rule.",
         },
         {
             "heading": "Eligibility",
             "level": 1,
             "url": f"{GB_URL}/eligibility",
+            "anchor": "eligibility",
             "text": "",
         },
         {
             "heading": "Who can get it",
             "level": 2,
             "url": f"{GB_URL}/eligibility",
+            "anchor": "who-can-get-it",
             "text": "You must:\n- be an employee\n- give notice",
         },
         {
             "heading": "Agency workers",
             "level": 3,
             "url": f"{GB_URL}/eligibility",
+            "anchor": "agency-workers",
             "text": "Other rules apply.",
         },
     ]
@@ -237,6 +242,7 @@ def test_gb_answer_page_text_format(dirs):
         "heading": "Example answer",
         "level": 1,
         "url": GB_ANSWER_URL,
+        "anchor": "example-answer",
         "text": "The rate depends on your age.",
     }
     assert rates["heading"] == "Rates"
@@ -269,10 +275,12 @@ def test_ni_keeps_only_the_main_content(dirs):
     assert page["title"] == "Example page"
     assert page["region"] == "NI"
     assert page["licence"] == LICENCE
-    assert [(s["heading"], s["level"], s["url"]) for s in page["sections"]] == [
-        ("Example page", 1, NI_URL),
-        ("Your rights", 2, NI_URL),
-        ("Exceptions", 3, NI_URL),
+    assert [
+        (s["heading"], s["level"], s["url"], s["anchor"]) for s in page["sections"]
+    ] == [
+        ("Example page", 1, NI_URL, "example-page"),
+        ("Your rights", 2, NI_URL, "your-rights"),
+        ("Exceptions", 3, NI_URL, "exceptions"),
     ]
     assert page["sections"][0]["text"] == "Summary of the page."
     assert page["sections"][1]["text"] == (
@@ -293,12 +301,14 @@ def test_calendar_gives_gb_divisions_only(dirs):
             "heading": "England and Wales",
             "level": 2,
             "url": CAL_URL,
+            "anchor": "england-and-wales",
             "text": "2026-01-01: New Year’s Day\n2026-12-28: Boxing Day (Substitute day)",
         },
         {
             "heading": "Scotland",
             "level": 2,
             "url": CAL_URL,
+            "anchor": "scotland",
             "text": "2026-11-30: St Andrew’s Day",
         },
     ]
@@ -422,7 +432,7 @@ def test_output_files(dirs):
     first = (processed_dir / "GB" / "bank-holidays.json").read_bytes()
     page = json.loads(first.decode("utf-8"))
     assert list(page) == ["url", "title", "region", "fetched_at", "licence", "sections"]
-    assert list(page["sections"][0]) == ["heading", "level", "url", "text"]
+    assert list(page["sections"][0]) == ["heading", "level", "url", "anchor", "text"]
     assert "New Year’s Day".encode() in first
     run(raw_dir=raw_dir, processed_dir=processed_dir)
     assert (processed_dir / "GB" / "bank-holidays.json").read_bytes() == first
@@ -456,3 +466,112 @@ def test_main_exit_codes_and_log(dirs, capsys, caplog):
     assert main([], raw_dir=raw_dir, processed_dir=processed_dir) == 0
     assert "parse: GB/example-guide: 5 sections, 26 words" in caplog.text
     assert "parse: done: 1 GB pages, 1 NI pages" in caplog.text
+
+
+ANCHOR_GUIDE = {
+    "title": "Anchor guide",
+    "schema_name": "guide",
+    "details": {
+        "parts": [
+            {
+                "title": "Overview",
+                "slug": "overview",
+                "body": (
+                    "<h2>Notes</h2><p>One.</p>"
+                    "<h2>Notes</h2><p>Two.</p>"
+                    "<h2>Notes</h2><p>Three.</p>"
+                ),
+            },
+            {
+                "title": "Other part",
+                "slug": "other-part",
+                "body": "<h2>Notes</h2><p>Four.</p>",
+            },
+        ]
+    },
+}
+
+
+@pytest.mark.parametrize(
+    ("heading", "anchor"),
+    [
+        ("How to claim", "how-to-claim"),
+        ("Check if you’re eligible", "check-if-youre-eligible"),
+        ("Weekly rest - the 'weekend'", "weekly-rest---the-weekend"),
+        (
+            "Worked example three – return to work",
+            "worked-example-three--return-to-work",
+        ),
+        ("0 to 8 weeks after the death", "to-8-weeks-after-the-death"),
+        ("Rates from 6 April 2026 (£)", "rates-from-6-april-2026"),
+    ],
+)
+def test_heading_anchor_rule(heading, anchor):
+    """T-parse-13: D-new-parser-11: the anchor rule (lowercase; only a-z, 0-9, spaces
+    and hyphens; no spaces at the start and the end; no character before the first
+    letter; a space becomes a hyphen)."""
+    assert heading_anchor(heading) == anchor
+
+
+def test_anchors_are_unique_for_each_section_url(dirs):
+    """T-parse-14: D-new-parser-11: a gold source `<section url>#<anchor>` names one
+    section: a repeated anchor in one section URL gets `-1`, `-2`; the same heading in
+    a different guide part keeps its anchor."""
+    save_gb(dirs[0], slug="anchor-guide", url=GB_URL, content=ANCHOR_GUIDE)
+    page = parse(dirs, "GB", "anchor-guide")
+    assert [(s["url"], s["anchor"]) for s in page["sections"]] == [
+        (GB_URL, "overview"),
+        (GB_URL, "notes"),
+        (GB_URL, "notes-1"),
+        (GB_URL, "notes-2"),
+        (f"{GB_URL}/other-part", "other-part"),
+        (f"{GB_URL}/other-part", "notes"),
+    ]
+
+
+@pytest.mark.parametrize(
+    ("body", "message"),
+    [
+        ("<h2>2026</h2><p>Text.</p>", "the heading '2026' gives no anchor"),
+        (
+            "<h2>Notes</h2><p>A.</p><h2>Notes</h2><p>B.</p><h2>Notes 1</h2><p>C.</p>",
+            f"two sections of {GB_ANSWER_URL} have the anchor 'notes-1'",
+        ),
+    ],
+)
+def test_anchor_errors_stop_the_run(dirs, body, message):
+    """T-parse-15: D-new-parser-11 and RULES.md §7 (fail loudly): a heading with no
+    anchor, or two sections with the same URL and anchor, stop the run."""
+    content = {
+        "title": "Example answer",
+        "schema_name": "answer",
+        "details": {"body": body},
+    }
+    save_gb(dirs[0], slug="example-answer", url=GB_ANSWER_URL, content=content)
+    with pytest.raises(ParseError, match=f"parse: GB/example-answer: {message}"):
+        parse(dirs, "GB", "example-answer")
+
+
+def test_anchor_must_equal_the_page_id_of_the_heading(dirs):
+    """T-parse-16: D-new-parser-11 (owner: "A if possible"): when a heading has an `id`
+    on the page, its anchor is that `id`; a different anchor stops the run."""
+    good = {
+        "title": "Example answer",
+        "schema_name": "answer",
+        "details": {"body": '<h2 id="how-to-claim">How to claim</h2><p>Text.</p>'},
+    }
+    save_gb(dirs[0], slug="example-answer", url=GB_ANSWER_URL, content=good)
+    page = parse(dirs, "GB", "example-answer")
+    assert page["sections"][1]["anchor"] == "how-to-claim"
+    bad = {
+        "title": "Example answer",
+        "schema_name": "answer",
+        "details": {"body": '<h2 id="claims">How to claim</h2><p>Text.</p>'},
+    }
+    save_gb(dirs[0], slug="example-answer", url=GB_ANSWER_URL, content=bad)
+    with pytest.raises(
+        ParseError,
+        match="parse: GB/example-answer: the anchor 'how-to-claim' of the heading "
+        "'How to claim' is not its page id 'claims'",
+    ):
+        run(raw_dir=dirs[0], processed_dir=dirs[1])
