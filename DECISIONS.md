@@ -199,6 +199,33 @@ IDs: "D-NNN" on `main`. "D-new-<feature>-NN" on a branch. The owner gives the fi
 - Test that can show it is wrong: RAG 10.1 must show a new parse from the source files of `corpus-v1`, or a team member cannot get the zip file when a parse from the raw pages is necessary. Then (c), or a public archive, is necessary.
 - Reason (owner): see Status. The agent chose (a): it is private, each member has a copy, and it needs no new service.
 
+### D-new-libraries-01: Vector store — exact cosine search with numpy
+- Status: PROPOSED 2026-12-02 (card RAG 4.1). Research: `docs/research/libraries.md`, slot 1.
+- Facts: `corpus-v1` has 602 sections and 46,569 words [verified, `data/manifest.csv` and README, 2026-12-02]. The baseline chunks (about 1,000 tokens) give fewer than 100 vectors. The fix1 chunks (at most about 500 tokens, one or more for each section) give more than 602 vectors, but fewer than about 1,000. 1,000 x 1536 float32 is about 6 MB. numpy is BSD-3-Clause [verified, numpy LICENSE at v2.5.5, 2026-12-02]. Chroma uses HNSW, an approximate index [verified, Chroma docs, 2026-12-02].
+- Decision: one float32 matrix of the vectors and one list of the chunk metadata. The region filter (fix2) is a boolean mask. The top k comes from a stable sort of the cosine scores. Exact search, so the same query gives the same result.
+- Options: (a) numpy (this decision); (b) sqlite-vec 0.1.9 (MIT or Apache-2.0, no dependencies, metadata columns in the search `WHERE`); (c) Qdrant local mode or LanceDB (Apache-2.0, 8 direct dependencies each); (d) Chroma (rejected: approximate search, 28 direct dependencies).
+- Weak points: we write the store code (about 20 lines: save, load, mask, sort); there is no index and no query language. numpy 2.5 needs Python 3.12 or later, so the lock can hold two numpy versions (2.4.6 for Python 3.11).
+- Test that can show it is wrong: the store code without its tests is more than about 40 lines, or a later card needs a filter that a mask cannot express. Then use (b).
+- Reason (owner): ______
+
+### D-new-libraries-02: BM25 keyword search — SQLite FTS5 from the Python standard library
+- Status: PROPOSED 2026-12-02 (card RAG 4.1). Research: `docs/research/libraries.md`, slot 2.
+- Facts: SQLite is public domain, "for any purpose, commercial or non-commercial" [verified, sqlite.org/copyright.html, 2026-12-02]. FTS5 with `bm25()` and an `UNINDEXED` region column works in the project environment (uv, Python 3.15.2, SQLite 3.53.1) on the contributor's Windows laptop [run, 2026-12-02]. `bm25()` uses `k1` = 1.2 and `b` = 0.75, and these values cannot be changed [verified, sqlite.org/fts5.html, 2026-12-02].
+- Decision: the fix3a keyword search is an FTS5 table in the standard `sqlite3` module. The region filter is in the same `WHERE`. No new dependency.
+- Options: (a) FTS5 (this decision); (b) bm25s 0.3.17 (MIT, needs numpy); (c) tantivy 0.27.0 (MIT); (d) rank-bm25 (rejected: last release 2022).
+- Weak points: `k1` and `b` are fixed. The `MATCH` text has its own query syntax: each term of a question must be quoted, or a question with quotes, hyphens or the words `AND`, `OR`, `NEAR` fails or changes meaning. The SQLite version comes from the Python build, so a different Python can give a different SQLite.
+- Test that can show it is wrong: on the 15 dev questions, compare the recall@20 of FTS5 and bm25s against the gold sections. If bm25s finds the gold section for 2 or more questions that FTS5 does not find, use (b).
+- Reason (owner): ______
+
+### D-new-libraries-03: Reranker — `claude-haiku-5-5` as the reranker
+- Status: PROPOSED 2026-12-02 (card RAG 4.1). Research: `docs/research/libraries.md`, slot 3.
+- Facts: D-new-setup-02 (brief, decision 0032) permits no local language model, so a local cross-encoder (sentence-transformers, flashrank, bge-reranker) needs an owner exception. The `cross-encoder/ms-marco-*` weights are trained on MS MARCO, which is "intended for non-commercial research purposes only" [verified, microsoft.github.io/msmarco, 2026-12-02]. Voyage `rerank-3-lite` costs USD 0.02 for each 1M tokens, and the first 200M tokens are free [verified, Voyage pricing, 2026-12-02]. A hard spend limit for Voyage or Cohere was not found [unknown]; this fact is not a reason for the decision.
+- Decision: fix3b sends the question and the fused top 20 chunks to `claude-haiku-5-5` in one call and keeps the 4 chunks that it ranks first. The call goes through the same cache and the same token and cost log as the answer calls (brief rule 7). No new provider and no new key.
+- Options: (a) `claude-haiku-5-5` as the reranker (this decision); (b) Voyage `rerank-3-lite` API (SDK `voyageai`, MIT): a trained reranker, but a third provider, key and cost source; (c) Cohere Rerank (SDK MIT; price not shown); (d) a local cross-encoder (needs an owner exception to decision 0032).
+- Weak points: it is not a trained reranker, so its quality is not known until we measure it. `claude-haiku-5-5` has no temperature setting, so the order can change between runs. One call holds about 21,000 input tokens: at USD 0.10 for each 1M input tokens, this is about USD 0.002 for each question, plus the output tokens. The prompt that asks for a ranked list is our own code.
+- Test that can show it is wrong: run fix3b on the 15 dev questions 3 times. If the kept top 4 changes for 2 or more questions between runs, or if Voyage `rerank-3-lite` puts the gold section in the top 4 for 2 or more questions more than (a), use (b).
+- Reason (owner): ______
+
 ## Easy to reverse
 - D-new-setup-08: `make` is the command entry point. `check.sh` (from the CI setup) calls the `make` targets. Replaced 2026-11-28 by D-new-ci-09.
 - D-new-setup-09: Fact labels are [verified], [reported], [run], [unknown], with a source and a date.
@@ -231,3 +258,6 @@ IDs: "D-NNN" on `main`. "D-new-<feature>-NN" on a branch. The owner gives the fi
 - D-new-corpus-04: One reader of `data/topics.csv`: `load_topics` in `src/ragdemo/ingest/topics.py` (ARCHITECTURE.md §2.5). The fetcher and the manifest writer use it (D-new-parser-09: one copy of each helper). The fetcher now also needs the `topic` column; its error texts keep the same form (`fetch: topics.csv: column not found: …`).
 - D-new-corpus-05: The manifest writer is a separate command (`python -m ragdemo.ingest.manifest`), made as an isolated component (RULES.md §6) in a separate folder with only `files.py`, `command.py`, `raw.py`, `topics.py`, the contract and its tests. `make ingest` runs fetch, parse and manifest in this order.
 - D-new-corpus-06: The project README replaces the template README. It gives the corpus statistics of `corpus-v1` (card RAG 2.6) and the attribution statement (R-11, card RAG 2.5). The full README comes in RAG 10.2.
+- D-new-libraries-04: The chunker counts tokens with tiktoken 0.14.0 (MIT) and the `cl100k_base` encoding, the encoding of `text-embedding-3-small` [verified, `tiktoken/model.py` at 0.14.0, 2026-12-02]. Card RAG 4.2 adds the dependency. Open question for the owner (card RAG 4.2): the first use of tiktoken downloads the encoding file [verified, `tiktoken/load.py` at 0.14.0, 2026-12-02], and the unit tests of the chunker run in CI. The download is not an API call (RULES.md §5.6), but it makes CI need the network.
+- D-new-libraries-05: Each library goes into `pyproject.toml` in the card that uses it (4.2, 4.3, 4.4, milestone 5), not in RAG 4.1. RAG 4.1 adds only the "Tools and licences" table to the README. The card that adds a library also checks the licence of each new package in `uv.lock` (as D-new-ci-03 did).
+- D-new-libraries-06: The `openai` and `anthropic` SDK clients retry 2 times by default [verified, `_constants.py` of each SDK, 2026-12-02], and Ragas retries 10 times by default [verified, `run_config.py` at v0.4.4, 2026-12-02]. RULES.md §7 permits no automatic retry. The cards that make these clients (4.3, 4.4, milestone 5) add the retry values as parameters (RULES.md §7): 0 retries for each SDK client, 1 attempt for Ragas.
