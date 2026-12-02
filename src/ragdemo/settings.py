@@ -46,6 +46,9 @@ class PipelineConfig(BaseModel):
     judge_model: str = Field(min_length=1)
     judge_effort: Effort
     judge_max_tokens: int = Field(gt=0)
+    embedding_batch_size: int = Field(gt=0)
+    api_max_retries: Literal[0]
+    api_timeout_seconds: int = Field(gt=0)
 
     @model_validator(mode="after")
     def _overlap_smaller_than_chunk(self) -> PipelineConfig:

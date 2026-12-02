@@ -1,6 +1,6 @@
 # ARCHITECTURE
 
-Change this file in the same commit as the code that it describes. Status: the skeleton, the settings loader, the shared helpers, the raw page store, the topic list reader, the page fetcher, the page parser, the corpus manifest writer, the call log, the question set validator, the freeze check, the baseline chunker and the `answer()` contract (§2.2) exist. `corpus-v1` is the frozen corpus (§7). Other modules are planned.
+Change this file in the same commit as the code that it describes. Status: the skeleton, the settings loader, the shared helpers, the raw page store, the topic list reader, the page fetcher, the page parser, the corpus manifest writer, the call log, the question set validator, the freeze check, the baseline chunker, the `answer()` contract (§2.2), the baseline index (§2.13), the baseline retrieval (§2.14), the baseline answer (§2.15) and the pipeline with its command line (§2.16) exist. `corpus-v1` is the frozen corpus (§7). Other modules are planned.
 
 ## 1. Layout
 
@@ -10,13 +10,13 @@ region-aware-employment-rag/
 ├── PLAN.md  DECISIONS.md  ARCHITECTURE.md  TESTS.md
 ├── pyproject.toml  uv.lock  Makefile  .env.example  .gitignore
 ├── config/            baseline.yaml, fixed.yaml (+ fix1…fix4 during tuning), ingest.yaml, questions.yaml
-├── prompts/           baseline.txt, fixed.txt, judge_*.txt
+├── prompts/           baseline.txt (§2.15), fixed.txt, judge_*.txt
 ├── data/
 │   ├── topics.csv     topic, gb_urls, ni_urls, difference
 │   ├── manifest.csv   slug, url, region, title, words, fetched_at, raw_sha256, processed_sha256 (§2.6, §3)
 │   ├── raw/{GB,NI}/   fetched pages and their .meta.json files (git-ignored, D-new-fetcher-01)
 │   ├── processed/{GB,NI}/   one JSON file for each page (§2.4, §3)
-│   └── index/{version}/     chunks.jsonl (§2.11; git-ignored, made again with `make chunk`)
+│   └── index/{version}/     chunks.jsonl (§2.11), vectors.npy and index.json (§2.13); git-ignored, made again with `make chunk` and `make index`
 ├── questions/         dev.jsonl, test.jsonl, spot-check.md
 ├── src/ragdemo/
 │   ├── files.py       shared file helpers (§2.5)
@@ -25,17 +25,18 @@ region-aware-employment-rag/
 │   ├── costs.py       API call log and total spend (§2.7)
 │   ├── contract.py    the answer() contract: input check, result check (§2.2)
 │   ├── ingest/        raw and topics (§2.5), fetch (§2.3), parse (§2.4), manifest (§2.6)
-│   ├── index/         chunk (§2.11), embed, build
-│   ├── retrieve/      vector, bm25, fusion, rerank, region
-│   ├── generate/      prompts, structured output
-│   ├── pipeline.py    answer()
+│   ├── index/         chunk (§2.11), embed (§2.13)
+│   ├── retrieve/      vector (§2.14), bm25, fusion, rerank, region
+│   ├── generate/      baseline (§2.15), structured output
+│   ├── pipeline.py    answer() (§2.2, §2.16)
 │   ├── eval/          questions (§2.8), spot_check (§2.9), frozen (§2.10), runner, metrics, tables, compare
-│   └── cli.py
+│   └── cli.py         ragdemo ask (§2.16)
 ├── eval/              frozen.sha256, error-analysis.md, ablation.md, judge-check.md
 ├── results/{version}/{set}/   outputs.jsonl, scores.jsonl, table.md, table.csv, run.json
 ├── app/               local API + ask page
 ├── docs/              interface.md, limits.md, acceptance.md
 ├── logs/calls.jsonl   (git-ignored)
+├── cache/embeddings/  one .npy file for each embedded text (git-ignored, §2.13)
 ├── tools/check.py     the check for each test level (§6.1)
 └── tests/
 ```
@@ -310,6 +311,50 @@ Card RAG 4.2. Made as an isolated component (RULES.md §6, D-new-chunker-01).
   - The chunker makes no API call.
   - Result on `corpus-v1` [run, contributor's laptop, 2026-12-02]: 44 pages, 82 chunks, 116 to 1,000 tokens (mean 742); 21 pages give one chunk.
 
+### 2.12 Eval runner
+Reserved for the runner contract (card RAG 5.1, the owner's branch).
+
+### 2.13 Baseline index (`src/ragdemo/index/embed.py`)
+Card RAG 4.3. D-new-baseline-01.
+- **Input:** a version name. `load(version)` (§2.1) gives `embedding_model`, `embedding_batch_size`, `api_max_retries`, `api_timeout_seconds` and `OPENAI_API_KEY`. The chunks come from `data/index/<version>/chunks.jsonl` (§2.11).
+- **Embedder:** `Embedder.connect(settings, call_log)` makes the OpenAI client with `max_retries=api_max_retries` (0) and `timeout=api_timeout_seconds`. `embed(texts)` gives the vector of each text, in the order of the texts. A text that is in the cache costs no call. The other texts go to the API in batches of `embedding_batch_size`, one text one time. Each request is one `CallLog.record("embed", model, prompt_tokens, 0, latency_ms)` (§2.7). The result also gives the calls and the number of input texts that were in the cache.
+- **Cache:** `cache/embeddings/<sha256(model + "\n" + text)>.npy`, one file for each text (git-ignored, written with `write_atomic`). The same text with a different model is a different file.
+- **Output:** next to `chunks.jsonl`: `vectors.npy` (one float32 row for each chunk, in the order of `chunks.jsonl`) and `index.json` (`embedding_model`, `chunks_sha256` of `chunks.jsonl`, `chunks`). Both are git-ignored and written with `write_atomic`.
+- **Load:** `VectorIndex.load(folder, model)` reads `chunks.jsonl`, `vectors.npy` and `index.json`.
+- **Command:** `uv run --locked python -m ragdemo.index.embed VERSION` (`make index VERSION=baseline`), through the shared entry point (§2.5). No argument or more than one argument prints the usage on stderr and exits with code 2. An error gives exit code 1. The log gives each parameter (§2.1), the prices (§2.7) and `embed: <version>: N chunks, N cache hits, N API calls, N tokens, USD X, written to <folder>`.
+- **Errors:** `EmbedError` with the text `embed: <cause>`:
+  - no `chunks.jsonl` (`run make chunk VERSION=<version>`);
+  - no `vectors.npy` or `index.json` (`run make index VERSION=<version>`);
+  - an `index.json` with a missing, unknown or wrong key (the text gives each key);
+  - an index of a different `embedding_model`, or an index older than `chunks.jsonl` (its `chunks_sha256` is different);
+  - a vector of length 0 in a search (no cosine similarity; no silent `NaN` score);
+  - a response that does not have one vector for each text sent. The call is in the call log before this error.
+  `SettingsError` (§2.1) and `CostsError` (§2.7) keep their own module names. An API error (for example HTTP 429) goes to the caller with no change and no retry. The cache keeps the vectors of the requests that were done, so the next run continues from there.
+- **Limits:** a cache file is not checked against the model output again. The cache has no size limit and no clean-up (delete `cache/embeddings/` to clear it). Two processes that write the same index at the same time are not supported.
+
+### 2.14 Baseline retrieval (`src/ragdemo/retrieve/vector.py`)
+Card RAG 4.4. D-new-libraries-01.
+- **Input:** `VectorRetriever(index, embedder).retrieve(question, count)`. Card RAG 4.4 gives `retrieve(question, k=4)`: the index and the embedder are given to the retriever, and `count` is `top_k` of the config, so the function has no default.
+- **Steps:** embed the question with the embedder of §2.13 (same model, same cache, same call log), then `index.search(vector, count)`: the exact cosine similarity of the question vector with each chunk vector (numpy, no approximate search), the highest first. Equal scores keep the order of `chunks.jsonl`.
+- **Output:** `Retrieved(hits, calls)`. Each hit has `chunk_id`, `url`, `text` and `score` (the cosine similarity). `calls` is the embed call of the question, or nothing when the question vector was in the cache. A `count` larger than the number of chunks gives all the chunks.
+- **Limits:** no region filter, no keyword search and no rerank (baseline, §4).
+
+### 2.15 Baseline answer (`src/ragdemo/generate/baseline.py`, `prompts/baseline.txt`)
+Card RAG 4.5. D-new-setup-10, R-16.
+- **Prompt file:** the first paragraph is the system prompt (`You are a helpful HR assistant.`). After the first empty line comes the template of the user message, with `{context}` and `{question}`. The baseline template ends with `Answer the question.` It has no citation instruction and no refusal instruction (honest baseline). The chunks go into `{context}` in the retrieval order, with a `---` line between them.
+- **Request:** `BaselineGenerator.connect(settings, call_log)` makes the Anthropic client with `max_retries=api_max_retries` (0) and `timeout=api_timeout_seconds`. `generate(question, chunks)` sends one request: `model=answer_model`, `max_tokens=answer_max_tokens`, `output_config={"effort": answer_effort}`, the system prompt and one user message. No `temperature` (D-new-setup-10).
+- **Output:** `Generated(text, calls)`: the text blocks of the response, joined, with the white space at the start and the end removed (so an exact refusal followed by a new line is still the exact refusal text); a thinking block is not used. `calls` is the one `answer` call of the call log (§2.7).
+- **Errors:** `GenerateError` with the text `generate: <cause>`: a `stop_reason` that is not `end_turn` (for example `max_tokens`: an answer that stops at the token limit is an error, D-new-setup-10); an answer with no text; a prompt file with no system paragraph or no `{context}` and `{question}`. The paid call is in the call log before the error. An API error goes to the caller with no change and no retry.
+
+### 2.16 Pipeline and command line (`src/ragdemo/pipeline.py`, `src/ragdemo/cli.py`)
+Card RAG 4.6. The contract of `answer()` is §2.2 (D-new-eval-01). `docs/interface.md` gives a summary for the app and refers to §2.2.
+- **`answer(question, asker_region=None, version="fixed")`:** first `check_answer_inputs` (§2.2), then `build(version)`: the settings of §2.1, the call log of §2.7, the index of `data/index/<version>/` (§2.13), the retriever (§2.14) and the generator (§2.15). Then it retrieves `top_k` chunks and generates the answer.
+- **Result (baseline):** `sources` are the retrieved chunks in the retrieval order, with `url`, `section` `""` and `text`. `cited` is `[]`. `refused` is `True` only when the answer is exactly `REFUSAL_TEXT`. `tokens` is the sum of the input and output tokens of the embed call (if the question was not in the cache) and the answer call. `cost_usd` is the sum of their `cost_usd` in the call log. `latency_ms` is the time from after the input check to the result.
+- **`asker_region`:** the baseline does not use it. `fixed` has the baseline values until milestone 7, so `fixed` gives baseline answers from its own index `data/index/fixed/`.
+- **Command:** `ragdemo ask "question" [--region GB|NI] [--version VERSION]` (`[project.scripts]`; `make ask QUESTION="..." REGION=NI VERSION=baseline`). It prints the answer, an empty line, `Sources:` with one numbered URL for each source, an empty line, and `refused=… tokens=… cost_usd=… latency_ms=…`. The log (stderr) gives the parameters (§2.1) and the prices (§2.7).
+- **Errors:** a wrong argument (for example `--region UK`) exits with code 2 (argparse). `AnswerInputError`, `SettingsError`, `CostsError`, `EmbedError` and `GenerateError` are logged with their module name and exit with code 1, through the shared entry point (§2.5). An API error stops the command with its traceback (no retry, no `except` that hides it).
+- **Limits:** each `answer()` call reads the settings, the prices and the index again (about 1 MB for the baseline). The runner (card RAG 5.1) caches answers; `answer()` does not.
+
 ## 3. Data formats
 
 **Processed page** (`data/processed/{region}/{slug}.json`):
@@ -370,6 +415,9 @@ Each parameter is in `config/*.yaml`, in this table, and in the startup log.
 | `judge_model` | `gpt-6-luna` | D-new-setup-06: different model family from the answer model, lowest cost. |
 | `judge_effort` | `medium` | D-new-setup-10: provider default. |
 | `judge_max_tokens` | 2048 | D-new-setup-10: a judge label and a short reason fit. |
+| `embedding_batch_size` | 100 | The 82 baseline chunks go in 1 request; below the OpenAI limit of 2,048 inputs for each request. |
+| `api_max_retries` | 0 | RULES.md §7 and D-new-libraries-06: no automatic retry of a model API call. The config accepts only 0. |
+| `api_timeout_seconds` | 120 | RULES.md §7: no hidden timeout (the SDK default is 600 s). One answer of 4,096 tokens ends well before it. |
 
 ### 5.1 Ingest parameters (`config/ingest.yaml`)
 
