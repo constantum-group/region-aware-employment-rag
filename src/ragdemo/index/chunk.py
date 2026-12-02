@@ -3,7 +3,7 @@ with an overlap.
 
 Usage: uv run --locked python -m ragdemo.index.chunk VERSION
 
-The contract is in ARCHITECTURE.md §2.9.
+The contract is in ARCHITECTURE.md §2.11.
 """
 
 from __future__ import annotations
