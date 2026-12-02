@@ -61,7 +61,7 @@ Each tool and model in this table allows commercial use. No tool in this table h
 
 | Tool | Use | Licence | Source | Checked |
 |---|---|---|---|---|
-| numpy | vector store (exact cosine search) | BSD-3-Clause AND 0BSD AND MIT AND Zlib AND CC0-1.0 | https://github.com/numpy/numpy/blob/v2.5.5/LICENSE.txt | 2026-12-02 |
+| numpy 2.4.6 | vector store (exact cosine search) | BSD-3-Clause AND 0BSD AND MIT AND Zlib AND CC0-1.0 | the LICENSE file in the wheel at the locked version (uv locked 2.4.6 for `requires-python >=3.11`) | 2026-12-03 |
 | SQLite FTS5 (Python `sqlite3`) | BM25 keyword search | Public domain | https://www.sqlite.org/copyright.html | 2026-12-02 |
 | tiktoken 0.14.0 | token counts for the chunker | MIT | https://github.com/openai/tiktoken/blob/0.14.0/LICENSE | 2026-12-02 |
 | ragas 0.4.4 | evaluation | Apache-2.0 | https://github.com/vibrantlabsai/ragas/blob/v0.4.4/LICENSE | 2026-12-02 |
@@ -77,6 +77,11 @@ Each tool and model in this table allows commercial use. No tool in this table h
 | requests 2.34.2, regex 2026.11.30 | needed by tiktoken | Apache-2.0; Apache-2.0 AND CNRI-Python | the LICENSE file in each wheel at the locked version | 2026-12-02 |
 | urllib3 2.8.0, charset-normalizer 3.5.3, idna 3.20 | needed by requests | MIT; MIT; BSD-3-Clause | the LICENSE file in each wheel at the locked version | 2026-12-02 |
 | certifi 2026.11.20 | needed by requests | MPL-2.0 (we do not change its files) | the LICENSE file in the wheel at the locked version | 2026-12-02 |
+| anyio 4.16.0, jiter 0.19.0, docstring-parser 0.18.0, h11 0.16.0, truststore 0.10.5 | needed by the openai and anthropic SDKs | MIT | the LICENSE file in each wheel at the locked version | 2026-12-03 |
+| httpx2 2.17.0, httpcore2 2.17.0 | HTTP client of the openai and anthropic SDKs | BSD-3-Clause | the LICENSE file in each wheel at the locked version | 2026-12-03 |
+| sniffio 1.3.1 | needed by the openai and anthropic SDKs | MIT OR Apache-2.0 | the LICENSE files in the wheel at the locked version | 2026-12-03 |
+| opentelemetry-api 1.45.3 | needed by the anthropic SDK | Apache-2.0 | the LICENSE file in the wheel at the locked version | 2026-12-03 |
+| httpx2-jsfetch 1.0 | needed by httpx2 only for Python in a web browser (emscripten) | not checked: uv never installs it on Windows, macOS or Linux | `uv.lock` marker `sys_platform == 'emscripten'` | 2026-12-03 |
 | uv_build | build backend | MIT OR Apache-2.0 | https://pypi.org/project/uv-build/ | 2026-11-27 |
 | pytest, ruff, pre-commit | development tools | MIT | https://pypi.org/project/pytest/ , https://pypi.org/project/ruff/ , https://pypi.org/project/pre-commit/ | 2026-11-27 |
 
