@@ -1,0 +1,122 @@
+import numpy as np
+import pytest
+from fake_clients import FakeAnthropic, FakeOpenAI, vector_of
+
+from ragdemo import cli, pipeline
+from ragdemo.contract import REFUSAL_TEXT, check_answer_function, check_result
+from ragdemo.costs import CallLog, Prices
+from ragdemo.files import REPO_ROOT
+from ragdemo.generate.baseline import BaselineGenerator
+from ragdemo.index.chunk import Chunk
+from ragdemo.index.embed import Embedder, VectorIndex
+from ragdemo.retrieve.vector import VectorRetriever
+from ragdemo.settings import load_config
+
+URLS = [
+    "https://www.gov.uk/rest-breaks-work",
+    "https://www.nidirect.gov.uk/articles/rest-breaks-work",
+]
+
+
+class FakeBuild:
+    """`pipeline.build` with fake clients and an index of 2 chunks. `versions`
+    records each version that was built; `text` is the answer of the model."""
+
+    def __init__(self, folder):
+        self.folder = folder
+        self.text = "You get a 20-minute break."
+        self.versions = []
+
+    def __call__(self, version):
+        self.versions.append(version)
+        chunks = [Chunk(f"{url}#chunk-000", url, f"Text of {url}.") for url in URLS]
+        vectors = np.array([vector_of(part.text) for part in chunks], dtype=np.float32)
+        log = CallLog(Prices.load(), self.folder / "calls.jsonl")
+        config = load_config(version)
+        embedder = Embedder(FakeOpenAI(), config, log)
+        generator = BaselineGenerator(FakeAnthropic(self.text), config, log)
+        return pipeline.Pipeline(
+            VectorRetriever(VectorIndex(chunks, vectors), embedder), generator, 4
+        )
+
+
+@pytest.fixture
+def fake_build(tmp_path, monkeypatch):
+    build = FakeBuild(tmp_path)
+    monkeypatch.setattr(pipeline, "build", build)
+    return build
+
+
+def test_answer_meets_the_contract_with_fake_clients(fake_build):
+    """T-pipeline-01: card RAG 4.6, ARCHITECTURE.md §2.2: the real answer() with
+    fake clients passes check_answer_function for baseline and fixed; each wrong
+    input raises AnswerInputError before the pipeline is built (no setting read,
+    no API call)."""
+    for version in ("baseline", "fixed"):
+        assert check_answer_function(pipeline.answer, version) == 5
+    assert (
+        fake_build.versions == ["baseline"] * 3 + ["fixed", "baseline"] + ["fixed"] * 5
+    )
+
+
+def test_result_of_the_baseline(fake_build):
+    """T-pipeline-02: card RAG 4.6, D-new-eval-01: the sources are the retrieved
+    chunks with section '' (baseline), cited is [], refused is False, tokens and
+    cost_usd are the sums of the embed call and the answer call."""
+    result = check_result(pipeline.answer("How long is my break?", "GB", "baseline"))
+    assert [source.url for source in result.sources] != [] and {
+        source.url for source in result.sources
+    } == set(URLS)
+    assert all(source.section == "" for source in result.sources)
+    assert result.cited == [] and result.refused is False
+    assert result.tokens == 10 + 1000 + 50
+    embed_cost = Prices.load().cost("text-embedding-3-small", 10, 0)
+    answer_cost = Prices.load().cost("claude-haiku-5-5", 1000, 50)
+    assert result.cost_usd == pytest.approx(embed_cost + answer_cost)
+
+
+def test_exact_refusal_text_is_refused(fake_build):
+    """T-pipeline-03: ARCHITECTURE.md §2.2: refused is True only when the answer is
+    exactly the refusal text; a refusal in other words is not refused (D-new-eval-04)."""
+    fake_build.text = REFUSAL_TEXT
+    assert check_result(pipeline.answer("Minimum wage in France?")).refused is True
+    fake_build.text = "I cannot find this in the documents."
+    assert check_result(pipeline.answer("Minimum wage in France?")).refused is False
+
+
+def test_cli_prints_the_answer(fake_build, capsys):
+    """T-pipeline-04: card RAG 4.6: `ragdemo ask "question" --region NI --version
+    baseline` prints the answer, the numbered source URLs and the numbers, and
+    exits with code 0."""
+    assert (
+        cli.main(
+            ["ask", "How long is my break?", "--region", "NI", "--version", "baseline"]
+        )
+        == 0
+    )
+    output = capsys.readouterr().out
+    assert output.startswith("You get a 20-minute break.\n\nSources:\n[1] https://")
+    assert "refused=False tokens=1060" in output
+    assert fake_build.versions == ["baseline"]
+
+
+def test_cli_errors(fake_build, capsys):
+    """T-pipeline-05: card RAG 4.6: a wrong input exits with code 1 and logs the
+    'pipeline:' cause before any work; a region that is not GB or NI exits with
+    code 2 (usage)."""
+    assert cli.main(["ask", "  "]) == 1
+    assert cli.main(["ask", "Question?", "--version", "fix9"]) == 1
+    assert fake_build.versions == []
+    with pytest.raises(SystemExit) as stopped:
+        cli.main(["ask", "Question?", "--region", "UK"])
+    assert stopped.value.code == 2
+
+
+def test_interface_document_refers_to_the_contract():
+    """T-pipeline-06: card RAG 4.6: docs/interface.md exists, refers to
+    ARCHITECTURE.md §2.2 and names the 7 result keys and the refusal text."""
+    text = (REPO_ROOT / "docs" / "interface.md").read_text("utf-8")
+    assert "ARCHITECTURE.md` §2.2" in text
+    keys = ["answer", "sources", "cited", "refused", "tokens", "cost_usd", "latency_ms"]
+    assert all(f"`{key}`" in text for key in keys)
+    assert REFUSAL_TEXT in text
