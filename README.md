@@ -70,8 +70,13 @@ Each tool and model in this table allows commercial use. No tool in this table h
 | OpenAI `text-embedding-3-small` | embeddings | OpenAI Services Agreement (the customer owns the output) | https://openai.com/policies/services-agreement/ | 2026-12-02 |
 | OpenAI `gpt-6-luna` | judge and Ragas model | OpenAI Services Agreement (the customer owns the output) | https://openai.com/policies/services-agreement/ | 2026-12-02 |
 | Anthropic `claude-haiku-5-5` | answers and reranker | Anthropic Commercial Terms (the customer owns the outputs) | https://www.anthropic.com/legal/commercial-terms | 2026-12-02 |
-| pydantic, PyYAML | settings, question validator | MIT | https://pypi.org/project/pydantic/ , https://pypi.org/project/PyYAML/ | 2026-11-27 |
-| python-dotenv | settings | BSD-3-Clause | https://pypi.org/project/python-dotenv/ | 2026-11-27 |
+| pydantic 2.14.4, pydantic-core 2.50.5, annotated-types 0.8.0, typing-inspection 0.4.5 | settings, question validator | MIT | the LICENSE file in each wheel at the locked version | 2026-12-02 |
+| typing-extensions 4.16.0 | needed by pydantic | PSF-2.0 | the LICENSE file in the wheel at the locked version | 2026-12-02 |
+| PyYAML 6.0.4 | settings | MIT | the LICENSE file in the wheel at the locked version | 2026-12-02 |
+| python-dotenv 1.2.4 | settings | BSD-3-Clause | the LICENSE file in the wheel at the locked version | 2026-12-02 |
+| requests 2.34.2, regex 2026.11.30 | needed by tiktoken | Apache-2.0; Apache-2.0 AND CNRI-Python | the LICENSE file in each wheel at the locked version | 2026-12-02 |
+| urllib3 2.8.0, charset-normalizer 3.5.3, idna 3.20 | needed by requests | MIT; MIT; BSD-3-Clause | the LICENSE file in each wheel at the locked version | 2026-12-02 |
+| certifi 2026.11.20 | needed by requests | MPL-2.0 (we do not change its files) | the LICENSE file in the wheel at the locked version | 2026-12-02 |
 | uv_build | build backend | MIT OR Apache-2.0 | https://pypi.org/project/uv-build/ | 2026-11-27 |
 | pytest, ruff, pre-commit | development tools | MIT | https://pypi.org/project/pytest/ , https://pypi.org/project/ruff/ , https://pypi.org/project/pre-commit/ | 2026-11-27 |
 
