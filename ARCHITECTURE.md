@@ -27,7 +27,7 @@ region-aware-employment-rag/
 │   ├── retrieve/      vector, bm25, fusion, rerank, region
 │   ├── generate/      prompts, structured output
 │   ├── pipeline.py    answer()
-│   ├── eval/          questions (§2.8), spot_check (§2.9), runner, metrics, tables, compare
+│   ├── eval/          questions (§2.8), spot_check (§2.9), frozen (§2.10), runner, metrics, tables, compare
 │   └── cli.py
 ├── eval/              frozen.sha256, error-analysis.md, ablation.md, judge-check.md
 ├── results/{version}/{set}/   outputs.jsonl, scores.jsonl, table.md, table.csv, run.json
@@ -256,6 +256,14 @@ Card RAG 3.1. Made as an isolated component (RULES.md §6; the owner's one-time 
 - Limits: the Python documentation does not promise the same `random` sample in all Python versions. The sample of card RAG 3.7 is the one in `questions/spot-check.md`, made with the locked Python of `uv.lock`.
 - Use (card RAG 3.7): a person checks each printed question against the raw page of its gold sources (`data/raw/`, the snapshot of `corpus-v1`) and writes the result in `questions/spot-check.md` (id, ok or fixed, note). The fixes go in before the freeze (§2.10).
 
+### 2.10 Freeze check of the test set (`src/ragdemo/eval/frozen.py`)
+- `eval/frozen.sha256`: one line, the output of `sha256sum questions/test.jsonl` at the tag `test-set-frozen`: `<64 lowercase hex>  questions/test.jsonl` (two spaces; `<hash> *questions/test.jsonl` from binary mode is also accepted). `.gitattributes` gives LF line ends in each checkout, so the hash is the same on each machine.
+- `check_frozen(root) -> str`: returns the SHA-256 of `questions/test.jsonl` when it agrees with `eval/frozen.sha256`.
+- Command: `uv run --locked python -m ragdemo.eval.frozen` (or `make check-frozen`). No arguments (§2.5). Exit code 0 and an INFO line `frozen: questions/test.jsonl agrees with eval/frozen.sha256 (sha256 <hash>)`.
+- Errors (`FrozenError`, exit code 1): `eval/frozen.sha256` not found (the test set is not frozen); `questions/test.jsonl` not found; `eval/frozen.sha256` is not exactly one correct line; the hash does not agree (`frozen: questions/test.jsonl changed after the freeze: sha256 <actual>, eval/frozen.sha256 gives <expected>`).
+- Use: the eval runner (milestone 5, card RAG 5.1) must call `check_frozen` before each run on the test set and stop on `FrozenError` (§7, brief §5.7). Until the runner exists, the command is the check of card RAG 3.8.
+- Limits: the check compares two files of the working tree. A person who changes `questions/test.jsonl` and also writes a new `eval/frozen.sha256` is not stopped; the tag `test-set-frozen` and the git history show that change. Card RAG 5.1 can also compare the file with the tag.
+
 ## 3. Data formats
 
 **Processed page** (`data/processed/{region}/{slug}.json`):
@@ -351,7 +359,7 @@ All prices are USD for 1 million tokens, standard price, no batch, no cache. Che
 | `spot_check_seed` | 20261202 | Fixed before the sample was seen (the date of the choice), so the sample is not selected by hand. |
 
 ## 6. Commands (`tools/check.py` and `make` targets)
-`install`, `test`, `lint`, `ingest` (fetch, then parse, then manifest), `chunk VERSION=`, `index VERSION=`, `ask`, `validate-questions SETS= COMPLETE=` (§2.8), `spot-check` (§2.9), `run VERSION= SET=`, `eval VERSION= SET=`, `compare A= B= SET=`, `costs`, `app`.
+`install`, `test`, `lint`, `ingest` (fetch, then parse, then manifest), `chunk VERSION=`, `index VERSION=`, `ask`, `validate-questions SETS= COMPLETE=` (§2.8), `spot-check` (§2.9), `check-frozen` (§2.10), `run VERSION= SET=`, `eval VERSION= SET=`, `compare A= B= SET=`, `costs`, `app`.
 
 The `make` targets are optional shortcuts. Each one calls uv directly (D-new-ci-09). The check does not need `make`.
 
@@ -377,4 +385,4 @@ The `make` targets are optional shortcuts. Each one calls uv directly (D-new-ci-
 | `baseline-v1` | Baseline code, before its test run |
 | `fixed-v1` | Final configuration, before its test run |
 
-The runner refuses a test run when `questions/test.jsonl` does not agree with `eval/frozen.sha256`. It refuses a second test run of the same version unless forced, and it logs the forced run.
+The runner refuses a test run when `questions/test.jsonl` does not agree with `eval/frozen.sha256` (`check_frozen`, §2.10). It refuses a second test run of the same version unless forced, and it logs the forced run.
