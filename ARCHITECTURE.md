@@ -1,6 +1,6 @@
 # ARCHITECTURE
 
-Change this file in the same commit as the code that it describes. Status: the skeleton, the settings loader, the shared helpers, the raw page store, the topic list reader, the page fetcher, the page parser, the corpus manifest writer, the call log, the question set validator and the baseline chunker exist. `corpus-v1` is the frozen corpus (§7). Other modules are planned.
+Change this file in the same commit as the code that it describes. Status: the skeleton, the settings loader, the shared helpers, the raw page store, the topic list reader, the page fetcher, the page parser, the corpus manifest writer, the call log, the question set validator, the freeze check, the baseline chunker and the `answer()` contract (§2.2) exist. `corpus-v1` is the frozen corpus (§7). Other modules are planned.
 
 ## 1. Layout
 
@@ -23,6 +23,7 @@ region-aware-employment-rag/
 │   ├── command.py     shared command entry point (§2.5)
 │   ├── settings.py    config and secrets loader
 │   ├── costs.py       API call log and total spend (§2.7)
+│   ├── contract.py    the answer() contract: input check, result check (§2.2)
 │   ├── ingest/        raw and topics (§2.5), fetch (§2.3), parse (§2.4), manifest (§2.6)
 │   ├── index/         chunk (§2.11), embed, build
 │   ├── retrieve/      vector, bm25, fusion, rerank, region
@@ -57,7 +58,35 @@ answer(question: str, asker_region: str | None = None, version: str = "fixed") -
 #  "refused": bool, "tokens": int, "cost_usd": float, "latency_ms": int}
 ```
 
-All versions use this signature. The evaluation and the app use only this function. `docs/interface.md` gives the full contract.
+All versions use this signature. The evaluation and the app use only this function. D-new-eval-01 (ACCEPTED). The shared code is `src/ragdemo/contract.py`. `docs/interface.md` (card RAG 4.6) gives the same contract for the users of the app and refers to this section.
+
+**Contract check:** `check_answer_function(answer, version)` is the check that each implementation must pass. It checks the signature (the names and the defaults above). It calls `answer()` 5 times: with `GB`, `NI` and `None`, with the defaults, and with an unanswerable question. It checks each result with `check_result`. Then it checks that each wrong input of `WRONG_INPUTS` raises `AnswerInputError` with the correct text. A problem raises `ContractError`. The two check questions are not test-set text. `tests/test_answer_contract.py` runs the check: on the fake pipeline at the unit level (T-contract-01), and on the real pipeline at the model level (T-contract-02, 10 answers).
+
+**Inputs.** `answer()` checks them first with `check_answer_inputs(question, asker_region, version)`. It does this before it reads a setting or calls an API.
+- `question`: a `str` that is not empty and not only white space.
+- `asker_region`: `"GB"`, `"NI"` or `None` (no region given). Case is important: `"gb"` is wrong.
+- `version`: a name that has a file `config/<version>.yaml` (`baseline`, `fix1` … `fix4`, `fixed`). The default is `"fixed"`.
+
+**Result.** A `dict` with exactly these 7 keys. Types are strict: `True` is not an `int`, `"900"` is not an `int`, a `tuple` is not a `list`. `check_result(result)` checks the result and returns a read-only `AnswerResult`.
+
+| Key | Type | Meaning |
+|---|---|---|
+| `answer` | `str`, not empty | The answer text. A refusal is exactly `REFUSAL_TEXT`: `This isn't covered by these documents.` (R-02). |
+| `sources` | `list` of `{"url": str, "section": str, "text": str}`, exactly these 3 keys | The passages that the answer model got, in the order of the prompt. The list can be empty. `url`: the URL of the page or guide part (the section `url` of §3). It is not empty. `section`: the gold-source form `<section url>#<anchor>` (D-new-parser-11) when the version knows the section. Else `""` (the baseline has no section metadata). A `section` that is not `""` starts with its `url` and `#`. `text`: the exact passage text that the model got. It is not empty. |
+| `cited` | `list` of `str` | The URLs that the answer cites, in the order of the first citation. Each URL is in the list one time and is not empty. A URL that is not in `sources` can be in the list. The pipeline does not remove it, and the citation metrics count it as wrong. The baseline can give `[]`. |
+| `refused` | `bool` | `True` only when `answer` is `REFUSAL_TEXT`. Then `cited` is `[]`. This key shows R-02 (the exact sentence) only. A refusal in other words (for example, from the baseline) has `refused` `False`. The refusal metric uses the judge label "refusal in effect" for it (D-new-eval-04). |
+| `tokens` | `int` ≥ 0 | The input and output tokens of all API calls of this answer (the question embedding, the answer, the rerank). |
+| `cost_usd` | finite `float` ≥ 0 (an `int` is also correct) | The sum of the `cost_usd` of these calls in the call log (§2.7). |
+| `latency_ms` | `int` ≥ 0 | The time of the `answer()` call that made the answer. |
+
+A cached answer (brief rule 7) returns the stored result of the call that made it, with the same `tokens`, `cost_usd` and `latency_ms`. It adds no line to the call log.
+
+**Errors:**
+- `AnswerInputError` (a `ValueError`) with the text `pipeline: <cause>`. The text names the pipeline, because the pipeline is the caller of `check_answer_inputs` (the same method as §2.5). Causes: an empty or blank question; a region that is not `"GB"`, `"NI"` or `None`; an empty version; a version with no `config/<version>.yaml`. It comes before any API call.
+- Each other error (settings §2.1, call log §2.7, an API error) goes to the caller with no change. There is no retry (RULES.md §7, D-new-libraries-06), no `except` that hides an error, and no partial result.
+- `ContractError` with the text `contract: <each problem>`. `check_result` and `check_answer_function` raise it; `answer()` does not. The runner calls `check_result` on each result and stops on this error.
+
+**Limits:** the contract does not check that an answer is correct, that a citation supports a claim, or that a source is in `corpus-v1`. The metrics do these checks (milestone 5). The contract check cannot see whether a real `answer()` made an API call before an input error. Only the fake pipeline shows this (T-contract-01). The contract check cannot make a version refuse: it checks only that a refusal has the correct form.
 
 ### 2.3 Page fetcher (`src/ragdemo/ingest/fetch.py`)
 - Command: `uv run --locked python -m ragdemo.ingest.fetch`. It has no arguments. An argument prints the usage message on stderr and exits with code 2, before any request.
