@@ -239,6 +239,24 @@ IDs: "D-new-<feature>-NN". The ID is permanent; there is no renumbering (owner, 
 - Test that can show it is wrong: the 7 test topics with a difference cannot give 10 trap questions with a clear gold answer and a gold source in the asker's region (card RAG 3.4). Then the owner decides again.
 - Reason (owner): "Separate topics" (2026-12-02).
 
+### D-new-eval-01: The `answer()` contract — 7 keys, exact refusal text, gold-source form of `section`
+- Status: ACCEPTED 2026-12-02 (owner, chat of RAG 5.1). Cards RAG 4.6 and RAG 5.1. The contract is in ARCHITECTURE.md §2.2. The code is in `src/ragdemo/contract.py`. The contract test is in `tests/test_answer_contract.py`.
+- Facts: the brief §5.3 and PLAN.md R-06 give the signature and the 7 keys. They do not give the types of the items, the errors, or the meaning of `refused` and `section` [verified, brief §5.3, 2026-12-02]. The gold sources have the form `<section url>#<anchor>` (D-new-parser-11). The baseline chunks have no section metadata (brief §5.2).
+- Decision:
+  1. `refused` is true only when `answer` is the refusal text "This isn't covered by these documents." (R-02). A refusal has no cited URL.
+  2. A source `section` is `<section url>#<anchor>` (the gold-source form) when the version knows the section. Else it is `""` (the baseline).
+  3. `cited` is a list of URLs with no repeat. It can hold a URL that is not in `sources`. The pipeline does not remove it, and the citation metrics count it as wrong.
+  4. The result has exactly the 7 keys, with strict types.
+  5. A wrong input raises `AnswerInputError` before any API call. Other errors are not caught.
+  6. The contract goes to `main` in its own pull request, before the runner. Then the pipeline (RAG 4.6) can import it.
+- Options for `refused`: (a) the exact text (this decision); (b) each version sets it with its own rule, and the judge checks refusals. Options for `section`: (a) the gold-source form (this decision); (b) the heading text.
+- Weak points:
+  - A baseline answer that refuses in its own words has `refused` false. So `refused` shows only R-02 (the exact sentence), and it must not be the only input of the refusal metric. D-new-eval-04 gives the fix.
+  - The baseline gets `section` `""`, so its Hit@4 can match only on `url`.
+  - Each version must call `check_answer_inputs` first.
+- Test that can show it is wrong: in the baseline dev run (card RAG 6.x), the judge refusal labels agree with the hand labels on less than 80% of the dev answers (card RAG 5.9). Then the refusal metric needs a different judge prompt before the test run.
+- Reason (owner): "Exact sentence" and "Gold-source form" (2026-12-02).
+
 ## Easy to reverse
 - D-new-setup-08: `make` is the command entry point. `check.sh` (from the CI setup) calls the `make` targets. Replaced 2026-11-28 by D-new-ci-09.
 - D-new-setup-09: Fact labels are [verified], [reported], [run], [unknown], with a source and a date.
@@ -286,3 +304,10 @@ IDs: "D-new-<feature>-NN". The ID is permanent; there is no renumbering (owner, 
 - D-new-questions-08: The unanswerable questions of the test set (card RAG 3.6): 7 questions, 3 GB askers, 3 NI askers and 1 asker with no region (`asker_region` `null`: a worker in the Republic of Ireland). Choices: (1) each question is a plausible question of an employee: a country that the corpus does not cover, a subject that the corpus does not collect (covering tattoos at work, workplace pension enrolment, the temperature at work, the length of probation, a job reference, a payslip); (2) the `notes` give the search of `corpus-v1` (the words, the date, and where a word appears with a different meaning), for card RAG 3.6 "each confirmed absent by a corpus search"; the code review replaced a question on wedding leave, because the GB holiday guidance answers it in part; (3) no question repeats a subject of the 3 development unanswerable questions.
 - D-new-questions-09: The freeze check of the test set (card RAG 3.8) is a small module `src/ragdemo/eval/frozen.py` with `check_frozen` and a command, made now, before the eval runner (milestone 5). Reason: the card asks that a changed `test.jsonl` stops the runner, and the runner does not exist yet; the runner calls `check_frozen` before each test run (ARCHITECTURE.md §2.10). `eval/frozen.sha256` is the output of `sha256sum`, so a person can also check it with `sha256sum -c eval/frozen.sha256`.
 - D-new-questions-10: The spot-check (card RAG 3.7): the agent prints the sample with `make spot-check` (seed 20261202, written in `config/questions.yaml` in this chat before the sample command ran, logs 85 to 88; the git history alone cannot show this order, because the config and the sample are in one commit), compares each sampled question with the raw page of its gold sources in `data/raw/`, and writes `questions/spot-check.md`; the owner reads each line and confirms or changes it in the diff, because the spot-check is the check by a person (brief §8). Fixes go in before the freeze.
+- D-new-eval-03: The contract code is one small module, `src/ragdemo/contract.py`: `REFUSAL_TEXT`, `AnswerInputError`, `ContractError`, `check_answer_inputs`, `check_result` and `check_answer_function` (the contract check). It is not part of `pipeline.py`, so the runner, the app and the contract test can use it before the pipeline exists. `check_answer_function` is in the package, not in `tests/`, so each implementation can run the same check. The fake pipeline for the unit tests is `tests/fake_pipeline.py` (no model, no API call). The contract test of the real pipeline is a `model` test. It is skipped with a reason until `src/ragdemo/pipeline.py` exists.
+- D-new-eval-04 (the owner's idea, 2026-12-02; the details are from the agent, and the owner can veto them in the diff): refusals in other words.
+  - The refusal metric (card RAG 5.6) uses the judge label "refusal in effect" (yes or no) for each answer of each version. It gives the correct refusals (unanswerable questions) and the false refusals (answerable questions).
+  - The `refused` flag gives a separate number: the share of refusals with the exact sentence (R-02).
+  - The hand check (card RAG 5.9) labels "refusal in effect" for all 15 dev answers of each checked version, not only for the 10 sampled answers.
+  - The reviewer does not see the judge labels first. The reviewer is a person, or a new agent chat with no other context of the work. It is not the chat that changes the fixes.
+  - Hand labels are made on `dev` only. They do not give a published number. They check the judge (target: 80% agreement or more, brief §5.5). Published numbers come only from the judge labels of the two test runs (brief rule 3).
