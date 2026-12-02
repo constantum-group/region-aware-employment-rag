@@ -1,4 +1,4 @@
-.PHONY: install test lint ingest index ask eval
+.PHONY: install test lint ingest costs index ask eval
 
 # Shortcuts for people who use make. The check for every machine is
 # `uv run --locked python tools/check.py <level>` (D-new-ci-08); make is not needed.
@@ -21,6 +21,10 @@ ingest:
 	uv run --locked python -m ragdemo.ingest.fetch
 	uv run --locked python -m ragdemo.ingest.parse
 	uv run --locked python -m ragdemo.ingest.manifest
+
+# Print the number of logged API calls and their total cost (ARCHITECTURE.md §2.7).
+costs:
+	uv run --locked python -m ragdemo.costs
 
 # The targets below are added in later milestones. Until then they stop with an error.
 
