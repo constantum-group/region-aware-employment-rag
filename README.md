@@ -56,7 +56,7 @@ uv run --locked python tools/check.py unit     # lint, format check and unit tes
 
 ## Tools and licences
 
-Each tool and model in this table allows commercial use. No tool in this table has an AGPL, GPL or non-commercial licence. The card that adds a library also checks the licence of each package that the library needs. The research is in `docs/research/libraries.md` and `docs/research/api-provider.md`. The vector store, the keyword search and the reranker are proposed decisions (D-new-libraries-01 to 03 in `DECISIONS.md`).
+Each tool and model in this table allows commercial use. No tool in this table has an AGPL, GPL or non-commercial licence. The card that adds a library also checks the licence of each package that the library needs. The research is in `docs/research/libraries.md` and `docs/research/api-provider.md`. The vector store is accepted (D-new-libraries-01 in `DECISIONS.md`). The keyword search and the reranker are candidates: cards RAG 7.3 and 7.4 decide them with measured results (D-new-libraries-02 and 03).
 
 | Tool | Use | Licence | Source | Checked |
 |---|---|---|---|---|
