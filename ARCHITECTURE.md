@@ -1,6 +1,6 @@
 # ARCHITECTURE
 
-Change this file in the same commit as the code that it describes. Status: the skeleton, the settings loader, the shared helpers, the raw page store, the topic list reader, the page fetcher, the page parser, the corpus manifest writer, the call log and the question set validator exist. `corpus-v1` is the frozen corpus (§7). Other modules are planned.
+Change this file in the same commit as the code that it describes. Status: the skeleton, the settings loader, the shared helpers, the raw page store, the topic list reader, the page fetcher, the page parser, the corpus manifest writer, the call log, the question set validator and the baseline chunker exist. `corpus-v1` is the frozen corpus (§7). Other modules are planned.
 
 ## 1. Layout
 
@@ -15,7 +15,8 @@ region-aware-employment-rag/
 │   ├── topics.csv     topic, gb_urls, ni_urls, difference
 │   ├── manifest.csv   slug, url, region, title, words, fetched_at, raw_sha256, processed_sha256 (§2.6, §3)
 │   ├── raw/{GB,NI}/   fetched pages and their .meta.json files (git-ignored, D-new-fetcher-01)
-│   └── processed/{GB,NI}/   one JSON file for each page (§2.4, §3)
+│   ├── processed/{GB,NI}/   one JSON file for each page (§2.4, §3)
+│   └── index/{version}/     chunks.jsonl (§2.9; git-ignored, made again with `make chunk`)
 ├── questions/         dev.jsonl, test.jsonl, spot-check.md
 ├── src/ragdemo/
 │   ├── files.py       shared file helpers (§2.5)
@@ -23,7 +24,7 @@ region-aware-employment-rag/
 │   ├── settings.py    config and secrets loader
 │   ├── costs.py       API call log and total spend (§2.7)
 │   ├── ingest/        raw and topics (§2.5), fetch (§2.3), parse (§2.4), manifest (§2.6)
-│   ├── index/         chunk, embed, build
+│   ├── index/         chunk (§2.9), embed, build
 │   ├── retrieve/      vector, bm25, fusion, rerank, region
 │   ├── generate/      prompts, structured output
 │   ├── pipeline.py    answer()
@@ -43,6 +44,7 @@ region-aware-employment-rag/
 ### 2.1 Settings (`src/ragdemo/settings.py`)
 - Input: a version name (`baseline`, `fix1`…`fix4`, `fixed`). `load(version)` reads `config/<version>.yaml` and the environment variables `OPENAI_API_KEY` and `ANTHROPIC_API_KEY` (from the shell, or from `.env`; the shell value wins).
 - Output: one read-only `Settings` object: `version`, `config_path`, `config` (the parameters of §5), and the two keys (not shown in its `repr`).
+- `load_config(version)` reads, checks and logs only `config/<version>.yaml` and gives the `PipelineConfig`. It needs no API key. `load` uses it. A program that makes no API call (the chunker, §2.9) uses it.
 - Errors: `SettingsError` with the text `settings: <cause>` when the config file is missing, the file is not a mapping, a key is missing or unknown, a value has the wrong type or range, `chunk_overlap_tokens` is not smaller than `chunk_size_tokens`, or an API key is not set.
 - Limits: no default for a missing key. Types are strict (`"1000"` is not an integer). The log (logger `ragdemo.settings`, level INFO) gives each parameter as `name=value`, never an API key.
 
@@ -246,6 +248,22 @@ Card RAG 3.1. Made as an isolated component (RULES.md §6; the owner's one-time 
   - a count above the plan; with `--complete`, a count that is not equal to the plan, or a wrong number of GB or NI trap askers;
   - a topic or a question text in both sets.
 - **Limits:** the topic split between the sets is checked only when the two sets are checked together. The validator does not check the GB/NI mix of the single questions (card RAG 3.3: about 8/7), the named topic lists of D-new-questions-03, that a gold answer is correct (card RAG 3.7 checks 10 test answers by hand), that the question text states the asker's region (card RAG 3.4), or that the corpus does not cover an unanswerable question (card RAG 3.6 searches the corpus). It reads only the files; it does not use the network or `settings.load()`.
+
+### 2.9 Baseline chunker (`src/ragdemo/index/chunk.py`)
+Card RAG 4.2. Made as an isolated component (RULES.md §6, D-new-chunker-01).
+- **Input:** a version name. `load_config(version)` (§2.1) gives `chunk_size_tokens`, `chunk_overlap_tokens` and `embedding_model`. `load_corpus()` (§2.8) gives the sections of `corpus-v1`, with the `sha256` check of `data/manifest.csv`, in manifest order.
+- **Page text:** the section texts of one page, in order, joined with an empty line. Headings and empty texts are not used (card RAG 4.2: no headings in the baseline chunks).
+- **Split:** the tokenizer is `tokenizer(embedding_model)`, that is `tiktoken.encoding_for_model(embedding_model)` (`cl100k_base` for `text-embedding-3-small`, D-new-libraries-04). The tokens of a page are cut in windows of `chunk_size_tokens`. Each window starts `chunk_size_tokens - chunk_overlap_tokens` tokens after the one before it. The last window ends at the end of the page. A page shorter than one window gives one chunk. A chunk is the exact text of its tokens, cut at the start of a character (`decode_with_offsets`), so no character is broken and no text is lost.
+- **Output:** `data/index/<version>/chunks.jsonl` (git-ignored, written with `write_atomic`), one JSON line for each chunk: `{"chunk_id": "<page url>#chunk-NNN", "url": "<page url>", "text": "..."}`. `NNN` counts from `000` in page order. The same corpus and config give the same file.
+- **Command:** `uv run --locked python -m ragdemo.index.chunk VERSION` (`make chunk VERSION=baseline`), through the shared entry point (§2.5). No argument or more than one argument prints the usage on stderr and exits with code 2. An error gives exit code 1. The log gives each parameter (§2.1) and `chunk: <version>: N pages, N chunks, encoding <name>, written to <path>`.
+- **Errors:** `ChunkError` `chunk: <page url>: the page has no text`; `ChunkError` `chunk: no tokenizer for the embedding model '<model>'`; `SettingsError` (§2.1) for a missing or wrong config; `QuestionsError` (§2.8) for a corpus that is not `corpus-v1`. Each one is logged with its own module name.
+- **Limits:**
+  - The first use of the tokenizer downloads `cl100k_base` (1.7 MB) to the tiktoken cache in the temporary folder; later runs use the cache. A failed download stops the run with the error of tiktoken (no `chunk:` text). CI downloads it on each run (D-new-libraries-04).
+  - Headings of level 2 and 3 are not in the chunks. Headings `h4` to `h6` are lines of the section text (§2.4), so they stay in the chunks as plain lines.
+  - The last chunk of a page can be short: it repeats the 100 overlap tokens of the chunk before it and adds the rest of the page (on `corpus-v1`, at least 16 new tokens). The baseline keeps this (card RAG 4.2: fixed windows).
+  - A text with a special token such as `<|endoftext|>` stops `encode` with a `ValueError`. `corpus-v1` has no such text.
+  - The chunker makes no API call.
+  - Result on `corpus-v1` [run, contributor's laptop, 2026-12-02]: 44 pages, 82 chunks, 116 to 1,000 tokens (mean 742); 21 pages give one chunk.
 
 ## 3. Data formats
 

@@ -72,12 +72,7 @@ def load(
 ) -> Settings:
     """Load `config_dir/<version>.yaml` and the API keys, check them, log them."""
     path = config_dir / f"{version}.yaml"
-    if not path.is_file():
-        raise SettingsError(f"settings: no config for version '{version}' ({path})")
-
-    config = read_yaml_model(
-        path, PipelineConfig, f"settings: {path.name}", SettingsError
-    )
+    config = load_config(version, config_dir)
 
     load_dotenv(env_file, override=False)
     missing = [key for key in ENV_KEYS if not os.environ.get(key)]
@@ -86,20 +81,25 @@ def load(
             f"settings: environment variable not set: {', '.join(missing)}"
         )
 
-    settings = Settings(
+    return Settings(
         version=version,
         config_path=path,
         config=config,
         openai_api_key=os.environ["OPENAI_API_KEY"],
         anthropic_api_key=os.environ["ANTHROPIC_API_KEY"],
     )
-    _log_parameters(settings)
-    return settings
 
 
-def _log_parameters(settings: Settings) -> None:
-    logger.info(
-        "settings: version=%s file=%s", settings.version, settings.config_path.name
+def load_config(version: str, config_dir: Path = CONFIG_DIR) -> PipelineConfig:
+    """Load `config_dir/<version>.yaml`, check it, log it. It needs no API key."""
+    path = config_dir / f"{version}.yaml"
+    if not path.is_file():
+        raise SettingsError(f"settings: no config for version '{version}' ({path})")
+
+    config = read_yaml_model(
+        path, PipelineConfig, f"settings: {path.name}", SettingsError
     )
-    for name, value in settings.config.model_dump().items():
+    logger.info("settings: version=%s file=%s", version, path.name)
+    for name, value in config.model_dump().items():
         logger.info("settings: %s=%s", name, value)
+    return config
