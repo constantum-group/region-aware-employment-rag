@@ -9,7 +9,7 @@ region-aware-employment-rag/
 ├── README.md  ATTRIBUTION.md  LICENSE  CLAUDE.md  AGENTS.md
 ├── PLAN.md  DECISIONS.md  ARCHITECTURE.md  TESTS.md
 ├── pyproject.toml  uv.lock  Makefile  .env.example  .gitignore
-├── config/            baseline.yaml, fixed.yaml (+ fix1…fix4 during tuning), ingest.yaml
+├── config/            baseline.yaml, fixed.yaml (+ fix1…fix4 during tuning), ingest.yaml, questions.yaml
 ├── prompts/           baseline.txt, fixed.txt, judge_*.txt
 ├── data/
 │   ├── topics.csv     topic, gb_urls, ni_urls, difference
@@ -27,7 +27,7 @@ region-aware-employment-rag/
 │   ├── retrieve/      vector, bm25, fusion, rerank, region
 │   ├── generate/      prompts, structured output
 │   ├── pipeline.py    answer()
-│   ├── eval/          questions (§2.8), runner, metrics, tables, compare
+│   ├── eval/          questions (§2.8), spot_check (§2.9), runner, metrics, tables, compare
 │   └── cli.py
 ├── eval/              frozen.sha256, error-analysis.md, ablation.md, judge-check.md
 ├── results/{version}/{set}/   outputs.jsonl, scores.jsonl, table.md, table.csv, run.json
@@ -247,6 +247,15 @@ Card RAG 3.1. Made as an isolated component (RULES.md §6; the owner's one-time 
   - a topic or a question text in both sets.
 - **Limits:** the topic split between the sets is checked only when the two sets are checked together. The validator does not check the GB/NI mix of the single questions (card RAG 3.3: about 8/7), the named topic lists of D-new-questions-03, that a gold answer is correct (card RAG 3.7 checks 10 test answers by hand), that the question text states the asker's region (card RAG 3.4), or that the corpus does not cover an unanswerable question (card RAG 3.6 searches the corpus). It reads only the files; it does not use the network or `settings.load()`.
 
+### 2.9 Spot-check sample (`src/ragdemo/eval/spot_check.py`)
+- Command: `uv run --locked python -m ragdemo.eval.spot_check` (or `make spot-check`). No arguments (§2.5).
+- Input: `config/questions.yaml` (`spot_check_size`, `spot_check_seed`, §5.3) and `questions/test.jsonl`, read with `load_questions` (§2.8).
+- Output: an INFO log line with the two parameters, then on stdout, for each question of the sample: the number, the `id`, the `kind`, the asker region, the question, the gold answer, each gold source, and the `notes` when they are not empty.
+- Sample: `spot_check_size` different questions, drawn with `random.Random(spot_check_seed)` from the questions sorted by `id`. The file order does not change the sample. The output is in the order of the draw.
+- Errors: an argument gives exit code 2 (§2.5). A missing or wrong config value, an unknown config key, a sample size larger than the set, or a test set that is not correct (§2.8) gives exit code 1 and a log line that starts with `spot_check:` and gives the cause (and the file, when a file is the cause).
+- Limits: the Python documentation does not promise the same `random` sample in all Python versions. The sample of card RAG 3.7 is the one in `questions/spot-check.md`, made with the locked Python of `uv.lock`.
+- Use (card RAG 3.7): a person checks each printed question against the raw page of its gold sources (`data/raw/`, the snapshot of `corpus-v1`) and writes the result in `questions/spot-check.md` (id, ok or fixed, note). The fixes go in before the freeze (§2.10).
+
 ## 3. Data formats
 
 **Processed page** (`data/processed/{region}/{slug}.json`):
@@ -334,8 +343,15 @@ All prices are USD for 1 million tokens, standard price, no batch, no cache. Che
 | `gpt-6-luna` `price_input_limit_tokens` | 272000 | OpenAI: a larger prompt has the long-context price. |
 | `gpt-6-luna` above-limit input / output | 0.20 / 0.75 | OpenAI long-context price. |
 
+### 5.3 Question parameters (`config/questions.yaml`)
+
+| Name | Value | Reason |
+|---|---|---|
+| `spot_check_size` | 10 | Card RAG 3.7: 10 test questions are checked by hand. |
+| `spot_check_seed` | 20261202 | Fixed before the sample was seen (the date of the choice), so the sample is not selected by hand. |
+
 ## 6. Commands (`tools/check.py` and `make` targets)
-`install`, `test`, `lint`, `ingest` (fetch, then parse, then manifest), `chunk VERSION=`, `index VERSION=`, `ask`, `validate-questions SETS= COMPLETE=` (§2.8), `run VERSION= SET=`, `eval VERSION= SET=`, `compare A= B= SET=`, `costs`, `app`.
+`install`, `test`, `lint`, `ingest` (fetch, then parse, then manifest), `chunk VERSION=`, `index VERSION=`, `ask`, `validate-questions SETS= COMPLETE=` (§2.8), `spot-check` (§2.9), `run VERSION= SET=`, `eval VERSION= SET=`, `compare A= B= SET=`, `costs`, `app`.
 
 The `make` targets are optional shortcuts. Each one calls uv directly (D-new-ci-09). The check does not need `make`.
 

@@ -1,4 +1,4 @@
-.PHONY: install test lint ingest costs validate-questions index ask eval
+.PHONY: install test lint ingest costs validate-questions spot-check index ask eval
 
 # Shortcuts for people who use make. The check for every machine is
 # `uv run --locked python tools/check.py <level>` (D-new-ci-08); make is not needed.
@@ -33,6 +33,10 @@ costs:
 SETS ?= dev test
 validate-questions:
 	uv run --locked python -m ragdemo.eval.questions $(if $(COMPLETE),--complete) $(SETS)
+
+# Print the fixed random sample of the test set for the spot-check (ARCHITECTURE.md §2.9).
+spot-check:
+	uv run --locked python -m ragdemo.eval.spot_check
 
 # The targets below are added in later milestones. Until then they stop with an error.
 
