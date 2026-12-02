@@ -27,10 +27,10 @@ costs:
 	uv run --locked python -m ragdemo.costs
 
 # Check the question sets against corpus-v1 and the plan (ARCHITECTURE.md §2.8).
-# SETS: the sets to check. Card RAG 3.3 makes questions/test.jsonl and changes the
-# default to "dev test", so the check between the sets (D-new-questions-01) runs each time.
+# SETS: the sets to check. The default checks the two sets together, so the check
+# between the sets (D-new-questions-01) runs each time (card RAG 3.3).
 # COMPLETE=1: the exact plan counts (card RAG 3.8 runs COMPLETE=1 SETS="dev test").
-SETS ?= dev
+SETS ?= dev test
 validate-questions:
 	uv run --locked python -m ragdemo.eval.questions $(if $(COMPLETE),--complete) $(SETS)
 
