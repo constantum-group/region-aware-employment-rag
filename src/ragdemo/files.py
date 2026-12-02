@@ -65,8 +65,12 @@ def read_yaml_model(
     try:
         return model.model_validate(raw)
     except ValidationError as cause:
-        problems = "; ".join(
-            f"{'.'.join(str(part) for part in item['loc']) or 'config'}: {item['msg']}"
-            for item in cause.errors()
-        )
-        raise error(f"{context}: {problems}") from cause
+        raise error(f"{context}: {problems(cause)}") from cause
+
+
+def problems(cause: ValidationError) -> str:
+    """Each problem of a pydantic `ValidationError` as `key: message`, on one line."""
+    return "; ".join(
+        f"{'.'.join(str(part) for part in item['loc']) or 'config'}: {item['msg']}"
+        for item in cause.errors()
+    )
