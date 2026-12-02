@@ -1,4 +1,4 @@
-.PHONY: install test lint ingest costs validate-questions index ask eval
+.PHONY: install test lint ingest costs validate-questions chunk index ask eval
 
 # Shortcuts for people who use make. The check for every machine is
 # `uv run --locked python tools/check.py <level>` (D-new-ci-08); make is not needed.
@@ -33,6 +33,12 @@ costs:
 SETS ?= dev test
 validate-questions:
 	uv run --locked python -m ragdemo.eval.questions $(if $(COMPLETE),--complete) $(SETS)
+
+# Write the chunks of corpus-v1 for one pipeline version to data/index/<VERSION>/chunks.jsonl
+# (ARCHITECTURE.md §2.9). VERSION is the name of a config/<VERSION>.yaml file.
+VERSION ?= baseline
+chunk:
+	uv run --locked python -m ragdemo.index.chunk $(VERSION)
 
 # The targets below are added in later milestones. Until then they stop with an error.
 
