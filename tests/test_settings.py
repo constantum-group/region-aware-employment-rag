@@ -5,7 +5,7 @@ import yaml
 
 from ragdemo import settings
 from ragdemo.files import REPO_ROOT
-from ragdemo.settings import ENV_KEYS, SettingsError, load
+from ragdemo.settings import ENV_KEYS, SettingsError, load, load_config
 
 FAKE_OPENAI_KEY = "sk-test-openai-not-a-real-key"
 FAKE_ANTHROPIC_KEY = "sk-ant-test-not-a-real-key"
@@ -143,3 +143,15 @@ def test_env_example_lists_every_key_without_values():
     pairs = dict(entry.split("=", 1) for entry in entries)
     assert set(pairs) == set(ENV_KEYS)
     assert all(value == "" for value in pairs.values())
+
+
+def test_config_loads_without_api_keys(caplog, monkeypatch):
+    """T-settings-12: load_config("baseline") needs no API key and logs each parameter."""
+    for key in ENV_KEYS:
+        monkeypatch.delenv(key, raising=False)
+    caplog.set_level(logging.INFO, logger=settings.__name__)
+    config = load_config("baseline")
+
+    assert config.model_dump() == BASELINE
+    for name, value in BASELINE.items():
+        assert f"{name}={value}" in caplog.text

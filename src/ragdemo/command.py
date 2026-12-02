@@ -17,14 +17,14 @@ def run_command(
     arguments: list[str],
     usage: str,
     run: Callable[[], object],
-    error: type[Exception],
+    error: type[Exception] | tuple[type[Exception], ...],
     logger: logging.Logger,
 ) -> int:
     """Run a command that takes no arguments. Return its exit code.
 
     An argument prints `usage` on stderr and gives exit code 2, before `run` starts.
-    An `error` from `run` is logged and gives exit code 1. Other errors are not
-    caught.
+    An `error` (one class or a tuple of classes) from `run` is logged and gives
+    exit code 1. Other errors are not caught.
     """
     if arguments:
         print(usage, file=sys.stderr)
