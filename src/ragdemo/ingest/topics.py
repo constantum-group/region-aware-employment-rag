@@ -1,6 +1,8 @@
-"""The topic list `data/topics.csv`: one row for each topic, with its GB and NI URLs.
+"""The topic list `data/topics.csv`: one row for each topic, with its GB and NI URLs
+and the difference between the two regions.
 
-The fetcher and the manifest writer read it with `load_topics`. The contract is in
+The fetcher, the manifest writer and the question validator read it with
+`load_topics`. The contract is in
 ARCHITECTURE.md §2.5.
 """
 
@@ -23,20 +25,22 @@ COLUMNS: dict[Region, str] = {"GB": "gb_urls", "NI": "ni_urls"}
 class Topic:
     name: str
     urls: dict[Region, tuple[str, ...]]
+    # "same", or the NI rule and then the GB rule (D-new-topics-02).
+    difference: str
 
 
 def load_topics(path: Path, context: str, error: type[Exception]) -> list[Topic]:
     """The topics of `path`, in file order.
 
-    A missing file or a missing `topic`, `gb_urls` or `ni_urls` column raises
-    `error("<context>: <cause>")`. The caller checks the URLs.
+    A missing file or a missing `topic`, `gb_urls`, `ni_urls` or `difference` column
+    raises `error("<context>: <cause>")`. The caller checks the URLs.
     """
     if not path.is_file():
         raise error(f"{context}: file not found ({path})")
     with path.open(encoding="utf-8", newline="") as f:
         reader = csv.DictReader(f)
         rows = list(reader)
-        columns = ["topic", *COLUMNS.values()]
+        columns = ["topic", *COLUMNS.values(), "difference"]
         missing = [c for c in columns if c not in (reader.fieldnames or [])]
     if missing:
         raise error(f"{context}: column not found: {', '.join(missing)}")
@@ -47,6 +51,7 @@ def load_topics(path: Path, context: str, error: type[Exception]) -> list[Topic]
                 region: tuple(row[column].split(";"))
                 for region, column in COLUMNS.items()
             },
+            row["difference"],
         )
         for row in rows
     ]
