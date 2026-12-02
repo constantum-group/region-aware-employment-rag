@@ -59,14 +59,14 @@ class TopicsError(Exception):
 
 def test_load_topics_contract(tmp_path):
     """T-topics-03: ARCHITECTURE.md §2.5 (`load_topics`): the topics in file order,
-    each with its GB and NI URLs split at `;`; a missing file or column raises the
-    error class of the caller with its context."""
+    each with its GB and NI URLs split at `;` and its difference value; a missing file
+    or column raises the error class of the caller with its context."""
     path = tmp_path / "topics.csv"
     path.write_text(
         "topic,gb_urls,ni_urls,difference\n"
         "a,https://www.gov.uk/a,https://www.nidirect.gov.uk/articles/a,same\n"
         "b,https://www.gov.uk/b,https://www.nidirect.gov.uk/articles/b1;"
-        "https://www.nidirect.gov.uk/articles/b2,same\n",
+        "https://www.nidirect.gov.uk/articles/b2,NI: x; GB: y\n",
         encoding="utf-8",
     )
     assert load_topics(path, "x: topics.csv", TopicsError) == [
@@ -76,6 +76,7 @@ def test_load_topics_contract(tmp_path):
                 "GB": ("https://www.gov.uk/a",),
                 "NI": ("https://www.nidirect.gov.uk/articles/a",),
             },
+            "same",
         ),
         Topic(
             "b",
@@ -86,10 +87,13 @@ def test_load_topics_contract(tmp_path):
                     "https://www.nidirect.gov.uk/articles/b2",
                 ),
             },
+            "NI: x; GB: y",
         ),
     ]
     path.write_text("topic,gb_urls\na,https://www.gov.uk/a\n", encoding="utf-8")
-    with pytest.raises(TopicsError, match="x: topics.csv: column not found: ni_urls"):
+    with pytest.raises(
+        TopicsError, match="x: topics.csv: column not found: ni_urls, difference"
+    ):
         load_topics(path, "x: topics.csv", TopicsError)
     with pytest.raises(TopicsError, match="x: topics.csv: file not found"):
         load_topics(tmp_path / "none.csv", "x: topics.csv", TopicsError)
