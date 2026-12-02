@@ -80,7 +80,7 @@ def test_overlap(encoding, long_text):
 
 
 def test_short_text_is_one_chunk(encoding):
-    """T-chunk-04: chunker contract (§2.9), a page shorter than one chunk gives one chunk with all its text."""
+    """T-chunk-04: chunker contract (§2.11), a page shorter than one chunk gives one chunk with all its text."""
     assert split_text("A short page.", encoding, 1000, 100) == ["A short page."]
 
 
@@ -147,7 +147,7 @@ def test_command(tmp_path, caplog, capsys):
 
 
 def test_unknown_embedding_model():
-    """T-chunk-10: chunker contract (§2.9), an embedding model with no tokenizer stops the run with the module and the model."""
+    """T-chunk-10: chunker contract (§2.11), an embedding model with no tokenizer stops the run with the module and the model."""
     with pytest.raises(
         ChunkError, match="chunk: no tokenizer for the embedding model 'no-such-model'"
     ):

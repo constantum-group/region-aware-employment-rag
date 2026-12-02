@@ -9,14 +9,14 @@ region-aware-employment-rag/
 ├── README.md  ATTRIBUTION.md  LICENSE  CLAUDE.md  AGENTS.md
 ├── PLAN.md  DECISIONS.md  ARCHITECTURE.md  TESTS.md
 ├── pyproject.toml  uv.lock  Makefile  .env.example  .gitignore
-├── config/            baseline.yaml, fixed.yaml (+ fix1…fix4 during tuning), ingest.yaml
+├── config/            baseline.yaml, fixed.yaml (+ fix1…fix4 during tuning), ingest.yaml, questions.yaml
 ├── prompts/           baseline.txt, fixed.txt, judge_*.txt
 ├── data/
 │   ├── topics.csv     topic, gb_urls, ni_urls, difference
 │   ├── manifest.csv   slug, url, region, title, words, fetched_at, raw_sha256, processed_sha256 (§2.6, §3)
 │   ├── raw/{GB,NI}/   fetched pages and their .meta.json files (git-ignored, D-new-fetcher-01)
 │   ├── processed/{GB,NI}/   one JSON file for each page (§2.4, §3)
-│   └── index/{version}/     chunks.jsonl (§2.9; git-ignored, made again with `make chunk`)
+│   └── index/{version}/     chunks.jsonl (§2.11; git-ignored, made again with `make chunk`)
 ├── questions/         dev.jsonl, test.jsonl, spot-check.md
 ├── src/ragdemo/
 │   ├── files.py       shared file helpers (§2.5)
@@ -24,11 +24,11 @@ region-aware-employment-rag/
 │   ├── settings.py    config and secrets loader
 │   ├── costs.py       API call log and total spend (§2.7)
 │   ├── ingest/        raw and topics (§2.5), fetch (§2.3), parse (§2.4), manifest (§2.6)
-│   ├── index/         chunk (§2.9), embed, build
+│   ├── index/         chunk (§2.11), embed, build
 │   ├── retrieve/      vector, bm25, fusion, rerank, region
 │   ├── generate/      prompts, structured output
 │   ├── pipeline.py    answer()
-│   ├── eval/          questions (§2.8), runner, metrics, tables, compare
+│   ├── eval/          questions (§2.8), spot_check (§2.9), frozen (§2.10), runner, metrics, tables, compare
 │   └── cli.py
 ├── eval/              frozen.sha256, error-analysis.md, ablation.md, judge-check.md
 ├── results/{version}/{set}/   outputs.jsonl, scores.jsonl, table.md, table.csv, run.json
@@ -44,7 +44,7 @@ region-aware-employment-rag/
 ### 2.1 Settings (`src/ragdemo/settings.py`)
 - Input: a version name (`baseline`, `fix1`…`fix4`, `fixed`). `load(version)` reads `config/<version>.yaml` and the environment variables `OPENAI_API_KEY` and `ANTHROPIC_API_KEY` (from the shell, or from `.env`; the shell value wins).
 - Output: one read-only `Settings` object: `version`, `config_path`, `config` (the parameters of §5), and the two keys (not shown in its `repr`).
-- `load_config(version)` reads, checks and logs only `config/<version>.yaml` and gives the `PipelineConfig`. It needs no API key. `load` uses it. A program that makes no API call (the chunker, §2.9) uses it.
+- `load_config(version)` reads, checks and logs only `config/<version>.yaml` and gives the `PipelineConfig`. It needs no API key. `load` uses it. A program that makes no API call (the chunker, §2.11) uses it.
 - Errors: `SettingsError` with the text `settings: <cause>` when the config file is missing, the file is not a mapping, a key is missing or unknown, a value has the wrong type or range, `chunk_overlap_tokens` is not smaller than `chunk_size_tokens`, or an API key is not set.
 - Limits: no default for a missing key. Types are strict (`"1000"` is not an integer). The log (logger `ragdemo.settings`, level INFO) gives each parameter as `name=value`, never an API key.
 
@@ -249,7 +249,23 @@ Card RAG 3.1. Made as an isolated component (RULES.md §6; the owner's one-time 
   - a topic or a question text in both sets.
 - **Limits:** the topic split between the sets is checked only when the two sets are checked together. The validator does not check the GB/NI mix of the single questions (card RAG 3.3: about 8/7), the named topic lists of D-new-questions-03, that a gold answer is correct (card RAG 3.7 checks 10 test answers by hand), that the question text states the asker's region (card RAG 3.4), or that the corpus does not cover an unanswerable question (card RAG 3.6 searches the corpus). It reads only the files; it does not use the network or `settings.load()`.
 
-### 2.9 Baseline chunker (`src/ragdemo/index/chunk.py`)
+### 2.9 Spot-check sample (`src/ragdemo/eval/spot_check.py`)
+- Command: `uv run --locked python -m ragdemo.eval.spot_check` (or `make spot-check`). No arguments (§2.5).
+- Input: `config/questions.yaml` (`spot_check_size`, `spot_check_seed`, §5.3) and `questions/test.jsonl`, read with `load_questions` (§2.8).
+- Output: an INFO log line with the two parameters, then on stdout, for each question of the sample: the number, the `id`, the `kind`, the asker region, the question, the gold answer, each gold source, and the `notes` when they are not empty.
+- Sample: `spot_check_size` different questions, drawn with `random.Random(spot_check_seed)` from the questions sorted by `id`. The file order does not change the sample. The output is in the order of the draw.
+- Errors: an argument gives exit code 2 (§2.5). A missing or wrong config value, an unknown config key, a sample size larger than the set, or a test set that is not correct (§2.8) gives exit code 1 and a log line that starts with `spot_check:` and gives the cause (and the file, when a file is the cause).
+- Limits: the Python documentation does not promise the same `random` sample in all Python versions. The sample of card RAG 3.7 is the one in `questions/spot-check.md`, made with the locked Python of `uv.lock`.
+- Use (card RAG 3.7): a person checks each printed question against the raw page of its gold sources (`data/raw/`, the snapshot of `corpus-v1`) and writes the result in `questions/spot-check.md` (id, ok or fixed, note). The fixes go in before the freeze (§2.10).
+
+### 2.10 Freeze check of the test set (`src/ragdemo/eval/frozen.py`)
+- `eval/frozen.sha256`: one line, the output of `sha256sum questions/test.jsonl` at the tag `test-set-frozen`: `<64 lowercase hex>  questions/test.jsonl` (two spaces; `<hash> *questions/test.jsonl` from binary mode is also accepted). `.gitattributes` gives LF line ends in each checkout, so the hash is the same on each machine.
+- `check_frozen(root) -> str`: returns the SHA-256 of `questions/test.jsonl` when it agrees with `eval/frozen.sha256`.
+- Command: `uv run --locked python -m ragdemo.eval.frozen` (or `make check-frozen`). No arguments (§2.5). Exit code 0 and an INFO line `frozen: questions/test.jsonl agrees with eval/frozen.sha256 (sha256 <hash>)`.
+- Errors (`FrozenError`, exit code 1): `eval/frozen.sha256` not found (the test set is not frozen); `questions/test.jsonl` not found; `eval/frozen.sha256` is not exactly one correct line; the hash does not agree (`frozen: questions/test.jsonl changed after the freeze: sha256 <actual>, eval/frozen.sha256 gives <expected>`).
+- Use: the eval runner (milestone 5, card RAG 5.1) must call `check_frozen` before each run on the test set and stop on `FrozenError` (§7, brief §5.7). Until the runner exists, the command is the check of card RAG 3.8.
+- Limits: the check compares two files of the working tree. A person who changes `questions/test.jsonl` and also writes a new `eval/frozen.sha256` is not stopped; the tag `test-set-frozen` and the git history show that change. Card RAG 5.1 can also compare the file with the tag.
+### 2.11 Baseline chunker (`src/ragdemo/index/chunk.py`)
 Card RAG 4.2. Made as an isolated component (RULES.md §6, D-new-chunker-01).
 - **Input:** a version name. `load_config(version)` (§2.1) gives `chunk_size_tokens`, `chunk_overlap_tokens` and `embedding_model`. `load_corpus()` (§2.8) gives the sections of `corpus-v1`, with the `sha256` check of `data/manifest.csv`, in manifest order.
 - **Page text:** the section texts of one page, in order, joined with an empty line. Headings and empty texts are not used (card RAG 4.2: no headings in the baseline chunks).
@@ -352,8 +368,15 @@ All prices are USD for 1 million tokens, standard price, no batch, no cache. Che
 | `gpt-6-luna` `price_input_limit_tokens` | 272000 | OpenAI: a larger prompt has the long-context price. |
 | `gpt-6-luna` above-limit input / output | 0.20 / 0.75 | OpenAI long-context price. |
 
+### 5.3 Question parameters (`config/questions.yaml`)
+
+| Name | Value | Reason |
+|---|---|---|
+| `spot_check_size` | 10 | Card RAG 3.7: 10 test questions are checked by hand. |
+| `spot_check_seed` | 20261202 | Fixed before the sample was seen (the date of the choice), so the sample is not selected by hand. |
+
 ## 6. Commands (`tools/check.py` and `make` targets)
-`install`, `test`, `lint`, `ingest` (fetch, then parse, then manifest), `chunk VERSION=`, `index VERSION=`, `ask`, `validate-questions SETS= COMPLETE=` (§2.8), `run VERSION= SET=`, `eval VERSION= SET=`, `compare A= B= SET=`, `costs`, `app`.
+`install`, `test`, `lint`, `ingest` (fetch, then parse, then manifest), `chunk VERSION=` (§2.11), `index VERSION=`, `ask`, `validate-questions SETS= COMPLETE=` (§2.8), `spot-check` (§2.9), `check-frozen` (§2.10), `run VERSION= SET=`, `eval VERSION= SET=`, `compare A= B= SET=`, `costs`, `app`.
 
 The `make` targets are optional shortcuts. Each one calls uv directly (D-new-ci-09). The check does not need `make`.
 
@@ -379,4 +402,4 @@ The `make` targets are optional shortcuts. Each one calls uv directly (D-new-ci-
 | `baseline-v1` | Baseline code, before its test run |
 | `fixed-v1` | Final configuration, before its test run |
 
-The runner refuses a test run when `questions/test.jsonl` does not agree with `eval/frozen.sha256`. It refuses a second test run of the same version unless forced, and it logs the forced run.
+The runner refuses a test run when `questions/test.jsonl` does not agree with `eval/frozen.sha256` (`check_frozen`, §2.10). It refuses a second test run of the same version unless forced, and it logs the forced run.
