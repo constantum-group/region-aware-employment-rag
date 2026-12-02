@@ -20,9 +20,9 @@ PAGES = [
     ("NI", "nimble-guide", NI_NIMBLE, "Nimble guide", ["nine ten"]),
 ]
 TOPICS = (
-    "topic,gb_urls,ni_urls\n"
-    f"Pay,{GB_ALPHA};{GB_ZETA},{NI_NIMBLE}\n"
-    f"Rest,{GB_ZETA},{NI_NIMBLE}\n"
+    "topic,gb_urls,ni_urls,difference\n"
+    f"Pay,{GB_ALPHA};{GB_ZETA},{NI_NIMBLE},same\n"
+    f"Rest,{GB_ZETA},{NI_NIMBLE},same\n"
 )
 
 
@@ -118,8 +118,8 @@ def test_url_listed_two_times_in_a_topic_counts_one_time(paths, caplog):
     """T-manifest-08: D-new-corpus-03: a URL listed two times in one topic counts one
     time in the words of that topic."""
     paths["topics_path"].write_text(
-        "topic,gb_urls,ni_urls\n"
-        f"Pay,{GB_ALPHA};{GB_ALPHA};{GB_ZETA},{NI_NIMBLE};{NI_NIMBLE}\n",
+        "topic,gb_urls,ni_urls,difference\n"
+        f"Pay,{GB_ALPHA};{GB_ALPHA};{GB_ZETA},{NI_NIMBLE};{NI_NIMBLE},same\n",
         encoding="utf-8",
     )
     caplog.set_level(logging.INFO, logger="ragdemo.ingest.manifest")
@@ -248,7 +248,7 @@ ALPHA_JSON = "manifest: data/processed/GB/alpha-guide.json: "
         ),
         (
             lambda p: p["topics_path"].write_text(
-                TOPICS + f"Holiday,{GB_ALPHA},https://www.nidirect.gov.uk/none\n"
+                TOPICS + f"Holiday,{GB_ALPHA},https://www.nidirect.gov.uk/none,same\n"
             ),
             (
                 "manifest: data/topics.csv: topic Holiday: NI URL "
@@ -257,7 +257,7 @@ ALPHA_JSON = "manifest: data/processed/GB/alpha-guide.json: "
         ),
         (
             lambda p: p["topics_path"].write_text(
-                f"topic,gb_urls,ni_urls\nPay,{GB_ALPHA},{NI_NIMBLE}\n"
+                f"topic,gb_urls,ni_urls,difference\nPay,{GB_ALPHA},{NI_NIMBLE},same\n"
             ),
             f"manifest: GB/zeta-guide: the URL {GB_ZETA} is not in data/topics.csv",
         ),
