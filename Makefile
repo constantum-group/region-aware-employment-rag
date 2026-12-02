@@ -1,4 +1,4 @@
-.PHONY: install test lint ingest costs index ask eval
+.PHONY: install test lint ingest costs validate-questions index ask eval
 
 # Shortcuts for people who use make. The check for every machine is
 # `uv run --locked python tools/check.py <level>` (D-new-ci-08); make is not needed.
@@ -25,6 +25,14 @@ ingest:
 # Print the number of logged API calls and their total cost (ARCHITECTURE.md §2.7).
 costs:
 	uv run --locked python -m ragdemo.costs
+
+# Check the question sets against corpus-v1 and the plan (ARCHITECTURE.md §2.8).
+# SETS: the sets to check. Card RAG 3.3 makes questions/test.jsonl and changes the
+# default to "dev test", so the check between the sets (D-new-questions-01) runs each time.
+# COMPLETE=1: the exact plan counts (card RAG 3.8 runs COMPLETE=1 SETS="dev test").
+SETS ?= dev
+validate-questions:
+	uv run --locked python -m ragdemo.eval.questions $(if $(COMPLETE),--complete) $(SETS)
 
 # The targets below are added in later milestones. Until then they stop with an error.
 

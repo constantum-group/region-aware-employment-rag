@@ -50,6 +50,7 @@ Requirements: [uv](https://docs.astral.sh/uv/) 0.13.9 or newer.
 ```bash
 uv sync --locked                                # install the locked dependencies
 uv run --locked python tools/check.py unit     # lint, format check and unit tests
+uv run --locked python -m ragdemo.eval.questions dev   # check the question set (add test when it exists)
 ```
 
 `ARCHITECTURE.md` gives the module contracts and the data formats. `DECISIONS.md` gives the technical decisions. `TESTS.md` lists the tests.
@@ -69,7 +70,7 @@ Each tool and model in this table allows commercial use. No tool in this table h
 | OpenAI `text-embedding-3-small` | embeddings | OpenAI Services Agreement (the customer owns the output) | https://openai.com/policies/services-agreement/ | 2026-12-02 |
 | OpenAI `gpt-6-luna` | judge and Ragas model | OpenAI Services Agreement (the customer owns the output) | https://openai.com/policies/services-agreement/ | 2026-12-02 |
 | Anthropic `claude-haiku-5-5` | answers and reranker | Anthropic Commercial Terms (the customer owns the outputs) | https://www.anthropic.com/legal/commercial-terms | 2026-12-02 |
-| pydantic, PyYAML | settings | MIT | https://pypi.org/project/pydantic/ , https://pypi.org/project/PyYAML/ | 2026-11-27 |
+| pydantic, PyYAML | settings, question validator | MIT | https://pypi.org/project/pydantic/ , https://pypi.org/project/PyYAML/ | 2026-11-27 |
 | python-dotenv | settings | BSD-3-Clause | https://pypi.org/project/python-dotenv/ | 2026-11-27 |
 | uv_build | build backend | MIT OR Apache-2.0 | https://pypi.org/project/uv-build/ | 2026-11-27 |
 | pytest, ruff, pre-commit | development tools | MIT | https://pypi.org/project/pytest/ , https://pypi.org/project/ruff/ , https://pypi.org/project/pre-commit/ | 2026-11-27 |

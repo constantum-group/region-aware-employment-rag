@@ -1,6 +1,6 @@
 # ARCHITECTURE
 
-Change this file in the same commit as the code that it describes. Status: the skeleton, the settings loader, the shared helpers, the raw page store, the topic list reader, the page fetcher, the page parser and the corpus manifest writer exist. `corpus-v1` is the frozen corpus (§7). Other modules are planned.
+Change this file in the same commit as the code that it describes. Status: the skeleton, the settings loader, the shared helpers, the raw page store, the topic list reader, the page fetcher, the page parser, the corpus manifest writer, the call log and the question set validator exist. `corpus-v1` is the frozen corpus (§7). Other modules are planned.
 
 ## 1. Layout
 
@@ -27,7 +27,7 @@ region-aware-employment-rag/
 │   ├── retrieve/      vector, bm25, fusion, rerank, region
 │   ├── generate/      prompts, structured output
 │   ├── pipeline.py    answer()
-│   ├── eval/          runner, metrics, tables, compare
+│   ├── eval/          questions (§2.8), runner, metrics, tables, compare
 │   └── cli.py
 ├── eval/              frozen.sha256, error-analysis.md, ablation.md, judge-check.md
 ├── results/{version}/{set}/   outputs.jsonl, scores.jsonl, table.md, table.csv, run.json
@@ -151,10 +151,10 @@ One copy of each helper, used by all modules (D-new-parser-09).
   - `write_atomic(path, data)`: writes the bytes to `<path>.tmp`, then renames it. A stopped write leaves no incomplete file with the final name. An old `.tmp` file is written over.
   - `parse_json(data, context, error)`: the JSON value of the bytes. Bytes that are not UTF-8 JSON raise `error("<context>: not valid JSON (<cause>)")`.
   - `read_yaml_model(path, model, context, error)`: reads a YAML mapping and checks it with the pydantic `model`. A missing file, YAML that is not valid, a value that is not a mapping, or a refused value raises `error("<context>: <cause>")`, with each refused key. The settings loader (§2.1) and the fetcher config (§2.3) use it.
-  - `problems(cause)`: each problem of a pydantic `ValidationError` as `key: message`, on one line. `read_yaml_model` and the call log (§2.7) use it.
+  - `problems(cause)`: each problem of a pydantic `ValidationError` as `key: message`, on one line. `read_yaml_model`, the call log (§2.7) and the question validator (§2.8) use it.
   - The caller gives its error class and its context (`<module>: <file or URL>`), so each error message gives the module and the cause (RULES.md §7).
-- **`src/ragdemo/command.py`:** `run_command(arguments, usage, run, error, logger)` is the entry point of each command with no arguments (fetcher, parser, manifest writer). An argument prints `usage` on stderr and gives exit code 2 before `run` starts. An `error` from `run` is logged and gives exit code 1. A different error is not caught. Otherwise exit code 0.
-- **`src/ragdemo/ingest/topics.py` (topic list):** `TOPICS_CSV` is `data/topics.csv`. `load_topics(path, context, error)` gives each row as a `Topic` (name, and the URLs of each region split at `;`, D-new-topics-01), in file order. A missing file or a missing `topic`, `gb_urls` or `ni_urls` column raises `error("<context>: <cause>")`. The caller checks the URLs. The fetcher (§2.3) and the manifest writer (§2.6) use it.
+- **`src/ragdemo/command.py`:** `run_command(arguments, usage, run, error, logger)` is the entry point of each command (fetcher, parser, manifest writer, call log, question validator). A command with arguments (the question validator) checks them first and gives an empty list. An argument prints `usage` on stderr and gives exit code 2 before `run` starts. An `error` from `run` is logged and gives exit code 1. A different error is not caught. Otherwise exit code 0.
+- **`src/ragdemo/ingest/topics.py` (topic list):** `TOPICS_CSV` is `data/topics.csv`. `load_topics(path, context, error)` gives each row as a `Topic` (name, the URLs of each region split at `;` (D-new-topics-01), and `difference` (D-new-topics-02)), in file order. A missing file or a missing `topic`, `gb_urls`, `ni_urls` or `difference` column raises `error("<context>: <cause>")`. The caller checks the URLs. The fetcher (§2.3), the manifest writer (§2.6) and the question validator (§2.8) use it.
 - **`src/ragdemo/ingest/raw.py` (raw page store):** the only code that knows the form of `data/raw/<region>/`.
   - `Region` is `"GB"` or `"NI"`. `RAW_DIR` is `data/raw/`.
   - `save_page(folder, url, region, slug, fetched_at, attempts, files)`: writes each `RawFile` (name, source URL, content type, bytes) with `write_atomic`, then the `<slug>.meta.json` file (§2.3) last.
@@ -207,6 +207,46 @@ Card RAG 4.7, requirement R-14. Made as an isolated component (RULES.md §6, D-n
   - a line of `logs/calls.jsonl` that is not a correct call line; the text gives the line number.
 - Limits: no cached-token price, no Batch API price. The log does not call an API and does not retry. Two processes that write at the same time are not supported.
 
+### 2.8 Question sets and their validator (`src/ragdemo/eval/questions.py`)
+Card RAG 3.1. Made as an isolated component (RULES.md §6; the owner's one-time exception of 2026-12-02: made in the chat of RAG 3.1, in its own folder). The question format is in §3. The rules of the sets come from `PLAN.md` (R-07), the brief §5.2 and the cards RAG 3.2 to 3.6.
+- **Python interface:**
+  - `load_questions(set_name, *, root=REPO_ROOT) -> list[Question]`: reads `questions/<set_name>.jsonl`, checks each question against the corpus and the rules of one set (below), and gives the questions in file order. `set_name` is `dev` or `test`. The eval runner (card RAG 5.1) uses only this function to read questions.
+  - `check_sets(set_names, *, complete=False, root=REPO_ROOT) -> dict[str, dict[str, int]]`: calls `load_questions` for each set, then does the checks between the sets and the count checks. It gives the number of questions of each kind for each set.
+  - `Question`: a read-only object with the 9 fields of §3: `id`, `set`, `kind`, `asker_region`, `question`, `gold_answer`, `gold_sources` (a tuple), `answerable`, `notes`.
+  - `load_corpus(root=REPO_ROOT) -> Corpus`: the corpus index (below). `Corpus.sections` maps each gold source `<section url>#<anchor>` to its page URL, region and text; `Corpus.page_topics` gives the topic names of each page URL; `Corpus.differing_topics` holds the topics whose `difference` is not `same`. The question cards (RAG 3.2 to 3.7) and T-questions-15 use it.
+  - `root` is the folder that holds `questions/`, `data/processed/`, `data/manifest.csv` and `data/topics.csv`. The tests give a temporary folder.
+- **Command:** `uv run --locked python -m ragdemo.eval.questions [--complete] SET [SET]` (`make validate-questions`; `SETS=dev` by default until card RAG 3.3 makes `questions/test.jsonl`, then `SETS="dev test"`; `COMPLETE=1` adds `--complete`; card RAG 3.8 runs `COMPLETE=1 SETS="dev test"`). `SET` is `dev` or `test`, each one time. Other arguments print the usage message on stderr and exit with code 2, before a file is read. An error gives exit code 1. Otherwise exit code 0.
+- **Corpus index** (made one time for each call): each row of `data/manifest.csv` must have its file `data/processed/<region>/<slug>.json`, and the `sha256` of that file must be equal to `processed_sha256`; each processed file must have a manifest row. So the questions can only use the frozen corpus (`corpus-v1`). The index holds each section as `<section url>#<anchor>`, with its page URL, its region and its text. The topics of a page are the rows of `data/topics.csv` that list its URL.
+- **Checks of one question** (each problem names the line and the `id`):
+  - The line is one JSON object with exactly the 9 keys of §3. No key is missing and no other key is permitted. Types are strict: `answerable` is a boolean, `asker_region` is `"GB"`, `"NI"` or `null`, `gold_sources` is a list of strings, the other values are strings.
+  - `id` has the form `<d|t>-<kind>-NN` (two digits): `d` in `dev`, `t` in `test`; the `<kind>` part is equal to `kind`. `set` is equal to the set of the file.
+  - `kind` is `single`, `trap`, `multi` or `unanswerable`. `question` and `gold_answer` are not empty.
+  - `answerable` is `false` for `unanswerable` and `true` for each other kind.
+  - `unanswerable`: `gold_answer` is exactly `not covered` and `gold_sources` is empty.
+  - Each other kind: each gold source is a `<section url>#<anchor>` of the corpus index, the section has text, and a gold source is not in the list two times. `single`: exactly 1 gold source. `multi`: 2 or more. `trap`: 1 or more.
+  - When `asker_region` is `GB` or `NI`, each gold source is a section of a page of that region.
+  - `trap`: `asker_region` is not `null`; `notes` is not empty (the rule of the other region, card RAG 3.4); each gold source page is in a topic whose `difference` is not `same`.
+- **Checks of one set:** each `id` is unique. Each `question` text is unique (case and white space are ignored).
+- **Checks between the sets** (only when `check_sets` gets `dev` and `test`): a `question` text is not in the two sets. (An `id` cannot be in the two sets: `d-` and `t-` are checked in each set.) **No topic is in both sets** (D-new-questions-01): the topics of a question are the topics of its gold source pages; an unanswerable question has no topic.
+- **Count checks** (`check_sets`), with the plan counts:
+
+  | Set | single | trap | multi | unanswerable | Total |
+  |---|---|---|---|---|---|
+  | dev | 5 | 4 | 3 | 3 | 15 |
+  | test | 15 | 10 | 8 | 7 | 40 |
+
+  These counts are rules of the plan (R-07 and the cards), not parameters: a change needs a change of `PLAN.md` or of the cards.
+
+  - Without `--complete`: a set can have fewer questions of a kind than the plan (a set in work), but not more.
+  - With `--complete` (card RAG 3.8, before the freeze): each count is equal to the plan, and the 10 test trap questions have 5 GB askers and 5 NI askers.
+- **Output:** for each set, one log line (logger `ragdemo.eval.questions`, INFO): `questions: <set>: N questions: single N, trap N, multi N, unanswerable N`. At the end: `questions: done: <sets>`, with `(complete)` after `--complete`.
+- **Errors:** `QuestionsError` with the text `questions: <file>: <cause>`. The command logs it and exits with code 1. A file with problems in its questions gives one error that lists each problem of the file on its own line (`line N (<id>): <cause>`), so the person who writes the questions can fix all of them in one step. Other errors:
+  - `questions/<set>.jsonl` is missing, is not UTF-8, or has an empty line or a line that is not JSON;
+  - `data/manifest.csv` or `data/topics.csv` is missing or has a missing column; a manifest row with no processed file; a processed file with no manifest row or with a different `sha256`; a processed file with an unexpected form; a gold source `<section url>#<anchor>` that is two times in the corpus; a manifest page that is in no topic of `data/topics.csv`;
+  - a count above the plan; with `--complete`, a count that is not equal to the plan, or a wrong number of GB or NI trap askers;
+  - a topic or a question text in both sets.
+- **Limits:** the topic split between the sets is checked only when the two sets are checked together. The validator does not check the GB/NI mix of the single questions (card RAG 3.3: about 8/7), the named topic lists of D-new-questions-03, that a gold answer is correct (card RAG 3.7 checks 10 test answers by hand), that the question text states the asker's region (card RAG 3.4), or that the corpus does not cover an unanswerable question (card RAG 3.6 searches the corpus). It reads only the files; it does not use the network or `settings.load()`.
+
 ## 3. Data formats
 
 **Processed page** (`data/processed/{region}/{slug}.json`):
@@ -237,7 +277,7 @@ paternity-pay-leave,https://www.gov.uk/paternity-pay-leave,GB,Paternity pay and 
  "answerable": true, "notes": "GB rule: ..."}
 ```
 
-`kind` is `single`, `trap`, `multi`, or `unanswerable`. An unanswerable question has `answerable: false`, `gold_answer: "not covered"`, and no gold sources.
+`kind` is `single`, `trap`, `multi`, or `unanswerable`. An unanswerable question has `answerable: false`, `gold_answer: "not covered"`, and no gold sources. `id` is `<d|t>-<kind>-NN`: `d` for the development set, `t` for the test set. A gold source is `<section url>#<anchor>` of one section of `corpus-v1` (D-new-parser-11). `notes` of a trap question gives the rule of the other region. All the rules are in §2.8.
 
 ## 4. Pipeline versions
 
@@ -295,7 +335,7 @@ All prices are USD for 1 million tokens, standard price, no batch, no cache. Che
 | `gpt-6-luna` above-limit input / output | 0.20 / 0.75 | OpenAI long-context price. |
 
 ## 6. Commands (`tools/check.py` and `make` targets)
-`install`, `test`, `lint`, `ingest` (fetch, then parse, then manifest), `chunk VERSION=`, `index VERSION=`, `ask`, `validate-questions`, `run VERSION= SET=`, `eval VERSION= SET=`, `compare A= B= SET=`, `costs`, `app`.
+`install`, `test`, `lint`, `ingest` (fetch, then parse, then manifest), `chunk VERSION=`, `index VERSION=`, `ask`, `validate-questions SETS= COMPLETE=` (§2.8), `run VERSION= SET=`, `eval VERSION= SET=`, `compare A= B= SET=`, `costs`, `app`.
 
 The `make` targets are optional shortcuts. Each one calls uv directly (D-new-ci-09). The check does not need `make`.
 
