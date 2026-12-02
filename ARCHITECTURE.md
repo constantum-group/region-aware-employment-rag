@@ -21,6 +21,7 @@ region-aware-employment-rag/
 │   ├── files.py       shared file helpers (§2.5)
 │   ├── command.py     shared command entry point (§2.5)
 │   ├── settings.py    config and secrets loader
+│   ├── costs.py       API call log and total spend (§2.7)
 │   ├── ingest/        raw and topics (§2.5), fetch (§2.3), parse (§2.4), manifest (§2.6)
 │   ├── index/         chunk, embed, build
 │   ├── retrieve/      vector, bm25, fusion, rerank, region
@@ -150,6 +151,7 @@ One copy of each helper, used by all modules (D-new-parser-09).
   - `write_atomic(path, data)`: writes the bytes to `<path>.tmp`, then renames it. A stopped write leaves no incomplete file with the final name. An old `.tmp` file is written over.
   - `parse_json(data, context, error)`: the JSON value of the bytes. Bytes that are not UTF-8 JSON raise `error("<context>: not valid JSON (<cause>)")`.
   - `read_yaml_model(path, model, context, error)`: reads a YAML mapping and checks it with the pydantic `model`. A missing file, YAML that is not valid, a value that is not a mapping, or a refused value raises `error("<context>: <cause>")`, with each refused key. The settings loader (§2.1) and the fetcher config (§2.3) use it.
+  - `problems(cause)`: each problem of a pydantic `ValidationError` as `key: message`, on one line. `read_yaml_model` and the call log (§2.7) use it.
   - The caller gives its error class and its context (`<module>: <file or URL>`), so each error message gives the module and the cause (RULES.md §7).
 - **`src/ragdemo/command.py`:** `run_command(arguments, usage, run, error, logger)` is the entry point of each command with no arguments (fetcher, parser, manifest writer). An argument prints `usage` on stderr and gives exit code 2 before `run` starts. An `error` from `run` is logged and gives exit code 1. A different error is not caught. Otherwise exit code 0.
 - **`src/ragdemo/ingest/topics.py` (topic list):** `TOPICS_CSV` is `data/topics.csv`. `load_topics(path, context, error)` gives each row as a `Topic` (name, and the URLs of each region split at `;`, D-new-topics-01), in file order. A missing file or a missing `topic`, `gb_urls` or `ni_urls` column raises `error("<context>: <cause>")`. The caller checks the URLs. The fetcher (§2.3) and the manifest writer (§2.6) use it.
@@ -183,6 +185,27 @@ One copy of each helper, used by all modules (D-new-parser-09).
   - `data/topics.csv` is missing or has a missing column (§2.5);
   - a URL of `data/topics.csv` with no page, or a page whose URL is not in `data/topics.csv`.
 - Limits: the manifest writer does not parse pages and does not check the licence. It counts the words of the processed files as they are.
+
+### 2.7 Call log and costs (`src/ragdemo/costs.py`)
+Card RAG 4.7, requirement R-14. Made as an isolated component (RULES.md §6, D-new-call-log-01).
+- **Prices:** `Prices.load(path)` reads `config/prices.yaml` (§5.2) with `read_yaml_model` (§2.5): `checked` (the date of the price check) and `models`, a mapping of model name to `input_usd_per_million`, `output_usd_per_million`, `price_input_limit_tokens`, `above_limit_input_usd_per_million` and `above_limit_output_usd_per_million`. `Prices.cost(model, input_tokens, output_tokens)` gives the cost in USD: `(input_tokens × input price + output_tokens × output price) / 1 000 000`. When `input_tokens` is more than `price_input_limit_tokens`, the two `above_limit_` prices apply to the full call (the provider rule). A model with no limit has `null` for the limit and for the two `above_limit_` prices.
+- **Record:** `CallLog(prices, path).record(purpose, model, input_tokens, output_tokens, latency_ms)` appends one JSON line to `logs/calls.jsonl` (git-ignored), and makes the `logs/` folder if it is missing. Each API caller (embed, answer, judge, rerank) measures its latency and calls `record` one time for each API call. The line:
+
+  ```json
+  {"timestamp": "2026-12-02T10:00:00Z", "purpose": "answer", "model": "claude-haiku-5-5",
+   "input_tokens": 1200, "output_tokens": 300, "cost_usd": 0.00027, "latency_ms": 850}
+  ```
+
+  `purpose` is `embed`, `answer`, `judge` or `rerank`. `timestamp` is UTC.
+- **Total:** `CallLog.total()` reads each line and gives the number of calls and the sum of `cost_usd`. No log file means no call: 0 calls, USD 0.
+- **Startup log:** when a `CallLog` is made, it logs each price parameter (logger `ragdemo.costs`, INFO), so each program that logs calls also logs the prices (RULES.md §7).
+- **Command:** `uv run --locked python -m ragdemo.costs` (`make costs`), through the shared entry point (§2.5). It has no arguments. It prints `costs: calls=N, USD X.XXXXXX (prices checked YYYY-MM-DD)` on stdout.
+- Errors: `CostsError` with the text `costs: <cause>`. The command logs it and exits with code 1. Errors:
+  - `config/prices.yaml` is missing, is not a mapping, or has a missing, unknown or wrong value (§2.5), or a model has only some of `price_input_limit_tokens` and the two `above_limit_` prices;
+  - `record` with a model that is not in the price table;
+  - `record` with a wrong value: a negative number of tokens or a negative latency, or an unknown purpose. Nothing is written. The text gives each wrong key;
+  - a line of `logs/calls.jsonl` that is not a correct call line; the text gives the line number.
+- Limits: no cached-token price, no Batch API price. The log does not call an API and does not retry. Two processes that write at the same time are not supported.
 
 ## 3. Data formats
 
@@ -254,6 +277,22 @@ Each parameter is in `config/*.yaml`, in this table, and in the startup log.
 | `fetch_retry_wait_seconds` | 60 | A longer wait after a 429 or a 5xx gives the server time to recover. |
 | `fetch_timeout_seconds` | 30 | The time limit of one request. RULES.md §7 does not permit a hidden timeout. |
 | `user_agent` | `region-aware-employment-rag/0.1 (public research demo)` | Gives the project name (card RAG 2.3). No contact details, because the repository is public. |
+
+### 5.2 Price parameters (`config/prices.yaml`)
+
+All prices are USD for 1 million tokens, standard price, no batch, no cache. Checked on 2026-12-02 [verified, developers.openai.com/api/docs/pricing; platform.claude.com/docs/en/about-claude/pricing].
+
+| Name | Value | Reason |
+|---|---|---|
+| `checked` | 2026-12-02 | The date of the price check (card RAG 4.7). |
+| `text-embedding-3-small` input / output | 0.02 / 0 | OpenAI price; an embedding call has no output tokens. |
+| `text-embedding-3-small` limit and above-limit prices | null | One price for each input size. |
+| `claude-haiku-5-5` input / output | 0.10 / 0.50 | Anthropic price for prompts up to 100,000 tokens. |
+| `claude-haiku-5-5` `price_input_limit_tokens` | 100000 | Anthropic: a larger prompt has the higher price for the full call. |
+| `claude-haiku-5-5` above-limit input / output | 0.50 / 2.50 | Anthropic price for prompts over 100,000 tokens. |
+| `gpt-6-luna` input / output | 0.10 / 0.50 | OpenAI price for prompts up to 272,000 tokens. |
+| `gpt-6-luna` `price_input_limit_tokens` | 272000 | OpenAI: a larger prompt has the long-context price. |
+| `gpt-6-luna` above-limit input / output | 0.20 / 0.75 | OpenAI long-context price. |
 
 ## 6. Commands (`tools/check.py` and `make` targets)
 `install`, `test`, `lint`, `ingest` (fetch, then parse, then manifest), `chunk VERSION=`, `index VERSION=`, `ask`, `validate-questions`, `run VERSION= SET=`, `eval VERSION= SET=`, `compare A= B= SET=`, `costs`, `app`.
