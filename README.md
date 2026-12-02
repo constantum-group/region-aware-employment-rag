@@ -54,6 +54,26 @@ uv run --locked python tools/check.py unit     # lint, format check and unit tes
 
 `ARCHITECTURE.md` gives the module contracts and the data formats. `DECISIONS.md` gives the technical decisions. `TESTS.md` lists the tests.
 
+## Tools and licences
+
+Each tool and model in this table allows commercial use. No tool in this table has an AGPL, GPL or non-commercial licence. The card that adds a library also checks the licence of each package that the library needs. The research is in `docs/research/libraries.md` and `docs/research/api-provider.md`. The vector store, the keyword search and the reranker are proposed decisions (D-new-libraries-01 to 03 in `DECISIONS.md`).
+
+| Tool | Use | Licence | Source | Checked |
+|---|---|---|---|---|
+| numpy | vector store (exact cosine search) | BSD-3-Clause AND 0BSD AND MIT AND Zlib AND CC0-1.0 | https://github.com/numpy/numpy/blob/v2.5.5/LICENSE.txt | 2026-12-02 |
+| SQLite FTS5 (Python `sqlite3`) | BM25 keyword search | Public domain | https://www.sqlite.org/copyright.html | 2026-12-02 |
+| tiktoken 0.14.0 | token counts for the chunker | MIT | https://github.com/openai/tiktoken/blob/0.14.0/LICENSE | 2026-12-02 |
+| ragas 0.4.4 | evaluation | Apache-2.0 | https://github.com/vibrantlabsai/ragas/blob/v0.4.4/LICENSE | 2026-12-02 |
+| openai (Python SDK) 3.62.2 | OpenAI API calls | Apache-2.0 | https://github.com/openai/openai-python/blob/v3.62.2/LICENSE | 2026-12-02 |
+| anthropic (Python SDK) 2.16.0 | Anthropic API calls | Apache-2.0 | https://github.com/anthropics/anthropic-sdk-python/blob/v2.16.0/LICENSE | 2026-12-02 |
+| OpenAI `text-embedding-3-small` | embeddings | OpenAI Services Agreement (the customer owns the output) | https://openai.com/policies/services-agreement/ | 2026-12-02 |
+| OpenAI `gpt-6-luna` | judge and Ragas model | OpenAI Services Agreement (the customer owns the output) | https://openai.com/policies/services-agreement/ | 2026-12-02 |
+| Anthropic `claude-haiku-5-5` | answers and reranker | Anthropic Commercial Terms (the customer owns the outputs) | https://www.anthropic.com/legal/commercial-terms | 2026-12-02 |
+| pydantic, PyYAML | settings | MIT | https://pypi.org/project/pydantic/ , https://pypi.org/project/PyYAML/ | 2026-11-27 |
+| python-dotenv | settings | BSD-3-Clause | https://pypi.org/project/python-dotenv/ | 2026-11-27 |
+| uv_build | build backend | MIT OR Apache-2.0 | https://pypi.org/project/uv-build/ | 2026-11-27 |
+| pytest, ruff, pre-commit | development tools | MIT | https://pypi.org/project/pytest/ , https://pypi.org/project/ruff/ , https://pypi.org/project/pre-commit/ | 2026-11-27 |
+
 ## Attribution
 
 Contains public sector information licensed under the Open Government Licence v3.0.
