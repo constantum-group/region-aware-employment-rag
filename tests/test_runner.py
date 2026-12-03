@@ -69,7 +69,7 @@ def make_root(tmp_path):
     for folder in ("config", "questions", "eval"):
         (root / folder).mkdir(parents=True)
     for version in ("baseline", "fixed", "fix1"):
-        (root / "config" / f"{version}.yaml").write_text("top_k: 4\n", encoding="utf-8")
+        (root / "config" / f"{version}.yaml").write_bytes(b"top_k: 4\n")
     (root / "questions" / "dev.jsonl").write_bytes(b'{"id": "d-single-01"}\n')
     (root / "questions" / "test.jsonl").write_bytes(TEST_SET)
     (root / "eval" / "frozen.sha256").write_text(
