@@ -257,6 +257,20 @@ IDs: "D-new-<feature>-NN". The ID is permanent; there is no renumbering (owner, 
 - Test that can show it is wrong: in the baseline dev run (card RAG 6.x), the judge refusal labels agree with the hand labels on less than 80% of the dev answers (card RAG 5.9). Then the refusal metric needs a different judge prompt before the test run.
 - Reason (owner): "Exact sentence" and "Gold-source form" (2026-12-02).
 
+### D-new-eval-02: The test-run guard of the eval runner
+- Status: ACCEPTED 2026-12-02 (owner, chat of RAG 5.1). Card RAG 5.1. ARCHITECTURE.md §2.12.
+- Facts: the hash check alone does not stop a person who changes `questions/test.jsonl` and also writes a new `eval/frozen.sha256` (ARCHITECTURE.md §2.10). R-08: the test set runs exactly two times.
+- Decision: before a run on `test`, the runner does these checks:
+  1. It calls `check_frozen`.
+  2. It compares `questions/test.jsonl` with `git show test-set-frozen:questions/test.jsonl`, byte for byte.
+  3. It stops when the working tree has changes outside `results/`.
+  
+  It writes `results/<version>/test/run.json` (git commit, config hash, test-set hash, times). It continues an incomplete run only with the same commit, config and question file. It refuses a second complete run unless `--force`. `--force` moves the old results to `results/<version>/test/superseded/<time>/` and logs a WARNING.
+- Options: (a) this full guard; (b) the card minimum: `check_frozen` and `run.json` only.
+- Weak points: the runner needs `git` and the tag in the clone. A fresh clone without tags fails until `git fetch --tags`. A person can still delete `run.json` by hand; the git history of `results/` shows it.
+- Test that can show it is wrong: a correct test run on a clean clone at `baseline-v1` is refused. Then the guard has a bug or is too strict.
+- Reason (owner): "Full guard" (2026-12-02).
+
 ## Easy to reverse
 - D-new-setup-08: `make` is the command entry point. `check.sh` (from the CI setup) calls the `make` targets. Replaced 2026-11-28 by D-new-ci-09.
 - D-new-setup-09: Fact labels are [verified], [reported], [run], [unknown], with a source and a date.
@@ -312,6 +326,15 @@ IDs: "D-new-<feature>-NN". The ID is permanent; there is no renumbering (owner, 
   - The hand check (card RAG 5.9) labels "refusal in effect" for all 15 dev answers of each checked version, not only for the 10 sampled answers.
   - The reviewer does not see the judge labels first. The reviewer is a person, or a new agent chat with no other context of the work. It is not the chat that changes the fixes.
   - Hand labels are made on `dev` only. They do not give a published number. They check the judge (target: 80% agreement or more, brief §5.5). Published numbers come only from the judge labels of the two test runs (brief rule 3).
+- D-new-eval-05: The runner (card RAG 5.1, ARCHITECTURE.md §2.12) is one module, `src/ragdemo/eval/runner.py`. Choices:
+  1. `outputs.jsonl` is the cache of the runner: a saved id is not answered again (card RAG 5.1 "caches answers"). The pipeline keeps its own API cache (brief rule 7).
+  2. Each line holds the raw `answer()` result. The metric cards (RAG 5.2 to 5.8) score the saved answers with no new answer call.
+  3. A dev run also writes `run.json`. It refuses saved results from a different version, set, commit, config or question file. `changed_files` records uncommitted changes; the runner does not stop for them on `dev`.
+  4. Only `baseline` and `fixed` run on the test set (R-08, brief rule 2). Another version stops before any `answer()` call.
+  5. The runner gives the asker region of each question to `answer()` (R-04). The baseline does not use it.
+  6. An API error is not caught. The run stops, the saved lines stay, and the next run continues (RULES.md §7).
+  7. `make run` uses `VERSION ?= baseline` of the chunk target. `SET` has no default, so a test run is never a default. Only `FORCE=1` forces.
+  8. The changed files come from `git status --porcelain -z`: no quoted paths, and both paths of a rename are checked (code review).
 - D-new-baseline-01: The baseline pipeline (cards RAG 4.3 to 4.6, ARCHITECTURE.md §2.13 to §2.16) was made in one chat and on one branch (the contributor's one-time exception to RULES.md §9, handover 21). It was not made as isolated components in separate folders (RULES.md §6): each card uses the shared settings, call log and chunk record, so its tests import them, and the unit tests use fake SDK clients (`tests/fake_clients.py`) with no network. Choices:
   1. Card RAG 4.3 says "retry on rate limits with backoff". RULES.md §7 and D-new-libraries-06 permit no retry of a model API call. So each SDK client has `max_retries` 0 (`api_max_retries`, the config accepts only 0). A 429 stops the run with the error of the SDK; the cache keeps the vectors of the requests that were done, so the next `make index` continues.
   2. Card RAG 4.5 says "temperature 0". D-new-setup-10 replaces it with `answer_effort`; the request has no `temperature`.
