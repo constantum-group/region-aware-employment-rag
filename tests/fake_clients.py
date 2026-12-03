@@ -61,3 +61,31 @@ class FakeAnthropic:
             stop_reason=self.stop_reason,
             usage=SimpleNamespace(input_tokens=1000, output_tokens=50),
         )
+
+
+class FakeOpenAIJudge:
+    """`client.responses.create(**request)`. It replies with `text` and `status`,
+    with 800 input tokens and 40 output tokens."""
+
+    def __init__(
+        self,
+        text: str = '{"label": "answered", "reason": "It answers."}',
+        status: str = "completed",
+    ) -> None:
+        self.text = text
+        self.status = status
+        self.requests: list[dict] = []
+        self.responses = SimpleNamespace(create=self._create)
+
+    def _create(self, **request: object) -> SimpleNamespace:
+        self.requests.append(request)
+        return SimpleNamespace(
+            status=self.status,
+            incomplete_details=(
+                None
+                if self.status == "completed"
+                else SimpleNamespace(reason="max_output_tokens")
+            ),
+            output_text=self.text,
+            usage=SimpleNamespace(input_tokens=800, output_tokens=40),
+        )
