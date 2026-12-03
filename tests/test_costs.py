@@ -5,6 +5,7 @@ from datetime import UTC, date, datetime
 import pytest
 
 from ragdemo.costs import CallLog, CostsError, Prices, Spend, main
+from ragdemo.eval.score import load_eval_config
 from ragdemo.files import read_yaml_model
 from ragdemo.settings import CONFIG_DIR, PipelineConfig
 
@@ -170,10 +171,11 @@ def test_log_writes_prices_to_startup_log(prices, tmp_path, caplog):
 
 @pytest.mark.parametrize("version", ["baseline", "fixed"])
 def test_price_table_covers_pipeline_models(version):
-    """T-costs-09: RULES.md §6 step 4 integration: config/prices.yaml loads and prices each model of config/<version>.yaml."""
+    """T-costs-09: RULES.md §6 step 4 integration: config/prices.yaml loads and prices each model of config/<version>.yaml and the judge model of config/eval.yaml."""
     config = read_yaml_model(
         CONFIG_DIR / f"{version}.yaml", PipelineConfig, "test", ValueError
     )
+    judge_model = load_eval_config().judge_model
     prices = Prices.load()
-    for model in (config.embedding_model, config.answer_model, config.judge_model):
+    for model in (config.embedding_model, config.answer_model, judge_model):
         assert model in prices.models

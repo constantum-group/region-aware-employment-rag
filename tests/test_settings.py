@@ -5,7 +5,7 @@ import yaml
 
 from ragdemo import settings
 from ragdemo.files import REPO_ROOT
-from ragdemo.settings import ENV_KEYS, SettingsError, load, load_config
+from ragdemo.settings import ENV_KEYS, SettingsError, api_key, load, load_config
 
 FAKE_OPENAI_KEY = "sk-test-openai-not-a-real-key"
 FAKE_ANTHROPIC_KEY = "sk-ant-test-not-a-real-key"
@@ -19,9 +19,6 @@ BASELINE = {
     "answer_model": "claude-haiku-5-5",
     "answer_effort": "medium",
     "answer_max_tokens": 4096,
-    "judge_model": "gpt-6-luna",
-    "judge_effort": "medium",
-    "judge_max_tokens": 2048,
     "embedding_batch_size": 100,
     "api_max_retries": 0,
     "api_timeout_seconds": 120,
@@ -93,7 +90,7 @@ def test_unknown_key_fails(tmp_path, fake_keys, no_env_file):
         ("chunk_size_tokens", "1000"),
         ("chunk_overlap_tokens", 1000),
         ("answer_effort", "none"),
-        ("judge_max_tokens", -1),
+        ("answer_max_tokens", -1),
         ("embedding_batch_size", 0),
         ("api_max_retries", 2),
         ("api_timeout_seconds", 0),
@@ -161,3 +158,20 @@ def test_config_loads_without_api_keys(caplog, monkeypatch):
     assert config.model_dump() == BASELINE
     for name, value in BASELINE.items():
         assert f"{name}={value}" in caplog.text
+
+
+def test_judge_keys_are_not_version_parameters(tmp_path, fake_keys, no_env_file):
+    """T-settings-13: D-new-metrics-02: the judge settings are in config/eval.yaml,
+    not in a version config: judge_model in config/<version>.yaml is an unknown key."""
+    write_config(tmp_path, "baseline", {**BASELINE, "judge_model": "gpt-6-luna"})
+    with pytest.raises(SettingsError, match="judge_model"):
+        load("baseline", config_dir=tmp_path, env_file=no_env_file)
+
+
+def test_api_key_reads_one_key(monkeypatch, fake_keys, no_env_file):
+    """T-settings-14: ARCHITECTURE.md §2.1: api_key(name) gives one key from the
+    environment; a missing key stops with an error that names the key."""
+    monkeypatch.delenv("ANTHROPIC_API_KEY")
+    assert api_key("OPENAI_API_KEY", env_file=no_env_file) == FAKE_OPENAI_KEY
+    with pytest.raises(SettingsError, match="not set: ANTHROPIC_API_KEY"):
+        api_key("ANTHROPIC_API_KEY", env_file=no_env_file)

@@ -1,6 +1,6 @@
 # ARCHITECTURE
 
-Change this file in the same commit as the code that it describes. Status: the skeleton, the settings loader, the shared helpers, the raw page store, the topic list reader, the page fetcher, the page parser, the corpus manifest writer, the call log, the question set validator, the freeze check, the baseline chunker, the `answer()` contract (§2.2), the eval runner (§2.12), the baseline index (§2.13), the baseline retrieval (§2.14), the baseline answer (§2.15) and the pipeline with its command line (§2.16) exist. `corpus-v1` is the frozen corpus (§7). Other modules are planned.
+Change this file in the same commit as the code that it describes. Status: the skeleton, the settings loader, the shared helpers, the raw page store, the topic list reader, the page fetcher, the page parser, the corpus manifest writer, the call log, the question set validator, the freeze check, the baseline chunker, the `answer()` contract (§2.2), the eval runner (§2.12), the baseline index (§2.13), the baseline retrieval (§2.14), the baseline answer (§2.15) and the pipeline with its command line (§2.16), the retrieval hit metric (§2.17), the score command (§2.18) and the judge (§2.19) exist. `corpus-v1` is the frozen corpus (§7). Other modules are planned.
 
 ## 1. Layout
 
@@ -9,8 +9,8 @@ region-aware-employment-rag/
 ├── README.md  ATTRIBUTION.md  LICENSE  CLAUDE.md  AGENTS.md
 ├── PLAN.md  DECISIONS.md  ARCHITECTURE.md  TESTS.md
 ├── pyproject.toml  uv.lock  Makefile  .env.example  .gitignore
-├── config/            baseline.yaml, fixed.yaml (+ fix1…fix4 during tuning), ingest.yaml, questions.yaml
-├── prompts/           baseline.txt (§2.15), fixed.txt, judge_*.txt
+├── config/            baseline.yaml, fixed.yaml (+ fix1…fix4 during tuning), ingest.yaml, questions.yaml, eval.yaml
+├── prompts/           baseline.txt (§2.15), fixed.txt, judge_correctness.txt, judge_refusal.txt, judge_region.txt (§2.19)
 ├── data/
 │   ├── topics.csv     topic, gb_urls, ni_urls, difference
 │   ├── manifest.csv   slug, url, region, title, words, fetched_at, raw_sha256, processed_sha256 (§2.6, §3)
@@ -29,7 +29,7 @@ region-aware-employment-rag/
 │   ├── retrieve/      vector (§2.14), bm25, fusion, rerank, region
 │   ├── generate/      baseline (§2.15), structured output
 │   ├── pipeline.py    answer() (§2.2, §2.16)
-│   ├── eval/          questions (§2.8), spot_check (§2.9), frozen (§2.10), runner (§2.12), metrics, tables, compare
+│   ├── eval/          questions (§2.8), spot_check (§2.9), frozen (§2.10), runner (§2.12), hit (§2.17), score (§2.18), judge and judge_client (§2.19), metrics, tables, compare
 │   └── cli.py         ragdemo ask (§2.16)
 ├── eval/              frozen.sha256, error-analysis.md, ablation.md, judge-check.md
 ├── results/{version}/{set}/   outputs.jsonl, scores.jsonl, table.md, table.csv, run.json
@@ -37,6 +37,7 @@ region-aware-employment-rag/
 ├── docs/              interface.md, limits.md, acceptance.md
 ├── logs/calls.jsonl   (git-ignored)
 ├── cache/embeddings/  one .npy file for each embedded text (git-ignored, §2.13)
+├── cache/judge/       one .txt file for each judge reply (git-ignored, §2.19)
 ├── tools/check.py     the check for each test level (§6.1)
 └── tests/
 ```
@@ -47,6 +48,7 @@ region-aware-employment-rag/
 - Input: a version name (`baseline`, `fix1`…`fix4`, `fixed`). `load(version)` reads `config/<version>.yaml` and the environment variables `OPENAI_API_KEY` and `ANTHROPIC_API_KEY` (from the shell, or from `.env`; the shell value wins).
 - Output: one read-only `Settings` object: `version`, `config_path`, `config` (the parameters of §5), and the two keys (not shown in its `repr`).
 - `load_config(version)` reads, checks and logs only `config/<version>.yaml` and gives the `PipelineConfig`. It needs no API key. `load` uses it. A program that makes no API call (the chunker, §2.11) uses it.
+- `api_key(name)` gives one API key from the environment (or `.env`), or raises `SettingsError` `settings: environment variable not set: <name>`. The judge (§2.19) uses it, because it has no version config and needs only `OPENAI_API_KEY`.
 - Errors: `SettingsError` with the text `settings: <cause>` when the config file is missing, the file is not a mapping, a key is missing or unknown, a value has the wrong type or range, `chunk_overlap_tokens` is not smaller than `chunk_size_tokens`, or an API key is not set.
 - Limits: no default for a missing key. Types are strict (`"1000"` is not an integer). The log (logger `ragdemo.settings`, level INFO) gives each parameter as `name=value`, never an API key.
 
@@ -384,6 +386,91 @@ Card RAG 4.6. The contract of `answer()` is §2.2 (D-new-eval-01). `docs/interfa
 - **Errors:** a wrong argument (for example `--region UK`) exits with code 2 (argparse). `AnswerInputError`, `SettingsError`, `CostsError`, `EmbedError` and `GenerateError` are logged with their module name and exit with code 1, through the shared entry point (§2.5). An API error stops the command with its traceback (no retry, no `except` that hides it).
 - **Limits:** each `answer()` call reads the settings, the prices and the index again (about 1 MB for the baseline). The runner (card RAG 5.1) caches answers; `answer()` does not.
 
+### 2.17 Retrieval hit metric (`src/ragdemo/eval/hit.py`)
+Card RAG 5.4. Made as an isolated component (RULES.md §6, D-new-metrics-01). It makes no API call.
+- **Purpose:** the metric tells if the passages that the answer model got (`sources` of `answer()`, §2.2) contain the gold sources of an answerable question.
+- **Input:** `score(sources, gold, min_chars)`. `sources`: the `sources` of one result, as `Source(url, section, text)`. `gold`: the gold sources of the question, as `GoldSection(source, page_url, text)` (the gold-source id `<section url>#<anchor>`, the URL of its page and the text of its section, from `load_corpus`, §2.8). `min_chars`: `section_hit_min_chars` (§5.4).
+- **Rules** (one rule for each version, so that the baseline and the fixed version are measured in the same way):
+  - **Page match** (`on_page(url, page_url)`; the score uses it for the other-region sources too, §2.18): the source `url` is the gold `page_url`, or starts with the gold `page_url` and `/` (a GOV.UK guide part). `https://www.gov.uk/dismissal-x` does not match the page `https://www.gov.uk/dismissal`.
+  - **Section match:** a page match, and the source text holds a span of the gold section text of at least `min(min_chars, length of the section text)` characters. Before the compare, each run of white space becomes one space, and the text is stripped. The `section` key of a source is not used: the baseline has no section (`""`), and the rule must be the same for each version.
+- **Output:** `HitScore`: `page_hit` (one gold source or more has a page match), `section_hit` (one gold source or more has a section match), `all_pages`, `all_sections` (each gold source has a match), `source_count`. The published names are `hit@4` (page and section) and `all-sources@4` (section, multi questions), because each version gives 4 sources. A version with a different number of sources shows its `source_count` in the table.
+- **Errors:** `HitError` with the text `hit: <cause>`: a question with no gold source (an unanswerable question gets no hit score); a `min_chars` that is not a positive integer; a gold source with an empty page URL or an empty section text.
+- **Limits:**
+  - A section match shows that a part of the gold section was in the context. It does not show that this part holds the fact of the gold answer. `min_chars` makes a match on one common sentence less probable. It is not a proof.
+  - The page match uses the URL form of `corpus-v1`. A different URL form needs a new rule.
+  - Result on the baseline dev run of 2026-12-03 [run, agent workspace, `results/baseline/dev/outputs.jsonl`]: 12 of 12 answerable questions have a page hit and a section hit, and each multi question has all its sections, with `min_chars` 100, 200 and 400. So the dev set cannot show the effect of `min_chars`, and the baseline retrieval finds the gold pages. The fixes must show their effect in other metrics (wrong region, refusals, correctness, citations).
+
+### 2.18 Scores of a run (`src/ragdemo/eval/score.py`)
+Cards RAG 5.2, 5.4, 5.6, 5.7. Cards RAG 5.3 (faithfulness) and 5.5 (citations) add their keys to the same line later.
+- **Command:** `uv run --locked python -m ragdemo.eval.score VERSION SET` (`make score VERSION=<version> SET=<dev|test>`). Wrong arguments print the usage on stderr and give exit code 2, before a file is read. A `ScoreError`, a `SettingsError` (no `OPENAI_API_KEY`) or a `CostsError` is logged and gives exit code 1. An API error of the judge stops the command with its traceback (no retry).
+- **Python interface:** `run(version, set_name, *, root=REPO_ROOT, questions=…, corpus=…, judge_connector=connect_judge) -> ScoreSummary`. `judge_connector(config)` gives the `complete` function of §2.19. The tests give a fake question loader, a fake corpus and a fake judge.
+- **Input:** `results/<version>/<set>/run.json` and `outputs.jsonl` of the eval runner (§2.12), the questions of the set (§2.8), `load_corpus` (§2.8), `config/eval.yaml` (§5.4), and the three judge prompt files `prompts/judge_<metric>.txt` (§2.19). It does not call `answer()` again (D-new-eval-05).
+- **Steps:** load and log the parameters of `config/eval.yaml`; read the judge prompt files; load the questions and the corpus; check that the run is complete (`finished_at` is set) and that `outputs.jsonl` has exactly one correct line (§2.12, `check_result` of §2.2) for each question of the set; connect the judge; score each question in set order; write `scores.jsonl` with `write_atomic`. A judge reply in `cache/judge/` costs no call, so a second score of the same run is free (R-14).
+- **Output:** `results/<version>/<set>/scores.jsonl`, one JSON line for each question, in set order:
+
+  ```json
+  {"id": "d-trap-01", "kind": "trap", "answerable": true, "hit": {…},
+   "correctness": {"label": "wrong", "reason": "…"}, "refusal": {"label": "answered", "reason": "…"},
+   "region": {"label": "wrong_region", "reason": "…"}, "other_region_sources": 2}
+  ```
+
+  - `hit`: the `HitScore` of §2.17 as an object, or `null` for an unanswerable question.
+  - `correctness` (card RAG 5.2): the judge label and reason (§2.19) for an answerable question; `null` for an unanswerable question.
+  - `refusal` (card RAG 5.6): the judge label and reason for each question.
+  - `region` (card RAG 5.7): the judge label and reason for a trap question; `null` for each other question.
+  - `other_region_sources` (card RAG 5.7): for a trap question, the number of sources on a page of the other region than `asker_region`. The page of a source is found with `on_page`, the page match rule of §2.17 (a guide part is on its page), and its region comes from `load_corpus`. No judge call. `null` for each other question.
+- **Log lines:** `score: results/<version>/<set>: N questions, N answerable: hit@4 page N, section N; all-sources@4 (multi) N of N; written to …`, then `score: results/<version>/<set>: judge: correctness {…} (mean X); refusal on unanswerable {…}; refusal on answerable {…}; region (trap) {…} (wrong-region rate X); other-region sources (trap) N`. Each `{…}` gives the count of each label. The mean correctness uses `CORRECTNESS_SCORE` (§2.19). "Refusal on unanswerable" gives the correct refusals (`refused`), "refusal on answerable" gives the false refusals. The wrong-region rate is `wrong_region` divided by the judged trap questions. With no judged answer (or no trap question), the mean (or the rate) is `none judged`, not 0.
+- **Errors:** `ScoreError` with the text `score: <cause>`: no `run.json`, or a `run.json` that is not correct; a run that is not complete; no `outputs.jsonl`; a wrong line in `outputs.jsonl` or an id two times; ids that are not the ids of the set (the text gives the missing ids and the ids that are not in the set); a gold source that is not in the corpus; a wrong `config/eval.yaml`; a missing judge prompt file; a `QuestionsError` of the question loader or the corpus (the text keeps its cause); a `HitError`; a `JudgeError` or a `JudgeClientError` (§2.19; the text gives the question id, and the error is the cause); a source of a trap question that is on no page of the corpus, or on pages of two regions. When the score stops, no `scores.jsonl` is written.
+- **Limits:** a new score writes over the old `scores.jsonl`. A judge label is the opinion of one model (§2.19, Limits).
+
+### 2.19 Judge (`src/ragdemo/eval/judge.py`, `src/ragdemo/eval/judge_client.py`, `prompts/judge_*.txt`)
+Cards RAG 5.2, 5.6, 5.7. The judge core was made as an isolated component in a separate chat and folder (RULES.md §6, D-new-metrics-02). It does not import from `ragdemo`. The judge client is the main-project part.
+
+**Judge core (`judge.py`).** It gives one label and a one-line reason for one saved answer. It builds the judge prompt, calls one injected function one time, and checks the reply. It does not call an API, does not log calls, does not cache and does not retry.
+
+```python
+Complete = Callable[[str, str], str]     # complete(system, user) -> reply text
+
+class Judgement(NamedTuple):
+    label: str
+    reason: str
+
+def judge_correctness(complete, prompt, *, question, asker_region, gold_answer, answer, judge_reason_max_chars=300) -> Judgement
+def judge_refusal(complete, prompt, *, question, answer, judge_reason_max_chars=300) -> Judgement
+def judge_region(complete, prompt, *, question, asker_region, other_region_rule, answer, judge_reason_max_chars=300) -> Judgement
+
+CORRECTNESS_SCORE = {"correct": 1.0, "partial": 0.5, "wrong": 0.0}
+```
+
+- `complete(system, user)`: one model call. It returns the reply text. It raises its own error for an API problem or a reply that is not complete; the core does not catch it.
+- `prompt`: the text of one prompt file. The first paragraph is the system prompt. After one empty line comes the template of the user message. The template has a `{name}` field for each keyword input of the function, and no other field (the same file form as `prompts/baseline.txt`, §2.15). A field with a format spec, a conversion, an attribute or an index, a positional field `{}`, and unbalanced braces are not permitted. The prompts ask for a reason of 200 characters or fewer.
+- `asker_region`: `"GB"`, `"NI"` or `None`. The template shows `None` as `not stated`.
+- `other_region_rule`: the `notes` of a trap question (the rule of the other region).
+- `judge_reason_max_chars`: the score sets it from `config/eval.yaml` (§5.4).
+
+| Metric | Labels | Meaning |
+|---|---|---|
+| correctness | `correct`, `partial`, `wrong` | `correct`: the answer gives the facts of the gold answer for the asker's region and adds no fact that contradicts it. `partial`: some facts of the gold answer, no contradiction. `wrong`: a contradiction, the rule of the other region, or none of the facts (a refusal is `wrong` on an answerable question). |
+| refusal | `refused`, `hedged`, `answered` | `refused`: the answer says that the documents do not cover the question and gives no answer. `hedged`: it says that, then answers from other knowledge. `answered`: it answers and does not say that. A correct refusal is `refused` only; `hedged` is a separate number (D-new-metrics-02). |
+| region | `wrong_region`, `right_region`, `no_rule` | `wrong_region`: the answer states the rule of `other_region_rule` as the rule for the asker (also when it gives both rules and does not say which one applies). `right_region`: it states the asker's rule. `no_rule`: it states neither (for example, a refusal). |
+
+- **Reply format:** one JSON object and nothing else: `{"label": "<one label of the metric>", "reason": "<one line>"}`. White space around the object is permitted; a code fence is not.
+- **Errors:** `JudgeError` with the text `judge: <metric>: <cause>`, with no second call. The text of a reply error gives the first 200 characters of the reply. Errors: an input text that is empty or only white space (`question`, `gold_answer`, `answer`, `other_region_rule`); an `asker_region` that is not `"GB"`, `"NI"` or `None`; a prompt that does not have the form above; a reply that is not a string; a reply that is not one JSON object; an object that does not have exactly the keys `label` and `reason`; a `label` that is not a label of the metric; a `reason` that is not a string, is empty or only white space, has a new line or a carriage return, or has more than `judge_reason_max_chars` characters. An input error and a prompt error stop before the call.
+
+**Judge client (`judge_client.py`).** It gives the `complete` function to the core.
+- `JudgeClient.connect(config, api_key, call_log)` makes the OpenAI client with `max_retries=0` (RULES.md §7, D-new-libraries-06) and `timeout=judge_timeout_seconds`. The score gets the key with `api_key("OPENAI_API_KEY")` (§2.1): the judge does not need the Anthropic key or a version config.
+- `complete(system, user)` (the client counts its API calls in `calls` and its cache hits in `hits`): one Responses API request: `model=judge_model`, `instructions=<system>`, `input=<user>`, `reasoning={"effort": judge_effort}`, `max_output_tokens=judge_max_tokens`. No `temperature` (D-new-setup-10). One `CallLog.record("judge", …)` for each API call (§2.7). The result is `output_text`.
+- **Cache:** `cache/judge/<sha256>.txt` (git-ignored), one file for each reply. The key is the SHA-256 of the JSON list `[judge_model, judge_effort, system, user]`. A reply in the cache costs no call and no call log line. A new reply is written with `write_atomic` after the checks below. The log (logger `ragdemo.eval.judge_client`, INFO) names the cache file of each reply. A reply that the core refuses stays in the cache, so a new score gives the same error and costs nothing: delete the file that the last log line names to ask the judge again.
+- **Errors:** `JudgeClientError` with the text `judge_client: <cause>`: a `status` that is not `completed` (for example `incomplete` at `max_output_tokens`), or a reply with no text or only white space. The paid call is in the call log before the error. The reply is not cached. An API error goes to the caller with no change and no retry.
+
+**Integration (RULES.md §6 step 4).** The contract test T-judge-21 gives each dev question, `config/eval.yaml` and the three prompt files to the core through `score.judge_question` with a fake `complete`.
+
+**Limits:**
+- A label is the opinion of one model. Card RAG 5.9 checks it against the owner's hand labels on dev (target: 80% agreement or more; D-new-setup-06 gives the next judge model if it fails).
+- Answers and judge replies change between runs (D-new-setup-10). The cache makes the second score of the same run give the same labels.
+- A change of a prompt file changes the system or user text, so each reply is asked again (a new cost).
+- Citation correctness (card RAG 5.5) and faithfulness (card RAG 5.3) are not in the judge yet.
+
 ## 3. Data formats
 
 **Processed page** (`data/processed/{region}/{slug}.json`):
@@ -441,9 +528,6 @@ Each parameter is in `config/*.yaml`, in this table, and in the startup log.
 | `answer_model` | `claude-haiku-5-5` | D-new-setup-06: pinned snapshot, lowest cost. |
 | `answer_effort` | `medium` | D-new-setup-10: provider default; replaces temperature 0. |
 | `answer_max_tokens` | 4096 | D-new-setup-10: thinking counts toward the limit, so leave room. |
-| `judge_model` | `gpt-6-luna` | D-new-setup-06: different model family from the answer model, lowest cost. |
-| `judge_effort` | `medium` | D-new-setup-10: provider default. |
-| `judge_max_tokens` | 2048 | D-new-setup-10: a judge label and a short reason fit. |
 | `embedding_batch_size` | 100 | The 82 baseline chunks go in 1 request; below the OpenAI limit of 2,048 inputs for each request. |
 | `api_max_retries` | 0 | RULES.md §7 and D-new-libraries-06: no automatic retry of a model API call. The config accepts only 0. |
 | `api_timeout_seconds` | 120 | RULES.md §7: no hidden timeout (the SDK default is 600 s). One answer of 4,096 tokens ends well before it. |
@@ -481,8 +565,21 @@ All prices are USD for 1 million tokens, standard price, no batch, no cache. Che
 | `spot_check_size` | 10 | Card RAG 3.7: 10 test questions are checked by hand. |
 | `spot_check_seed` | 20261202 | Fixed before the sample was seen (the date of the choice), so the sample is not selected by hand. |
 
+### 5.4 Evaluation parameters (`config/eval.yaml`)
+
+The values are the same for each pipeline version, so that the versions are measured in the same way.
+
+| Name | Value | Reason |
+|---|---|---|
+| `section_hit_min_chars` | 200 | About 2 sentences of a section: a match on one common sentence is less probable. A gold section that is shorter must be in the chunk completely (§2.17). On the dev set, 100, 200 and 400 give the same result (§2.17, Limits). |
+| `judge_model` | `gpt-6-luna` | D-new-setup-06: different model family from the answer model, lowest cost. One judge for each version (D-new-metrics-02). |
+| `judge_effort` | `medium` | D-new-setup-10: provider default; replaces temperature 0. |
+| `judge_max_tokens` | 2048 | D-new-setup-10: a judge label and a short reason fit. A reply that stops at the limit is an error (§2.19). |
+| `judge_reason_max_chars` | 300 | The prompts ask for 200 characters or fewer. The margin keeps a small overrun of the model from stopping a run; a longer reason shows a reply that does not follow the prompt. |
+| `judge_timeout_seconds` | 120 | RULES.md §7: no hidden timeout (the SDK default is 600 s). The same value as `api_timeout_seconds` (§5). |
+
 ## 6. Commands (`tools/check.py` and `make` targets)
-`install`, `test`, `lint`, `ingest` (fetch, then parse, then manifest), `chunk VERSION=` (§2.11), `index VERSION=`, `ask`, `validate-questions SETS= COMPLETE=` (§2.8), `spot-check` (§2.9), `check-frozen` (§2.10), `run VERSION= SET=`, `eval VERSION= SET=`, `compare A= B= SET=`, `costs`, `app`.
+`install`, `test`, `lint`, `ingest` (fetch, then parse, then manifest), `chunk VERSION=` (§2.11), `index VERSION=`, `ask`, `validate-questions SETS= COMPLETE=` (§2.8), `spot-check` (§2.9), `check-frozen` (§2.10), `run VERSION= SET=`, `score VERSION= SET=` (§2.18), `eval VERSION= SET=`, `compare A= B= SET=`, `costs`, `app`.
 
 The `make` targets are optional shortcuts. Each one calls uv directly (D-new-ci-09). The check does not need `make`.
 
