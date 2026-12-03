@@ -55,13 +55,17 @@ chunk:
 run:
 	uv run --locked python -m ragdemo.eval.runner $(VERSION) $(SET) $(if $(filter 1,$(FORCE)),--force)
 
-# The targets below are added in later milestones. Until then they stop with an error.
-
+# Embed the chunks of data/index/<VERSION>/chunks.jsonl and write the index next to them
+# (ARCHITECTURE.md §2.13). Real API calls; a vector in cache/embeddings/ costs no call.
 index:
-	@echo "make index: not implemented yet (milestone 4: baseline)" >&2; exit 1
+	uv run --locked python -m ragdemo.index.embed $(VERSION)
 
+# Answer one question end to end (ARCHITECTURE.md §2.16). Real API calls.
+# Example: make ask QUESTION="How long is my rest break?" REGION=NI VERSION=baseline
 ask:
-	@echo "make ask: not implemented yet (milestone 4: baseline)" >&2; exit 1
+	uv run --locked ragdemo ask "$(QUESTION)" $(if $(REGION),--region $(REGION)) --version $(VERSION)
+
+# The targets below are added in later milestones. Until then they stop with an error.
 
 eval:
 	@echo "make eval: not implemented yet (milestone 5: evaluation)" >&2; exit 1

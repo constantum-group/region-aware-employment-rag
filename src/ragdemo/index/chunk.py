@@ -34,6 +34,7 @@ class Chunk:
 
     FOLDER: ClassVar[Path] = REPO_ROOT / "data" / "index"
     SEPARATOR: ClassVar[str] = "\n\n"
+    FILE: ClassVar[str] = "chunks.jsonl"
     USAGE: ClassVar[str] = (
         "usage: uv run --locked python -m ragdemo.index.chunk VERSION"
     )
@@ -121,7 +122,7 @@ def run(
         )
     ]
 
-    path = index_dir / version / "chunks.jsonl"
+    path = index_dir / version / Chunk.FILE
     path.parent.mkdir(parents=True, exist_ok=True)
     lines = "".join(
         json.dumps(part.to_json(), ensure_ascii=False) + "\n" for part in chunks
