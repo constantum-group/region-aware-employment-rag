@@ -189,6 +189,24 @@ The contributor approves each test list before Claude writes the entries. Approv
 | T-pipeline-04 | Card RAG 4.6: the command line | `ragdemo ask "…" --region NI --version baseline` with fake clients | Exit code 0; the answer, `Sources:` with `[1] https://…`, and `refused=False tokens=1060` | unit |
 | T-pipeline-05 | Card RAG 4.6: command line errors | An empty question; version `fix9`; region `UK` | Exit code 1 and no build (2 inputs); exit code 2 | unit |
 | T-pipeline-06 | Card RAG 4.6 "Done when": `docs/interface.md` | The file | It refers to `ARCHITECTURE.md` §2.2 and names the 7 keys and the refusal text | unit |
+| T-hit-01 | Card RAG 5.4, hit contract (§2.17): page match | A source with the URL of the gold page | `page_hit` and `all_pages` true; `source_count` 1 | unit |
+| T-hit-02 | Hit contract (§2.17): GOV.UK guide parts | A gold source on a guide part; sources on the page, on the part, and on `<page>-x` | Page hit for the page and the part; no page hit for `<page>-x` | unit |
+| T-hit-03 | Card RAG 5.4: a short section | A chunk that holds all of a section shorter than 200 characters | `section_hit` and `all_sections` true | unit |
+| T-hit-04 | Card RAG 5.4: a long section split over chunks | A chunk with the second half of a long section | `section_hit` true | unit |
+| T-hit-05 | Hit contract (§2.17): `min_chars` | A chunk on the gold page that shares 150 characters of a long section | `page_hit` true, `section_hit` false | unit |
+| T-hit-06 | Hit contract (§2.17): the section match needs the gold page | The gold section text on a page of the other region | `page_hit` and `section_hit` false | unit |
+| T-hit-07 | Card RAG 5.4 "all gold sources retrieved" | 2 gold sections; first 1, then both in the sources | First: `section_hit` true, `all_sections` and `all_pages` false; then both true | unit |
+| T-hit-08 | Hit contract (§2.17): white space | The section text with new lines and spaces in place of single spaces | `section_hit` true | unit |
+| T-hit-09 | Hit contract (§2.17): one rule for each version | A fixed-version chunk with a header and a section key; a chunk with a wrong section key | `section_hit` true for both (the text decides) | unit |
+| T-hit-10 | Hit contract (§2.17) errors, RULES.md §7 | No gold source; `min_chars` 0 and `True`; an empty page URL; an empty section text | `HitError` `hit: <cause>` for each | unit |
+| T-hit-11 | Integration contract test (RULES.md §6 step 4, §2.17) | Each gold source of `questions/dev.jsonl` in `corpus-v1` (`load_corpus`) | The gold source starts with its page URL; a source with that page and text is a page hit and a section hit | unit |
+| T-score-01 | Card RAG 5.4 "Done when": hit@4 and all-sources@4 in `scores.jsonl` (§2.18) | A complete run of 3 questions (single, multi, unanswerable), fake questions and corpus | One line for each question in set order; the hit object of each answerable question; `hit` null for the unanswerable question; summary 3, 2, 2, 2, 1, 0 | unit |
+| T-score-02 | Score contract (§2.18): only a complete run | `run.json` with `finished_at` null | `ScoreError` `not complete` | unit |
+| T-score-03 | Score contract (§2.18): the ids of the set | `outputs.jsonl` without `d-multi-01` | `ScoreError` that names `d-multi-01` as missing | unit |
+| T-score-04 | RULES.md §7, §5.4: a wrong `config/eval.yaml` | `section_hit_min_chars` 0; an extra key; a text value | `ScoreError` `score: config/eval.yaml: <cause>` | unit |
+| T-score-05 | Score contract (§2.18): gold sources in the corpus | A corpus without the gold section of `d-single-01` | `ScoreError` `score: d-single-01: gold source …` | unit |
+| T-score-06 | Score contract (§2.18): arguments | No argument; one argument; set `train` | Exit code 2 and the usage on stderr | unit |
+| T-score-07 | RULES.md §7, score contract (§2.18): no outputs file | A complete `run.json` and no `outputs.jsonl` | `ScoreError` `score: <folder>/outputs.jsonl: file not found` | unit |
 
 Approved: 2026-11-27 (T-ci-01, T-ci-02, T-ci-03 for `check.sh`, L-ci-01, L-ci-02). Approved: 2026-11-28 (owner; T-ci-01 to T-ci-03 changed for `tools/check.py`, T-ci-04, T-ci-05, L-ci-01 changed, L-ci-03).
 

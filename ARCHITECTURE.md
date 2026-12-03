@@ -9,7 +9,7 @@ region-aware-employment-rag/
 ├── README.md  ATTRIBUTION.md  LICENSE  CLAUDE.md  AGENTS.md
 ├── PLAN.md  DECISIONS.md  ARCHITECTURE.md  TESTS.md
 ├── pyproject.toml  uv.lock  Makefile  .env.example  .gitignore
-├── config/            baseline.yaml, fixed.yaml (+ fix1…fix4 during tuning), ingest.yaml, questions.yaml
+├── config/            baseline.yaml, fixed.yaml (+ fix1…fix4 during tuning), ingest.yaml, questions.yaml, eval.yaml
 ├── prompts/           baseline.txt (§2.15), fixed.txt, judge_*.txt
 ├── data/
 │   ├── topics.csv     topic, gb_urls, ni_urls, difference
@@ -29,7 +29,7 @@ region-aware-employment-rag/
 │   ├── retrieve/      vector (§2.14), bm25, fusion, rerank, region
 │   ├── generate/      baseline (§2.15), structured output
 │   ├── pipeline.py    answer() (§2.2, §2.16)
-│   ├── eval/          questions (§2.8), spot_check (§2.9), frozen (§2.10), runner (§2.12), metrics, tables, compare
+│   ├── eval/          questions (§2.8), spot_check (§2.9), frozen (§2.10), runner (§2.12), hit (§2.17), score (§2.18), metrics, tables, compare
 │   └── cli.py         ragdemo ask (§2.16)
 ├── eval/              frozen.sha256, error-analysis.md, ablation.md, judge-check.md
 ├── results/{version}/{set}/   outputs.jsonl, scores.jsonl, table.md, table.csv, run.json
@@ -384,6 +384,30 @@ Card RAG 4.6. The contract of `answer()` is §2.2 (D-new-eval-01). `docs/interfa
 - **Errors:** a wrong argument (for example `--region UK`) exits with code 2 (argparse). `AnswerInputError`, `SettingsError`, `CostsError`, `EmbedError` and `GenerateError` are logged with their module name and exit with code 1, through the shared entry point (§2.5). An API error stops the command with its traceback (no retry, no `except` that hides it).
 - **Limits:** each `answer()` call reads the settings, the prices and the index again (about 1 MB for the baseline). The runner (card RAG 5.1) caches answers; `answer()` does not.
 
+### 2.17 Retrieval hit metric (`src/ragdemo/eval/hit.py`)
+Card RAG 5.4. Made as an isolated component (RULES.md §6, D-new-metrics-01). It makes no API call.
+- **Purpose:** the metric tells if the passages that the answer model got (`sources` of `answer()`, §2.2) contain the gold sources of an answerable question.
+- **Input:** `score(sources, gold, min_chars)`. `sources`: the `sources` of one result, as `Source(url, section, text)`. `gold`: the gold sources of the question, as `GoldSection(source, page_url, text)` (the gold-source id `<section url>#<anchor>`, the URL of its page and the text of its section, from `load_corpus`, §2.8). `min_chars`: `section_hit_min_chars` (§5.4).
+- **Rules** (one rule for each version, so that the baseline and the fixed version are measured in the same way):
+  - **Page match:** the source `url` is the gold `page_url`, or starts with the gold `page_url` and `/` (a GOV.UK guide part). `https://www.gov.uk/dismissal-x` does not match the page `https://www.gov.uk/dismissal`.
+  - **Section match:** a page match, and the source text holds a span of the gold section text of at least `min(min_chars, length of the section text)` characters. Before the compare, each run of white space becomes one space, and the text is stripped. The `section` key of a source is not used: the baseline has no section (`""`), and the rule must be the same for each version.
+- **Output:** `HitScore`: `page_hit` (one gold source or more has a page match), `section_hit` (one gold source or more has a section match), `all_pages`, `all_sections` (each gold source has a match), `source_count`. The published names are `hit@4` (page and section) and `all-sources@4` (section, multi questions), because each version gives 4 sources. A version with a different number of sources shows its `source_count` in the table.
+- **Errors:** `HitError` with the text `hit: <cause>`: a question with no gold source (an unanswerable question gets no hit score); a `min_chars` that is not a positive integer; a gold source with an empty page URL or an empty section text.
+- **Limits:**
+  - A section match shows that a part of the gold section was in the context. It does not show that this part holds the fact of the gold answer. `min_chars` makes a match on one common sentence less probable. It is not a proof.
+  - The page match uses the URL form of `corpus-v1`. A different URL form needs a new rule.
+  - Result on the baseline dev run of 2026-12-03 [run, agent workspace, `results/baseline/dev/outputs.jsonl`]: 12 of 12 answerable questions have a page hit and a section hit, and each multi question has all its sections, with `min_chars` 100, 200 and 400. So the dev set cannot show the effect of `min_chars`, and the baseline retrieval finds the gold pages. The fixes must show their effect in other metrics (wrong region, refusals, correctness, citations).
+
+### 2.18 Scores of a run (`src/ragdemo/eval/score.py`)
+Cards RAG 5.2 to 5.7. This section gives the parts that exist now (card RAG 5.4). The judge metrics add their keys to the same line.
+- **Command:** `uv run --locked python -m ragdemo.eval.score VERSION SET` (`make score VERSION=<version> SET=<dev|test>`). Wrong arguments print the usage on stderr and give exit code 2, before a file is read. A `ScoreError` is logged and gives exit code 1.
+- **Python interface:** `run(version, set_name, *, root=REPO_ROOT, questions=…, corpus=…) -> ScoreSummary`. The tests give a fake question loader and a fake corpus.
+- **Input:** `results/<version>/<set>/run.json` and `outputs.jsonl` of the eval runner (§2.12), the questions of the set (§2.8), `load_corpus` (§2.8), and `config/eval.yaml` (§5.4). It does not call `answer()` again (D-new-eval-05).
+- **Steps:** load and log the parameters of `config/eval.yaml`; load the questions and the corpus; check that the run is complete (`finished_at` is set) and that `outputs.jsonl` has exactly one correct line (§2.12, `check_result` of §2.2) for each question of the set; score each question in set order; write `scores.jsonl` with `write_atomic`.
+- **Output:** `results/<version>/<set>/scores.jsonl`, one JSON line for each question, in set order: `{"id", "kind", "answerable", "hit"}`. `hit` is the `HitScore` of §2.17 as an object, or `null` for an unanswerable question. The log line: `score: results/<version>/<set>: N questions, N answerable: hit@4 page N, section N; all-sources@4 (multi) N of N; written to …`.
+- **Errors:** `ScoreError` with the text `score: <cause>`: no `run.json`, or a `run.json` that is not correct; a run that is not complete; no `outputs.jsonl`; a wrong line in `outputs.jsonl` or an id two times; ids that are not the ids of the set (the text gives the missing ids and the ids that are not in the set); a gold source that is not in the corpus; a wrong `config/eval.yaml`; a `QuestionsError` of the question loader or the corpus (the text keeps its cause); a `HitError`.
+- **Limits:** a new score writes over the old `scores.jsonl`. The judge metrics (cards RAG 5.2, 5.3, 5.5 to 5.7) are not in it yet.
+
 ## 3. Data formats
 
 **Processed page** (`data/processed/{region}/{slug}.json`):
@@ -481,8 +505,16 @@ All prices are USD for 1 million tokens, standard price, no batch, no cache. Che
 | `spot_check_size` | 10 | Card RAG 3.7: 10 test questions are checked by hand. |
 | `spot_check_seed` | 20261202 | Fixed before the sample was seen (the date of the choice), so the sample is not selected by hand. |
 
+### 5.4 Evaluation parameters (`config/eval.yaml`)
+
+The values are the same for each pipeline version, so that the versions are measured in the same way.
+
+| Name | Value | Reason |
+|---|---|---|
+| `section_hit_min_chars` | 200 | About 2 sentences of a section: a match on one common sentence is less probable. A gold section that is shorter must be in the chunk completely (§2.17). On the dev set, 100, 200 and 400 give the same result (§2.17, Limits). |
+
 ## 6. Commands (`tools/check.py` and `make` targets)
-`install`, `test`, `lint`, `ingest` (fetch, then parse, then manifest), `chunk VERSION=` (§2.11), `index VERSION=`, `ask`, `validate-questions SETS= COMPLETE=` (§2.8), `spot-check` (§2.9), `check-frozen` (§2.10), `run VERSION= SET=`, `eval VERSION= SET=`, `compare A= B= SET=`, `costs`, `app`.
+`install`, `test`, `lint`, `ingest` (fetch, then parse, then manifest), `chunk VERSION=` (§2.11), `index VERSION=`, `ask`, `validate-questions SETS= COMPLETE=` (§2.8), `spot-check` (§2.9), `check-frozen` (§2.10), `run VERSION= SET=`, `score VERSION= SET=` (§2.18), `eval VERSION= SET=`, `compare A= B= SET=`, `costs`, `app`.
 
 The `make` targets are optional shortcuts. Each one calls uv directly (D-new-ci-09). The check does not need `make`.
 
