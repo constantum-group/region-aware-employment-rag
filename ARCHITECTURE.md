@@ -1,6 +1,6 @@
 # ARCHITECTURE
 
-Change this file in the same commit as the code that it describes. Status: the skeleton, the settings loader, the shared helpers, the raw page store, the topic list reader, the page fetcher, the page parser, the corpus manifest writer, the call log, the question set validator, the freeze check, the baseline chunker, the `answer()` contract (§2.2), the eval runner (§2.12), the baseline index (§2.13), the baseline retrieval (§2.14), the baseline answer (§2.15) and the pipeline with its command line (§2.16), the retrieval hit metric (§2.17), the score command (§2.18) and the judge (§2.19) exist. `corpus-v1` is the frozen corpus (§7). Other modules are planned.
+Change this file in the same commit as the code that it describes. Status: the skeleton, the settings loader, the shared helpers, the raw page store, the topic list reader, the page fetcher, the page parser, the corpus manifest writer, the call log, the question set validator, the freeze check, the baseline chunker, the `answer()` contract (§2.2), the eval runner (§2.12), the baseline index (§2.13), the baseline retrieval (§2.14), the baseline answer (§2.15) and the pipeline with its command line (§2.16), the retrieval hit metric (§2.17), the score command (§2.18), the judge (§2.19) and the local app (§2.25, §2.26) exist. `corpus-v1` is the frozen corpus (§7). Other modules are planned.
 
 ## 1. Layout
 
@@ -30,10 +30,11 @@ region-aware-employment-rag/
 │   ├── generate/      baseline (§2.15), structured output
 │   ├── pipeline.py    answer() (§2.2, §2.16)
 │   ├── eval/          questions (§2.8), spot_check (§2.9), frozen (§2.10), runner (§2.12), hit (§2.17), score (§2.18), judge and judge_client (§2.19), metrics, tables, compare
-│   └── cli.py         ragdemo ask (§2.16)
+│   ├── cli.py         ragdemo ask (§2.16)
+│   └── app.py         local API: POST /ask, GET /pages, GET /health, GET / (§2.25)
 ├── eval/              frozen.sha256, error-analysis.md, ablation.md, judge-check.md
 ├── results/{version}/{set}/   outputs.jsonl, scores.jsonl, table.md, table.csv, run.json
-├── app/               local API + ask page
+├── app/               index.html: the ask page (§2.26)
 ├── docs/              interface.md, limits.md, acceptance.md
 ├── logs/calls.jsonl   (git-ignored)
 ├── cache/embeddings/  one .npy file for each embedded text (git-ignored, §2.13)
@@ -470,6 +471,28 @@ CORRECTNESS_SCORE = {"correct": 1.0, "partial": 0.5, "wrong": 0.0}
 - Answers and judge replies change between runs (D-new-setup-10). The cache makes the second score of the same run give the same labels.
 - A change of a prompt file changes the system or user text, so each reply is asked again (a new cost).
 - Citation correctness (card RAG 5.5) and faithfulness (card RAG 5.3) are not in the judge yet.
+
+### 2.25 Local API (`src/ragdemo/app.py`)
+Card RAG 9.1 and 9.4. FastAPI with uvicorn (D-new-app-01). Not an isolated component (D-new-app-03).
+- **Start:** `make app` = `uv run --locked uvicorn ragdemo.app:create --factory --host 127.0.0.1`. uvicorn prints `Uvicorn running on http://127.0.0.1:8000` (the uvicorn default port). The server binds only to `127.0.0.1` (PLAN.md R-15). There is no deploy.
+- **`create(answer=pipeline.answer)`:** makes the app around one `answer` function (§2.2). The tests give the fake pipeline (`tests/fake_pipeline.py`).
+- **`POST /ask`:** body `{"question": str, "region": "GB" | "NI" | null, "version": str}`. `region` and `version` are optional (defaults `null` and `"fixed"`). The result is exactly the `answer()` result (7 keys), checked with `check_result` (D-new-app-04). The question goes as JSON, never through a shell.
+- **`GET /pages`:** `{<page url>: {"title", "region"}}` for each row of `data/manifest.csv`. The page uses it for the title and the region badge of a source card.
+- **`GET /health`:** `{"status": "ok"}`. **`GET /`:** the page `app/index.html` (§2.26).
+- **Errors** (the body is `{"detail": <text>}`; there is no retry):
+  - HTTP 422: an `AnswerInputError` (its text `pipeline: …`), or a body that does not agree with the request model (FastAPI gives a list of the problems).
+  - HTTP 502: `SettingsError`, `CostsError`, `EmbedError`, `GenerateError`, `ContractError` or `AppError` (`app: data/manifest.csv: file not found`, from `GET /pages`) with its text (`<module>: <cause>`); an `openai.APIError` or an `anthropic.APIError` (for example a timeout after `api_timeout_seconds` or no connection) as `<sdk>: <error class>: <cause>` (D-new-app-05).
+  - HTTP 500: each other error. uvicorn logs its traceback.
+- **Limits:** each `/ask` call builds the pipeline again (§2.16), so `latency_ms` includes the load of the index. There is no cache in the app. Each `/ask` call costs money (§2.7). One uvicorn process; a second question waits in the thread pool of FastAPI.
+
+### 2.26 Ask page (`app/index.html`)
+Cards RAG 9.2 and 9.3. One static HTML file with plain JavaScript and no build step (D-new-app-02). It loads no file from an other site.
+- **Form:** the question, the region (Not stated, GB, NI) and the version (Fixed, Baseline, or both side by side). "Both" sends two `/ask` calls at the same time and shows the results in two columns.
+- **Answer column:** the version name; the answer text, with each `[n]` as a link to source card n (an `[n]` with no source card n stays text); a small line `$<cost_usd> · <latency_ms> ms · <tokens> tokens`; the numbered source cards: the region badge as text (`GB` or `NI`), the page title, the passage and a link: "Open the section" (the `section` URL) or "Open the page" (the `url`, when `section` is empty).
+- **Page of a source:** the `/pages` entry of the source `url`, else the entry whose URL and `/` start the source `url` (a GOV.UK guide part; the page match rule of §2.17). A source on no page shows its URL in place of the title, with no badge.
+- **States:** loading (the button is disabled and shows "Answering…"); not covered (`refused` true: the answer text in its own colour and border); error (`HTTP <status>: <detail>`, "API not reachable" when the request fails, or "The page cannot show this result: <cause>"). When `GET /pages` fails, the page shows the error and the form does not ask. The page has no timeout of its own (D-new-app-05).
+- **Footer:** exactly "Contains public sector information licensed under the Open Government Licence v3.0." (PLAN.md R-11). No logo and no image (PLAN.md §7).
+- **Limits:** the baseline prompt does not ask for `[n]` citations, so a baseline answer has no citation links. The version "fixed" has the baseline code until milestone 7, so the two columns show two answers of the same pipeline until then.
 
 ## 3. Data formats
 

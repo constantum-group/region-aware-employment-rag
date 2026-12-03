@@ -1,0 +1,232 @@
+<!doctype html>
+<html lang="en">
+<head>
+	<meta charset="utf-8">
+	<meta name="viewport" content="width=device-width, initial-scale=1">
+	<title>Employment guidance assistant</title>
+	<style>
+		:root {
+			color-scheme: light dark;
+			--background: #ffffff;
+			--surface: #f4f5f7;
+			--text: #1b1d21;
+			--muted: #5d6270;
+			--border: #d5d8de;
+			--accent: #1d5bbf;
+			--refused-background: #fff6dd;
+			--refused-border: #b98900;
+			--error-background: #fde8e8;
+			--error-border: #b42318;
+		}
+		@media (prefers-color-scheme: dark) {
+			:root {
+				--background: #16181c;
+				--surface: #22252b;
+				--text: #e8eaee;
+				--muted: #a3a9b6;
+				--border: #3a3f48;
+				--accent: #7fb0ff;
+				--refused-background: #3a3115;
+				--refused-border: #e0b84a;
+				--error-background: #3d1d1d;
+				--error-border: #f07b72;
+			}
+		}
+		* { box-sizing: border-box; }
+		body { margin: 0; background: var(--background); color: var(--text); font: 16px/1.5 system-ui, sans-serif; }
+		main, footer { max-width: 1100px; margin: 0 auto; padding: 16px; }
+		h1 { font-size: 1.5rem; margin: 0.5rem 0; }
+		.note, .meta { color: var(--muted); font-size: 0.875rem; }
+		form { display: grid; gap: 12px; margin: 16px 0; }
+		label { display: grid; gap: 4px; font-weight: 600; }
+		textarea, select, button { font: inherit; color: inherit; background: var(--surface); border: 1px solid var(--border); border-radius: 6px; padding: 8px; }
+		textarea { min-height: 5rem; resize: vertical; }
+		.choices { display: flex; flex-wrap: wrap; gap: 12px; }
+		button { justify-self: start; background: var(--accent); color: var(--background); border: none; padding: 8px 24px; font-weight: 600; cursor: pointer; }
+		button:disabled { opacity: 0.6; cursor: wait; }
+		.results { display: grid; gap: 16px; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); }
+		.column { border: 1px solid var(--border); border-radius: 8px; padding: 16px; min-width: 0; }
+		.column h2 { font-size: 1.125rem; margin: 0 0 8px; }
+		.answer { white-space: pre-wrap; overflow-wrap: anywhere; }
+		.state { border-left: 4px solid; padding: 8px 12px; border-radius: 4px; overflow-wrap: anywhere; }
+		.refused { background: var(--refused-background); border-color: var(--refused-border); }
+		.error { background: var(--error-background); border-color: var(--error-border); }
+		.loading { border-color: var(--border); color: var(--muted); }
+		.sources { padding-left: 1.5rem; display: grid; gap: 12px; }
+		.source { background: var(--surface); border-radius: 6px; padding: 8px 12px; overflow-wrap: anywhere; }
+		.source h3 { font-size: 1rem; margin: 0; }
+		.badge { display: inline-block; border: 1px solid var(--text); border-radius: 4px; padding: 0 6px; font-size: 0.75rem; font-weight: 700; margin-right: 6px; }
+		.source:target { outline: 2px solid var(--accent); }
+		a { color: var(--accent); }
+		footer { border-top: 1px solid var(--border); color: var(--muted); font-size: 0.875rem; }
+	</style>
+</head>
+<body>
+	<main>
+		<h1>Employment guidance assistant</h1>
+		<p class="note">A demo over public employment guidance for Great Britain and Northern Ireland. It is not legal advice, and no government body endorses it.</p>
+		<form id="form-ask">
+			<label>Question
+				<textarea name="question" required placeholder="I work in Belfast. How long is my rest break?"></textarea>
+			</label>
+			<div class="choices">
+				<label>Your region
+					<select name="region">
+						<option value="">Not stated</option>
+						<option value="GB">GB: England, Scotland and Wales</option>
+						<option value="NI">NI: Northern Ireland</option>
+					</select>
+				</label>
+				<label>Version
+					<select name="version">
+						<option value="fixed">Fixed</option>
+						<option value="baseline">Baseline</option>
+						<option value="both">Baseline and fixed, side by side</option>
+					</select>
+				</label>
+			</div>
+			<button type="submit">Ask</button>
+		</form>
+		<div id="div-results" class="results" aria-live="polite"></div>
+	</main>
+	<footer>
+		<p>Contains public sector information licensed under the Open Government Licence v3.0.</p>
+	</footer>
+	<script type="module">
+		class AskPage {
+			static #names = { baseline: "Baseline", fixed: "Fixed" };
+
+			static async main() {
+				const formAsk = document.querySelector("#form-ask");
+				const divResults = document.querySelector("#div-results");
+				const pages = await AskPage.#read(() => fetch("/pages"));
+				if (pages.error) {
+					divResults.replaceChildren(AskPage.#state("error", pages.error));
+					return;
+				}
+				formAsk.addEventListener("submit", event => {
+					event.preventDefault();
+					AskPage.#ask(formAsk, divResults, pages.result);
+				});
+			}
+
+			static async #ask(formAsk, divResults, pages) {
+				const fields = new FormData(formAsk);
+				const choice = fields.get("version");
+				const versions = choice === "both" ? ["baseline", "fixed"] : [choice];
+				const body = { question: fields.get("question"), region: fields.get("region") || null };
+				const buttonAsk = formAsk.querySelector("button");
+				buttonAsk.disabled = true;
+				buttonAsk.textContent = "Answering…";
+				const sections = versions.map(version => AskPage.#column(version, [AskPage.#state("loading", "Answering… An answer takes a few seconds.")]));
+				divResults.replaceChildren(...sections);
+				const requests = versions.map(version => AskPage.#read(() => fetch("/ask", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ ...body, version }) })));
+				const outcomes = await Promise.all(requests);
+				outcomes.forEach((outcome, index) => sections[index].replaceWith(AskPage.#render(versions[index], outcome, pages)));
+				buttonAsk.disabled = false;
+				buttonAsk.textContent = "Ask";
+			}
+
+			static #render(version, outcome, pages) {
+				try {
+					return AskPage.#outcome(version, outcome, pages);
+				} catch (error) {
+					return AskPage.#column(version, [AskPage.#state("error", `The page cannot show this result: ${error.message}`)]);
+				}
+			}
+
+			static async #read(send) {
+				let response;
+				try {
+					response = await send();
+				} catch (error) {
+					return { error: `API not reachable (${error.message}). Is "make app" running?` };
+				}
+				const text = await response.text();
+				if (response.ok) return { result: JSON.parse(text) };
+				return { error: `HTTP ${response.status}: ${AskPage.#detail(text)}` };
+			}
+
+			static #detail(text) {
+				try {
+					const { detail } = JSON.parse(text);
+					return typeof detail === "string" ? detail : JSON.stringify(detail);
+				} catch {
+					return text;
+				}
+			}
+
+			static #outcome(version, outcome, pages) {
+				if (outcome.error) return AskPage.#column(version, [AskPage.#state("error", outcome.error)]);
+				const { result } = outcome;
+				const pAnswer = result.refused ? AskPage.#state("refused", result.answer) : AskPage.#answer(version, result.answer, result.sources.length);
+				const pMeta = AskPage.#element("p", "meta", `$${result.cost_usd.toFixed(6)} · ${result.latency_ms} ms · ${result.tokens} tokens`);
+				const olSources = AskPage.#element("ol", "sources");
+				olSources.append(...result.sources.map((source, index) => AskPage.#source(version, index + 1, source, pages)));
+				const h3Sources = AskPage.#element("h3", "", "Sources");
+				return AskPage.#column(version, [pAnswer, pMeta, h3Sources, olSources]);
+			}
+
+			static #answer(version, text, count) {
+				const pAnswer = AskPage.#element("p", "answer");
+				for (const [index, part] of text.split(/\[(\d+)\]/).entries()) {
+					if (index % 2 === 0) {
+						pAnswer.append(part);
+						continue;
+					}
+					if (Number(part) < 1 || Number(part) > count) {
+						pAnswer.append(`[${part}]`);
+						continue;
+					}
+					const aCitation = AskPage.#element("a", "", `[${part}]`);
+					aCitation.href = `#${version}-source-${part}`;
+					pAnswer.append(aCitation);
+				}
+				return pAnswer;
+			}
+
+			static #source(version, number, source, pages) {
+				const page = AskPage.#page(pages, source.url);
+				const liSource = AskPage.#element("li", "source");
+				liSource.id = `${version}-source-${number}`;
+				const h3Title = AskPage.#element("h3", "");
+				if (page) h3Title.append(AskPage.#element("span", "badge", page.region));
+				h3Title.append(page ? page.title : source.url);
+				liSource.append(h3Title);
+				liSource.append(AskPage.#element("p", "", source.text));
+				const aPage = AskPage.#element("a", "", source.section ? "Open the section" : "Open the page");
+				aPage.href = source.section || source.url;
+				aPage.target = "_blank";
+				aPage.rel = "noopener";
+				liSource.append(aPage);
+				return liSource;
+			}
+
+			static #page(pages, url) {
+				if (pages[url]) return pages[url];
+				const match = Object.keys(pages).find(prefix => url.startsWith(`${prefix}/`));
+				return match ? pages[match] : null;
+			}
+
+			static #column(version, children) {
+				const sectionColumn = AskPage.#element("section", "column");
+				sectionColumn.append(AskPage.#element("h2", "", AskPage.#names[version]), ...children);
+				return sectionColumn;
+			}
+
+			static #state(kind, text) {
+				return AskPage.#element("p", `state ${kind}`, text);
+			}
+
+			static #element(tag, classes, text) {
+				const element = document.createElement(tag);
+				if (classes) element.className = classes;
+				if (text !== undefined) element.textContent = text;
+				return element;
+			}
+		}
+
+		AskPage.main();
+	</script>
+</body>
+</html>

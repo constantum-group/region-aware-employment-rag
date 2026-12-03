@@ -1,4 +1,4 @@
-.PHONY: install test lint ingest costs validate-questions spot-check check-frozen chunk run score index ask eval
+.PHONY: install test lint ingest costs validate-questions spot-check check-frozen chunk run score index ask app eval
 
 # Shortcuts for people who use make. The check for every machine is
 # `uv run --locked python tools/check.py <level>` (D-new-ci-08); make is not needed.
@@ -69,6 +69,11 @@ index:
 # Example: make ask QUESTION="How long is my rest break?" REGION=NI VERSION=baseline
 ask:
 	uv run --locked ragdemo ask "$(QUESTION)" $(if $(REGION),--region $(REGION)) --version $(VERSION)
+
+# Start the local API and the ask page; uvicorn prints the URL http://127.0.0.1:8000
+# (ARCHITECTURE.md §2.25). Only on 127.0.0.1 (PLAN.md R-15). Each question makes real API calls.
+app:
+	uv run --locked uvicorn ragdemo.app:create --factory --host 127.0.0.1
 
 # The targets below are added in later milestones. Until then they stop with an error.
 

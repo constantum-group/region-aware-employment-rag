@@ -44,3 +44,17 @@ make ask QUESTION="I work in Belfast. How long is my rest break?" REGION=NI VERS
 ```
 
 Before the first answer of a version, make its index one time: `make chunk VERSION=<version>`, then `make index VERSION=<version>`. The index needs `OPENAI_API_KEY`, and the answer needs `OPENAI_API_KEY` and `ANTHROPIC_API_KEY` in `.env`.
+
+## HTTP (the local app)
+
+`make app` starts the API and the ask page on `http://127.0.0.1:8000` (`ARCHITECTURE.md` §2.25). `POST /ask` gives the `answer()` result above as JSON:
+
+```bash
+curl -X POST http://127.0.0.1:8000/ask -H "Content-Type: application/json" -d '{"question": "I work in Belfast. How long is my rest break?", "region": "NI", "version": "baseline"}'
+```
+
+| Status | Meaning |
+|---|---|
+| 200 | The 7 keys of the result. |
+| 422 | A wrong input. `detail` is the `AnswerInputError` text, or a list of the problems of the request body. |
+| 502 | An error of the pipeline or of the model API. `detail` gives the module and the cause. There is no retry. |
