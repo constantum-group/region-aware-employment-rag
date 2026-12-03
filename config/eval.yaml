@@ -1,0 +1,2 @@
+# Evaluation parameters: the same for each pipeline version. Reasons: ARCHITECTURE.md §5.4.
+section_hit_min_chars: 200  # about 2 sentences; a gold section that is shorter must be in the chunk completely (ARCHITECTURE.md §2.17)
