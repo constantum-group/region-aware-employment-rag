@@ -22,6 +22,9 @@ BASELINE = {
     "judge_model": "gpt-6-luna",
     "judge_effort": "medium",
     "judge_max_tokens": 2048,
+    "embedding_batch_size": 100,
+    "api_max_retries": 0,
+    "api_timeout_seconds": 120,
 }
 
 
@@ -91,6 +94,9 @@ def test_unknown_key_fails(tmp_path, fake_keys, no_env_file):
         ("chunk_overlap_tokens", 1000),
         ("answer_effort", "none"),
         ("judge_max_tokens", -1),
+        ("embedding_batch_size", 0),
+        ("api_max_retries", 2),
+        ("api_timeout_seconds", 0),
     ],
 )
 def test_wrong_value_fails(tmp_path, fake_keys, no_env_file, key, value):

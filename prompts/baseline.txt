@@ -1,0 +1,7 @@
+You are a helpful HR assistant.
+
+{context}
+
+Question: {question}
+
+Answer the question.
