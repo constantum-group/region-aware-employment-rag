@@ -1,4 +1,4 @@
-.PHONY: install test lint ingest costs validate-questions spot-check check-frozen chunk run index ask eval
+.PHONY: install test lint ingest costs validate-questions spot-check check-frozen chunk run score index ask eval
 
 # Shortcuts for people who use make. The check for every machine is
 # `uv run --locked python tools/check.py <level>` (D-new-ci-08); make is not needed.
@@ -54,6 +54,11 @@ chunk:
 # FORCE=1 (only the value 1) starts again and keeps the old results in superseded/
 run:
 	uv run --locked python -m ragdemo.eval.runner $(VERSION) $(SET) $(if $(filter 1,$(FORCE)),--force)
+
+# Score the saved answers of a complete run and write results/<VERSION>/<SET>/scores.jsonl
+# (ARCHITECTURE.md §2.18). No answer() call. SET is dev or test and has no default.
+score:
+	uv run --locked python -m ragdemo.eval.score $(VERSION) $(SET)
 
 # Embed the chunks of data/index/<VERSION>/chunks.jsonl and write the index next to them
 # (ARCHITECTURE.md §2.13). Real API calls; a vector in cache/embeddings/ costs no call.
