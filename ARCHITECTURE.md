@@ -1,6 +1,6 @@
 # ARCHITECTURE
 
-Change this file in the same commit as the code that it describes. Status: the skeleton, the settings loader, the shared helpers, the raw page store, the topic list reader, the page fetcher, the page parser, the corpus manifest writer, the call log, the question set validator, the freeze check, the baseline chunker and the `answer()` contract (§2.2) exist. `corpus-v1` is the frozen corpus (§7). Other modules are planned.
+Change this file in the same commit as the code that it describes. Status: the skeleton, the settings loader, the shared helpers, the raw page store, the topic list reader, the page fetcher, the page parser, the corpus manifest writer, the call log, the question set validator, the freeze check, the baseline chunker, the `answer()` contract (§2.2) and the eval runner (§2.12) exist. `corpus-v1` is the frozen corpus (§7). Other modules are planned.
 
 ## 1. Layout
 
@@ -29,7 +29,7 @@ region-aware-employment-rag/
 │   ├── retrieve/      vector, bm25, fusion, rerank, region
 │   ├── generate/      prompts, structured output
 │   ├── pipeline.py    answer()
-│   ├── eval/          questions (§2.8), spot_check (§2.9), frozen (§2.10), runner, metrics, tables, compare
+│   ├── eval/          questions (§2.8), spot_check (§2.9), frozen (§2.10), runner (§2.12), metrics, tables, compare
 │   └── cli.py
 ├── eval/              frozen.sha256, error-analysis.md, ablation.md, judge-check.md
 ├── results/{version}/{set}/   outputs.jsonl, scores.jsonl, table.md, table.csv, run.json
@@ -310,6 +310,38 @@ Card RAG 4.2. Made as an isolated component (RULES.md §6, D-new-chunker-01).
   - The chunker makes no API call.
   - Result on `corpus-v1` [run, contributor's laptop, 2026-12-02]: 44 pages, 82 chunks, 116 to 1,000 tokens (mean 742); 21 pages give one chunk.
 
+### 2.12 Eval runner (`src/ragdemo/eval/runner.py`)
+Card RAG 5.1, D-new-eval-02 (ACCEPTED), D-new-eval-05. It uses only the contract of §2.2.
+- **Command:** `uv run --locked python -m ragdemo.eval.runner VERSION SET [--force]`. The `make` form is `make run VERSION=<version> SET=<dev|test>`. Only `FORCE=1` adds `--force`. `SET` is `dev` or `test`. Wrong arguments print the usage on stderr and give exit code 2, before the run starts. A `RunnerError` gives exit code 1 and a log line. Other errors (for example an API error from `answer()`) are not caught: the run stops with them.
+- **Python interface:** `run(version, set_name, *, force=False, root=REPO_ROOT, results_root=None, answer=None, git=run_git, questions=…, now=…) -> RunSummary`. `answer=None` takes `answer` from `src/ragdemo/pipeline.py` (card RAG 4.6). The tests give the fake pipeline, a fake `git` and a fake question loader.
+- **Steps, in this order:**
+  1. `config/<version>.yaml` must exist.
+  2. On `test`, the version must be `baseline` or `fixed` (R-08).
+  3. The runner gets `answer()`. If `src/ragdemo/pipeline.py` does not exist, it stops: `runner: src/ragdemo/pipeline.py does not exist yet (card RAG 4.6)`.
+  4. It reads the changed files outside `results/` with `git status --porcelain -z --untracked-files=all`. Both paths of a rename or a copy are checked.
+  5. **Test set only** (D-new-eval-02): `check_frozen` (§2.10) must pass. `questions/test.jsonl` must be equal, byte for byte, to `git show test-set-frozen:questions/test.jsonl`. There must be no changed file outside `results/`.
+  6. It reads the questions with `load_questions` (§2.8).
+  7. It makes the run record and compares it with `results/<version>/<set>/run.json` (below).
+  8. For each question in file order that has no line in `outputs.jsonl`: it calls `answer(question, asker_region, version)`, checks the result with `check_result` (§2.2), and appends one line. A `ContractError` stops the run: `runner: <id>: contract: …`. No line is written for that question.
+  9. It writes `finished_at` in `run.json` when the run becomes complete. It logs: `runner: results/<version>/<set>: N questions: N answered now (N of them refused with the exact sentence, USD X), N done before`.
+  
+  Each failure in steps 1 to 6 stops the run before any `answer()` call.
+- **`outputs.jsonl`:** one JSON object for each question: `{"id", "asker_region", "question", "result"}`. `result` is the raw `answer()` result (§2.2). The file is the cache of the runner: a new run does not call `answer()` for a saved id. Before a run, the runner checks each saved line: the correct form, an id of the set, no repeated id, a result that passes `check_result`. A wrong line stops the run with its line number.
+- **`run.json`:** `version`, `set`, `git_commit` (`git rev-parse HEAD`), `changed_files` (step 4, at the start of the run), `config_sha256` (of `config/<version>.yaml`), `questions_sha256` (of `questions/<set>.jsonl`), `started_at`, `finished_at` (`null` until the run is complete), `forced`. Times are UTC.
+- **Rules of a run:**
+  - No `run.json` and no `outputs.jsonl`: a new run.
+  - `outputs.jsonl` with no `run.json`: stop (use `--force`).
+  - A `run.json` with a different version, set, commit, config or question file: stop (use `--force`).
+  - The same version, set, commit, config and question file: the run continues. On `dev`, a complete run continues with no `answer()` call and does not change `finished_at`.
+  - **Test set:** a complete run of the same version stops: `a complete test run exists …; the test set runs one time for each version (R-08); a second run needs --force`.
+  - `--force`: the old `outputs.jsonl`, then the old `run.json`, move to `results/<version>/<set>/superseded/<UTC time>/`. A new run starts with `forced` true. The runner logs each forced run, also with no old results: a WARNING on `test`, INFO on `dev`.
+- **Limits:**
+  - `make run` stops with exit code 1 until `src/ragdemo/pipeline.py` exists (card RAG 4.6). Until then, T-runner-12 runs the dev set end to end with the fake pipeline.
+  - The run record is a local file. A second clone, or a person who deletes `run.json` and `outputs.jsonl`, can run the test set again with no `--force`. Card RAG 6.2 commits `results/<version>/test/` at once after the run; then the git history shows each later run.
+  - `git tag -f test-set-frozen` moves the tag and defeats the tag compare. The tag in the remote repository and the git history show it.
+  - On `dev`, `changed_files` records uncommitted changes, but the runner does not stop for them. A dev run that continues after a change to uncommitted code mixes two code versions. `changed_files` shows this.
+  - The runner needs `git` and the tag `test-set-frozen` in the clone (`git fetch --tags`). Two runs of the same version and set at the same time are not supported. The runner does not score the answers (cards RAG 5.2 to 5.8).
+
 ## 3. Data formats
 
 **Processed page** (`data/processed/{region}/{slug}.json`):
@@ -431,4 +463,4 @@ The `make` targets are optional shortcuts. Each one calls uv directly (D-new-ci-
 | `baseline-v1` | Baseline code, before its test run |
 | `fixed-v1` | Final configuration, before its test run |
 
-The runner refuses a test run when `questions/test.jsonl` does not agree with `eval/frozen.sha256` (`check_frozen`, §2.10). It refuses a second test run of the same version unless forced, and it logs the forced run.
+The runner (§2.12) refuses a test run when `questions/test.jsonl` does not agree with `eval/frozen.sha256` (`check_frozen`, §2.10) or with the file of the tag `test-set-frozen`, or when the working tree has changes outside `results/`. It refuses a second complete test run of the same version unless forced, and it logs the forced run as a WARNING.
