@@ -1,2 +1,7 @@
 # Evaluation parameters: the same for each pipeline version. Reasons: ARCHITECTURE.md §5.4.
 section_hit_min_chars: 200  # about 2 sentences; a gold section that is shorter must be in the chunk completely (ARCHITECTURE.md §2.17)
+judge_model: gpt-6-luna  # D-new-setup-06: other model family than the answer model; one judge for each version (D-new-metrics-02)
+judge_effort: medium  # D-new-setup-10: provider default; replaces temperature 0
+judge_max_tokens: 2048  # D-new-setup-10: a label and a short reason fit; a reply that stops at the limit is an error
+judge_reason_max_chars: 300  # the prompts ask for 200 or fewer; a longer reason shows a reply that does not follow the prompt
+judge_timeout_seconds: 120  # RULES.md section 7: no hidden timeout (the SDK default is 600 s); the same value as api_timeout_seconds

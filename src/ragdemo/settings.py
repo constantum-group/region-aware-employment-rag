@@ -43,9 +43,6 @@ class PipelineConfig(BaseModel):
     answer_model: str = Field(min_length=1)
     answer_effort: Effort
     answer_max_tokens: int = Field(gt=0)
-    judge_model: str = Field(min_length=1)
-    judge_effort: Effort
-    judge_max_tokens: int = Field(gt=0)
     embedding_batch_size: int = Field(gt=0)
     api_max_retries: Literal[0]
     api_timeout_seconds: int = Field(gt=0)
@@ -91,6 +88,16 @@ def load(
         openai_api_key=os.environ["OPENAI_API_KEY"],
         anthropic_api_key=os.environ["ANTHROPIC_API_KEY"],
     )
+
+
+def api_key(name: str, env_file: Path = ENV_FILE) -> str:
+    """One API key from the environment (or `.env`), for a program that has no
+    version config (the judge, ARCHITECTURE.md §2.19)."""
+    load_dotenv(env_file, override=False)
+    value = os.environ.get(name)
+    if not value:
+        raise SettingsError(f"settings: environment variable not set: {name}")
+    return value
 
 
 def load_config(version: str, config_dir: Path = CONFIG_DIR) -> PipelineConfig:

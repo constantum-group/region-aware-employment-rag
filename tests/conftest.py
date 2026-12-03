@@ -1,15 +1,18 @@
 import pytest
 
+from ragdemo.eval.judge_client import JudgeClient
 from ragdemo.index import chunk, embed
 from ragdemo.index.embed import Embedder
 
 
 @pytest.fixture(autouse=True)
-def embedding_cache(request, tmp_path, monkeypatch):
-    """A unit test writes embedding vectors to its own temporary folder, not to
-    `cache/embeddings/`. A model test uses the real cache."""
+def unit_test_caches(request, tmp_path, monkeypatch):
+    """A unit test writes embedding vectors and judge replies to its own temporary
+    folder, not to `cache/embeddings/` and `cache/judge/`. A model test uses the
+    real caches."""
     if request.node.get_closest_marker("model") is None:
         monkeypatch.setattr(Embedder, "FOLDER", tmp_path / "embedding-cache")
+        monkeypatch.setattr(JudgeClient, "FOLDER", tmp_path / "judge-cache")
 
 
 @pytest.fixture(scope="session", autouse=True)

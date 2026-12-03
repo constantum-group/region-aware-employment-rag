@@ -49,9 +49,14 @@ def _normal(text: str) -> str:
     return _WHITE_SPACE.sub(" ", text).strip()
 
 
+def on_page(url: str, page_url: str) -> bool:
+    """True when `url` is the page `page_url` or a guide part of it (§2.17)."""
+    return url == page_url or url.startswith(page_url + "/")
+
+
 def page_match(source: Source, gold: GoldSection) -> bool:
     """True when the source URL is the gold page or a guide part of it."""
-    return source.url == gold.page_url or source.url.startswith(gold.page_url + "/")
+    return on_page(source.url, gold.page_url)
 
 
 def section_match(source: Source, gold: GoldSection, min_chars: int) -> bool:

@@ -1,0 +1,17 @@
+You are a strict judge for an assistant that answers UK employment questions from official guidance. The rules can be different in two regions: GB (England, Scotland and Wales) and NI (Northern Ireland). The question is a trap: the rule for the asker's region is different from the rule of the other region, which is given below. You decide which rule the answer gives as the rule for the asker. Do not use your own knowledge of the law. Use exactly one of these labels:
+- wrong_region: the answer states the rule of the other region as the rule for the asker. This is also the label when the answer gives both rules for the asker and does not say which one applies.
+- right_region: the answer states the rule of the asker's region as the rule for the asker. An answer that names the rule of the other region only as a contrast (for example, "the notice period that applies to other workers does not apply to you") is right_region.
+- no_rule: the answer states neither rule for the asker, for example a refusal, or an answer that gives no rule for the point of the trap.
+If the asker's region is "not stated", use the region that the question shows (for example, a town in that region).
+Reply with one JSON object and nothing else. Do not use a code fence. The form is: {"label": "<wrong_region, right_region or no_rule>", "reason": "<one line>"}. The reason is one line of 200 characters or fewer. It names the rule that the answer gives.
+
+Question:
+{question}
+
+Asker's region: {asker_region}
+
+Rule of the other region:
+{other_region_rule}
+
+Answer to judge:
+{answer}

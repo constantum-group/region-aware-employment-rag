@@ -24,12 +24,14 @@ The contributor approves each test list before Claude writes the entries. Approv
 | T-settings-03 | Settings contract: unknown version | `load("fix9")` | `SettingsError` that names `fix9` | unit |
 | T-settings-04 | Settings contract: missing key | Config without `top_k` | `SettingsError` that names `top_k` | unit |
 | T-settings-05 | Settings contract: unknown key | Config with `temperature: 0` | `SettingsError` that names `temperature` | unit |
-| T-settings-06 | Settings contract: wrong type or range | `top_k` 0; `chunk_size_tokens` "1000"; overlap 1000; `answer_effort` "none"; `judge_max_tokens` -1; `embedding_batch_size` 0; `api_max_retries` 2 (RULES.md §7); `api_timeout_seconds` 0 | `SettingsError` that names the key, for each input | unit |
+| T-settings-06 | Settings contract: wrong type or range | `top_k` 0; `chunk_size_tokens` "1000"; overlap 1000; `answer_effort` "none"; `answer_max_tokens` -1; `embedding_batch_size` 0; `api_max_retries` 2 (RULES.md §7); `api_timeout_seconds` 0 | `SettingsError` that names the key, for each input | unit |
 | T-settings-07 | Settings contract: API key not set | Each of `OPENAI_API_KEY`, `ANTHROPIC_API_KEY` removed | `SettingsError` that names the variable | unit |
 | T-settings-08 | Startup log; no secrets in logs | `load("baseline")` with fake keys | The log has each `name=value`; no key in the log or in `repr` | unit |
 | T-settings-10 | Settings contract: file not readable as a mapping | `baseline.yaml` with invalid YAML; with a list | `SettingsError` that names `baseline.yaml`, for each input | unit |
 | T-settings-11 | Settings contract: the shell value wins | `OPENAI_API_KEY` in the shell and a different value in `.env` | The settings hold the shell value | unit |
 | T-settings-12 | Settings contract (§2.1): the config without API keys | `load_config("baseline")` with no API key in the environment | The config values equal the §5 table; the log has each `name=value` | unit |
+| T-settings-13 | D-new-metrics-02: the judge settings are not version parameters | A version config with `judge_model` | `SettingsError` that names `judge_model` | unit |
+| T-settings-14 | Settings contract (§2.1): one API key | `api_key("OPENAI_API_KEY")` with the key set; `api_key("ANTHROPIC_API_KEY")` with no key | The key; `SettingsError` `settings: environment variable not set: ANTHROPIC_API_KEY` | unit |
 | T-settings-09 | `.env.example` documents the environment | `.env.example` | Its variables equal `OPENAI_API_KEY` and `ANTHROPIC_API_KEY`, with empty values | unit |
 | T-ci-01 | `check.py` contract: wrong argument (ARCHITECTURE §6.1) | `check.py` with no argument; `wrong`; `unit model` | Exit code 2; the usage message on stderr; no step runs; no `test-results/` folder | unit |
 | T-ci-02 | `check.py` contract: steps and result file | `check.py unit`, `model`, `sim`, `all` with a fake runner and a fixed UTC time | Exit code 0; the commands are ruff check, ruff format `--check`, then pytest with the marker expression of the level (no `-m` for `all`); one file `test-results/<level>-<UTC time>.txt` that holds each step and ends with the exit code line | unit |
@@ -106,7 +108,7 @@ The contributor approves each test list before Claude writes the entries. Approv
 | T-costs-06 | Card RAG 4.7: total spend | No log file; then two calls | 0 calls, USD 0; then 2 calls and the sum of the two costs | unit |
 | T-costs-07 | Call log contract: bad log line | A correct line, then `{"purpose": "answer"}` | `CostsError` `costs: calls.jsonl line 2: not a correct call line` | unit |
 | T-costs-08 | Card RAG 4.7: `make costs` shows the spend so far | The command with one logged call; with an argument; with a missing price file | Exit code 0 and `costs: calls=1, USD 0.000270 (prices checked 2026-12-02)` on stdout; exit code 2 with the usage; exit code 1 | unit |
-| T-costs-09 | RULES.md §6 step 4: integration of the call log with the pipeline config | The real `config/prices.yaml`, `config/baseline.yaml` and `config/fixed.yaml` | The price table loads and has a price for the embedding, answer and judge model of each version | unit |
+| T-costs-09 | RULES.md §6 step 4: integration of the call log with the pipeline config | The real `config/prices.yaml`, `config/baseline.yaml`, `config/fixed.yaml` and `config/eval.yaml` | The price table loads and has a price for the embedding and answer model of each version and for the judge model of `config/eval.yaml` | unit |
 | T-costs-10 | RULES.md §7: each parameter is in the startup log | Make a `CallLog` | The log (logger `ragdemo.costs`, INFO) has the check date and each model with all its prices | unit |
 | T-questions-01 | Question contract (ARCHITECTURE.md §2.8): a correct set loads | A hand-made corpus (3 GB pages, 2 NI pages, manifest, topics) and a `dev.jsonl` with one question of each kind; one `notes` value has the character U+2028 (not escaped) | `load_questions("dev")` gives 4 `Question` objects in file order, with the values of the file; `gold_sources` is a tuple; U+2028 is not a line end | unit |
 | T-questions-02 | Question contract: keys and types are strict | A line with no `notes`; with an extra key; with `answerable` `"true"`; with `asker_region` `"UK"`; a line that is not JSON; an empty line | One `QuestionsError` that names the file; each problem gives its line and its key, or "not valid JSON", or "empty line" | unit |
@@ -200,13 +202,52 @@ The contributor approves each test list before Claude writes the entries. Approv
 | T-hit-09 | Hit contract (§2.17): one rule for each version | A fixed-version chunk with a header and a section key; a chunk with a wrong section key | `section_hit` true for both (the text decides) | unit |
 | T-hit-10 | Hit contract (§2.17) errors, RULES.md §7 | No gold source; `min_chars` 0 and `True`; an empty page URL; an empty section text | `HitError` `hit: <cause>` for each | unit |
 | T-hit-11 | Integration contract test (RULES.md §6 step 4, §2.17) | Each gold source of `questions/dev.jsonl` in `corpus-v1` (`load_corpus`) | The gold source starts with its page URL; a source with that page and text is a page hit and a section hit | unit |
-| T-score-01 | Card RAG 5.4 "Done when": hit@4 and all-sources@4 in `scores.jsonl` (§2.18) | A complete run of 3 questions (single, multi, unanswerable), fake questions and corpus | One line for each question in set order; the hit object of each answerable question; `hit` null for the unanswerable question; summary 3, 2, 2, 2, 1, 0 | unit |
+| T-score-01 | Card RAG 5.4 "Done when": hit@4 and all-sources@4 in `scores.jsonl` (§2.18) | A complete run of 4 questions (single, multi, unanswerable, trap), fake questions, corpus and judge | One line for each question in set order; the hit object of each answerable question; `hit` null for the unanswerable question; hit summary 4, 3, 3, 3, 1, 0 | unit |
 | T-score-02 | Score contract (§2.18): only a complete run | `run.json` with `finished_at` null | `ScoreError` `not complete` | unit |
-| T-score-03 | Score contract (§2.18): the ids of the set | `outputs.jsonl` without `d-multi-01` | `ScoreError` that names `d-multi-01` as missing | unit |
-| T-score-04 | RULES.md §7, §5.4: a wrong `config/eval.yaml` | `section_hit_min_chars` 0; an extra key; a text value | `ScoreError` `score: config/eval.yaml: <cause>` | unit |
+| T-score-03 | Score contract (§2.18): the ids of the set | `outputs.jsonl` without `d-multi-01` and `d-trap-01` | `ScoreError` that names `d-multi-01` and `d-trap-01` as missing | unit |
+| T-score-04 | RULES.md §7, §5.4: a wrong `config/eval.yaml` | `section_hit_min_chars` 0; an extra key; a text value; `judge_effort` "none"; `judge_reason_max_chars` 0; `judge_timeout_seconds` 0; no `judge_model` | `ScoreError` `score: config/eval.yaml: <cause>` | unit |
 | T-score-05 | Score contract (§2.18): gold sources in the corpus | A corpus without the gold section of `d-single-01` | `ScoreError` `score: d-single-01: gold source …` | unit |
 | T-score-06 | Score contract (§2.18): arguments | No argument; one argument; set `train` | Exit code 2 and the usage on stderr | unit |
 | T-score-07 | RULES.md §7, score contract (§2.18): no outputs file | A complete `run.json` and no `outputs.jsonl` | `ScoreError` `score: <folder>/outputs.jsonl: file not found` | unit |
+| T-score-08 | Cards RAG 5.2, 5.6, 5.7, §2.18: the judge keys of each line | A complete run of 4 questions (single, multi, unanswerable, trap), a fake judge | `refusal` on each line; `correctness` on the 3 answerable lines, null on the unanswerable line; `region` only on the trap line, null on the others; 4 refusal calls, 3 correctness calls, 1 region call | unit |
+| T-score-09 | Judge contract (§2.19): the fields of the judge prompts | The trap question `d-trap-01` (asker NI, `notes` with the GB rule) | Each user text has the question and the answer; correctness has the gold answer and `Asker's region: NI`; region has the `notes` text and `Asker's region: NI` | unit |
+| T-score-10 | Card RAG 5.7: other-region sources of a trap question | A trap question (asker NI) with sources on the NI page, the GB page and a GB guide part | `other_region_sources` 2 on the trap line, null on the other lines; the summary has 2 | unit |
+| T-score-11 | Cards RAG 5.2, 5.6, 5.7: the summary of the judge labels | A fake judge that gives `partial`, `hedged`, `wrong_region` | Correctness partial 3; refusal on unanswerable hedged 1; refusal on answerable hedged 3; region wrong_region 1; each other label 0 | unit |
+| T-score-12 | RULES.md §7, §2.19: a judge reply that breaks the reply format | A judge that replies `not json` | `ScoreError` `score: d-single-01: judge: refusal: …`; no `scores.jsonl` | unit |
+| T-score-13 | RULES.md §7: a missing judge prompt file | No `prompts/judge_region.txt` | `ScoreError` `score: prompts/judge_region.txt: file not found`; no judge call | unit |
+| T-score-14 | RULES.md §7, card RAG 5.7: a trap source that is not on a page of the corpus | A trap source `https://example.org/x` | `ScoreError` `score: d-trap-01: source https://example.org/x …` | unit |
+| T-score-15 | Score contract (§2.18): the cause of a judge error | A judge that replies `[]` | The `ScoreError` has the `JudgeError` as its cause | unit |
+| T-score-16 | Cards RAG 5.2, 5.7, §2.18: the judge log line | A fake judge that gives `partial` and `wrong_region` | The log has `(mean 0.500)` and `(wrong-region rate 1.000)` | unit |
+| T-score-17 | RULES.md §7, §2.18: no judged answer | A run of only the unanswerable question | The log has `(mean none judged)` and `(wrong-region rate none judged)` | unit |
+| T-judge-01 | Judge core (§2.19): each label | Each label of each metric from a fake `complete` | `Judgement(label, reason)` | unit |
+| T-judge-02 | Judge core (§2.19): correctness score | `CORRECTNESS_SCORE` | correct 1.0, partial 0.5, wrong 0.0 | unit |
+| T-judge-03 | Judge core (§2.19): correctness prompt | A test prompt and the correctness inputs | The system text is the first paragraph; the user text has each field filled | unit |
+| T-judge-04 | Judge core (§2.19): refusal prompt | A test prompt and the refusal inputs | The same as T-judge-03 | unit |
+| T-judge-05 | Judge core (§2.19): region prompt | A test prompt and the region inputs | The same as T-judge-03 | unit |
+| T-judge-06 | Judge core (§2.19): no asker region | `asker_region` `None` (correctness, region) | The user text shows `not stated` | unit |
+| T-judge-07 | Judge core (§2.19): braces in an input | An answer with `{question}` and `{}` | The user text has the answer with no change | unit |
+| T-judge-08 | Judge core (§2.19): one call | One judgement of each metric | `complete` is called exactly one time | unit |
+| T-judge-09 | Judge core (§2.19), RULES.md §7: an error of `complete` | A `complete` that raises | The caller gets the same error object | unit |
+| T-judge-10 | Judge core (§2.19): the reply format | Not JSON; code fence; two objects; text after the object; array; string; extra key; missing key; label of a different metric; label with a different case; label not a string; reason not a string, null, empty, only white space, with a new line or a carriage return, of 301 characters | `JudgeError` `judge: correctness: …` for each; one call only | unit |
+| T-judge-11 | Judge core (§2.19): a reply that is not a string | `None` | `JudgeError` `judge: refusal: reply is not a string` | unit |
+| T-judge-12 | Judge core (§2.19): the reason limit | A reason of exactly 300 characters | Accepted | unit |
+| T-judge-13 | Judge core (§2.19): white space around the reply | White space and new lines around the JSON object | Accepted | unit |
+| T-judge-14 | Judge core (§2.19): the argument `judge_reason_max_chars` | Limit 10; reasons of 10 and 11 characters | 10 is accepted; 11 is a `JudgeError` | unit |
+| T-judge-15 | Judge core (§2.19): the reply in an error text | A wrong reply of 300 characters | The error text has the first 200 characters of the reply and no more | unit |
+| T-judge-16 | Judge core (§2.19): empty inputs | Each input text empty or only white space, for each metric | `JudgeError` `judge: <metric>: input <name> …`; no call | unit |
+| T-judge-17 | Judge core (§2.19): asker region | `gb`, `UK`, `""`, `EN`, `1` | `JudgeError` `judge: <metric>: asker_region …`; no call | unit |
+| T-judge-18 | Judge core (§2.19): the prompt form | No empty line; empty system prompt; empty template; missing field; unknown field; positional, attribute or index field; format spec; conversion; unbalanced brace; open brace | `JudgeError` `judge: refusal: prompt …`; no call | unit |
+| T-judge-19 | Judge core (§2.19): a field of a different metric | Each prompt with the extra field `{notes}` | `JudgeError` `judge: <metric>: prompt has fields …`; no call | unit |
+| T-judge-20 | Judge core (§2.19): the prompt files | `prompts/judge_correctness.txt`, `judge_refusal.txt`, `judge_region.txt` | Each has the prompt form, names each label of its metric, asks for the JSON reply with no code fence, and fills each input into the user text | unit |
+| T-judge-21 | Integration contract test (RULES.md §6 step 4, §2.19) | Each question of `questions/dev.jsonl`, `config/eval.yaml`, the three files of `prompts/`, a fake judge | The judge core accepts each input; refusal for each question, correctness for each answerable question, region (with the `notes` text) for each trap question | unit |
+| T-judgeclient-01 | Judge client (§2.19), D-new-setup-10: the request | `complete("SYSTEM", "USER")` with a fake OpenAI client | One Responses API request: `judge_model`, `instructions` the system text, `input` the user text, `reasoning.effort` `judge_effort`, `max_output_tokens` `judge_max_tokens`, no `temperature`; one `judge` call log line; the reply text | unit |
+| T-judgeclient-02 | RULES.md §7, D-new-libraries-06: no retry, a timeout | `JudgeClient.connect` | The OpenAI client has `max_retries` 0 and `timeout` `judge_timeout_seconds` (120) | unit |
+| T-judgeclient-03 | R-14, §2.19: the reply cache | The same prompt two times | The same reply; one API request and one call log line | unit |
+| T-judgeclient-04 | §2.19: the cache key | A different model, effort, system text or user text | A different cache file | unit |
+| T-judgeclient-05 | D-new-setup-10, RULES.md §7: a reply that is not complete | Status `incomplete` | `JudgeClientError` with the status; one call log line; no cache file | unit |
+| T-judgeclient-06 | RULES.md §7: a reply with no text | Reply text of white space only | `JudgeClientError` `judge_client: the reply has no text`; no cache file | unit |
+| T-judgeclient-07 | RULES.md §7: an API error | A request that raises | The same error object; no call log line; no cache file | unit |
+| T-judgeclient-08 | Card RAG 5.6, §2.19: one real judge call | `judge_refusal` with `prompts/judge_refusal.txt` and the exact refusal text as the answer | The label `refused`; one API call or one cache hit | model |
 
 Approved: 2026-11-27 (T-ci-01, T-ci-02, T-ci-03 for `check.sh`, L-ci-01, L-ci-02). Approved: 2026-11-28 (owner; T-ci-01 to T-ci-03 changed for `tools/check.py`, T-ci-04, T-ci-05, L-ci-01 changed, L-ci-03).
 

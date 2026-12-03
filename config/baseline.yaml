@@ -6,9 +6,6 @@ embedding_model: text-embedding-3-small  # D-new-setup-06: low cost, no shutdown
 answer_model: claude-haiku-5-5  # D-new-setup-06: pinned snapshot, lowest cost
 answer_effort: medium  # D-new-setup-10: provider default; replaces temperature 0
 answer_max_tokens: 4096  # D-new-setup-10: thinking counts toward the limit
-judge_model: gpt-6-luna  # D-new-setup-06: other model family than the answer model
-judge_effort: medium  # D-new-setup-10: provider default
-judge_max_tokens: 2048  # D-new-setup-10: a label and a short reason fit
 embedding_batch_size: 100  # the 82 baseline chunks go in 1 request; below the OpenAI limit of 2,048 inputs for each request
 api_max_retries: 0  # RULES.md section 7 and D-new-libraries-06: no automatic retry of a model API call
 api_timeout_seconds: 120  # RULES.md section 7: no hidden timeout (the SDK default is 600 s); 1 answer of 4,096 tokens ends well before it
