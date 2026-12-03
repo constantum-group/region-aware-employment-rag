@@ -1,0 +1,372 @@
+"""The eval runner: run each question of a set through `answer()` and save the raw
+results (card RAG 5.1, brief §5.7).
+
+Usage: uv run --locked python -m ragdemo.eval.runner VERSION SET [--force]
+
+The results go to `results/<version>/<set>/outputs.jsonl`, one line for each
+question, and the run record to `results/<version>/<set>/run.json`. A run continues
+where it stopped. Before a run on the test set, the runner checks that the test set
+is the frozen one and refuses a second complete run of the same version (R-08,
+D-new-eval-02). The contract is in ARCHITECTURE.md §2.12.
+"""
+
+from __future__ import annotations
+
+import importlib
+import importlib.util
+import json
+import logging
+import subprocess
+import sys
+from collections.abc import Callable
+from datetime import UTC, datetime
+from pathlib import Path
+from typing import NamedTuple
+
+from pydantic import BaseModel, ConfigDict, ValidationError
+
+from ragdemo.command import ERROR_EXIT_CODE, USAGE_EXIT_CODE
+from ragdemo.contract import AnswerFunction, ContractError, check_result
+from ragdemo.eval.frozen import TEST_FILE, FrozenError, check_frozen
+from ragdemo.eval.questions import (
+    SETS,
+    Question,
+    QuestionsError,
+    SetName,
+    load_questions,
+)
+from ragdemo.files import REPO_ROOT, problems, sha256, write_atomic
+from ragdemo.ingest.raw import Region
+
+logger = logging.getLogger(__name__)
+
+FROZEN_TAG = "test-set-frozen"
+# R-08: the test set runs one time for the baseline and one time for the fixed
+# version. No other version runs on it.
+TEST_VERSIONS = ("baseline", "fixed")
+PIPELINE_MODULE = "ragdemo.pipeline"
+RESULTS_FOLDER = "results"
+OUTPUTS_FILE = "outputs.jsonl"
+RUN_FILE = "run.json"
+SUPERSEDED_FOLDER = "superseded"
+USAGE = (
+    "usage: uv run --locked python -m ragdemo.eval.runner VERSION SET [--force]"
+    " (SET is dev or test)"
+)
+
+# git(arguments, root) -> stdout. It raises RunnerError when git fails.
+GitFunction = Callable[[list[str], Path], bytes]
+QuestionLoader = Callable[[str, Path], list[Question]]
+
+
+class RunnerError(Exception):
+    """The runner cannot start or continue a run. The text starts with `runner: `
+    and gives the cause."""
+
+
+class RunRecord(BaseModel):
+    """The record of one run (`run.json`)."""
+
+    model_config = ConfigDict(extra="forbid", strict=True)
+
+    version: str
+    set: SetName
+    git_commit: str
+    changed_files: list[str]
+    config_sha256: str
+    questions_sha256: str
+    started_at: datetime
+    finished_at: datetime | None
+    forced: bool
+
+
+class OutputLine(BaseModel):
+    """One line of `outputs.jsonl`: the question and the raw `answer()` result."""
+
+    model_config = ConfigDict(extra="forbid", strict=True)
+
+    id: str
+    asker_region: Region | None
+    question: str
+    result: dict
+
+
+class RunSummary(NamedTuple):
+    questions: int
+    answered_now: int
+    done_before: int
+    refused_now: int
+    cost_usd_now: float
+
+
+def run_git(arguments: list[str], root: Path) -> bytes:
+    """Run git in `root` and return its stdout. A non-zero exit raises RunnerError."""
+    completed = subprocess.run(
+        ["git", *arguments], cwd=root, capture_output=True, check=False
+    )
+    if completed.returncode != 0:
+        error_text = completed.stderr.decode("utf-8", "replace").strip()
+        raise RunnerError(f"runner: git {' '.join(arguments)}: {error_text}")
+    return completed.stdout
+
+
+def pipeline_answer() -> AnswerFunction:
+    """The real `answer()` of `src/ragdemo/pipeline.py` (card RAG 4.6)."""
+    if importlib.util.find_spec(PIPELINE_MODULE) is None:
+        raise RunnerError(
+            "runner: src/ragdemo/pipeline.py does not exist yet (card RAG 4.6)"
+        )
+    return importlib.import_module(PIPELINE_MODULE).answer
+
+
+def changed_files(root: Path, git: GitFunction) -> list[str]:
+    """The paths that `git status` shows as changed or new, outside `results/`.
+
+    It uses the NUL-separated form, so a path with a space or a non-ASCII
+    character is not quoted, and both paths of a rename or a copy are checked.
+    """
+    output = git(["status", "--porcelain", "-z", "--untracked-files=all"], root)
+    entries = output.decode("utf-8", "replace").split("\0")
+    paths: list[str] = []
+    index = 0
+    while index < len(entries) and entries[index]:
+        entry = entries[index]
+        paths.append(entry[3:])
+        if entry[0] in "RC":
+            index += 1
+            paths.append(entries[index])
+        index += 1
+    return [path for path in paths if not path.startswith(f"{RESULTS_FOLDER}/")]
+
+
+def _load_questions(set_name: str, root: Path) -> list[Question]:
+    return load_questions(set_name, root=root)
+
+
+def run(
+    version: str,
+    set_name: str,
+    *,
+    force: bool = False,
+    root: Path = REPO_ROOT,
+    results_root: Path | None = None,
+    answer: AnswerFunction | None = None,
+    git: GitFunction = run_git,
+    questions: QuestionLoader = _load_questions,
+    now: Callable[[], datetime] = lambda: datetime.now(UTC),
+) -> RunSummary:
+    """Run each question of `set_name` that has no saved result through `answer()`.
+
+    `root` holds `config/`, `questions/` and `eval/`. The results go under
+    `results_root` (default: `root/results`).
+    """
+    if set_name not in SETS:
+        raise RunnerError(f"runner: unknown set {set_name!r} (dev or test)")
+    config_path = root / "config" / f"{version}.yaml"
+    if not version or "/" in version or "\\" in version or not config_path.is_file():
+        raise RunnerError(
+            f"runner: no config for version {version!r} (config/{version}.yaml)"
+        )
+    if set_name == "test" and version not in TEST_VERSIONS:
+        raise RunnerError(
+            f"runner: version {version!r} cannot run on the test set; only "
+            f"{', '.join(TEST_VERSIONS)} run on it (R-08)"
+        )
+    answer_function = pipeline_answer() if answer is None else answer
+    changed = changed_files(root, git)
+    if set_name == "test":
+        _check_test_set(root, git, changed)
+    try:
+        question_list = questions(set_name, root)
+    except QuestionsError as cause:
+        raise RunnerError(f"runner: {cause}") from cause
+
+    run_dir = (results_root or root / RESULTS_FOLDER) / version / set_name
+    label = f"{RESULTS_FOLDER}/{version}/{set_name}"
+    current = RunRecord(
+        version=version,
+        set=set_name,
+        git_commit=git(["rev-parse", "HEAD"], root).decode("ascii").strip(),
+        changed_files=changed,
+        config_sha256=sha256(config_path.read_bytes()),
+        questions_sha256=sha256(
+            (root / "questions" / f"{set_name}.jsonl").read_bytes()
+        ),
+        started_at=now(),
+        finished_at=None,
+        forced=force,
+    )
+    record = _start_record(run_dir, label, current, force, now)
+    done = _read_outputs(run_dir / OUTPUTS_FILE, label, question_list)
+
+    answered = refused = 0
+    cost = 0.0
+    with (run_dir / OUTPUTS_FILE).open("a", encoding="utf-8", newline="\n") as file:
+        for question in question_list:
+            if question.id in done:
+                continue
+            raw = answer_function(question.question, question.asker_region, version)
+            try:
+                result = check_result(raw)
+            except ContractError as cause:
+                raise RunnerError(f"runner: {question.id}: {cause}") from cause
+            line = OutputLine(
+                id=question.id,
+                asker_region=question.asker_region,
+                question=question.question,
+                result=raw,
+            )
+            file.write(json.dumps(line.model_dump(), ensure_ascii=False) + "\n")
+            file.flush()
+            answered += 1
+            refused += result.refused
+            cost += result.cost_usd
+
+    if record.finished_at is None:
+        finished = record.model_copy(update={"finished_at": now()})
+        data = (finished.model_dump_json(indent=2) + "\n").encode()
+        write_atomic(run_dir / RUN_FILE, data)
+    summary = RunSummary(
+        len(question_list), answered, len(question_list) - answered, refused, cost
+    )
+    logger.info(
+        "runner: %s: %d questions: %d answered now (%d of them refused with the "
+        "exact sentence, USD %.6f), %d done before",
+        label,
+        summary.questions,
+        summary.answered_now,
+        summary.refused_now,
+        summary.cost_usd_now,
+        summary.done_before,
+    )
+    return summary
+
+
+def _check_test_set(root: Path, git: GitFunction, changed: list[str]) -> None:
+    """Stop unless the test set is the frozen one and the working tree is clean
+    outside `results/` (D-new-eval-02)."""
+    try:
+        check_frozen(root)
+    except FrozenError as cause:
+        raise RunnerError(f"runner: {cause}") from cause
+    tagged = git(["show", f"{FROZEN_TAG}:{TEST_FILE.as_posix()}"], root)
+    if (root / TEST_FILE).read_bytes() != tagged:
+        raise RunnerError(
+            f"runner: {TEST_FILE.as_posix()} is not the file of the tag {FROZEN_TAG}"
+        )
+    if changed:
+        raise RunnerError(
+            "runner: a test run needs a clean working tree outside results/; "
+            f"changed: {', '.join(changed)}"
+        )
+
+
+def _start_record(
+    run_dir: Path,
+    label: str,
+    current: RunRecord,
+    force: bool,
+    now: Callable[[], datetime],
+) -> RunRecord:
+    """Return the record of this run, and write it. Refuse a run that the rules do
+    not permit; with `force`, move the old results away first."""
+    record_path = run_dir / RUN_FILE
+    outputs_path = run_dir / OUTPUTS_FILE
+    if force:
+        level = logging.WARNING if current.set == "test" else logging.INFO
+        moved_text = "no old results"
+        if record_path.is_file() or outputs_path.is_file():
+            stamp = now().strftime("%Y%m%dT%H%M%S%fZ")
+            moved = run_dir / SUPERSEDED_FOLDER / stamp
+            moved.mkdir(parents=True)
+            # The outputs move first: after a stop between the two moves, the old
+            # run.json stays and still refuses a second test run.
+            for path in (outputs_path, record_path):
+                if path.is_file():
+                    path.rename(moved / path.name)
+            moved_text = f"the old results are in {label}/{SUPERSEDED_FOLDER}/{stamp}"
+        logger.log(level, "runner: %s: forced new run; %s", label, moved_text)
+    elif record_path.is_file():
+        old = _read_record(record_path, label)
+        keys = ("version", "set", "git_commit", "config_sha256", "questions_sha256")
+        same = all(getattr(old, key) == getattr(current, key) for key in keys)
+        if old.finished_at is not None and current.set == "test":
+            raise RunnerError(
+                f"runner: {label}: a complete test run exists (commit "
+                f"{old.git_commit}, finished {old.finished_at.isoformat()}); "
+                "the test set runs one time for each version (R-08); "
+                "a second run needs --force"
+            )
+        if not same:
+            raise RunnerError(
+                f"runner: {label}: the saved results come from a different version, "
+                "set, commit, config or question file; use --force to start again"
+            )
+        return old
+    elif outputs_path.is_file():
+        raise RunnerError(
+            f"runner: {label}: {OUTPUTS_FILE} exists with no {RUN_FILE}; "
+            "use --force to start again"
+        )
+    run_dir.mkdir(parents=True, exist_ok=True)
+    write_atomic(record_path, (current.model_dump_json(indent=2) + "\n").encode())
+    return current
+
+
+def _read_record(path: Path, label: str) -> RunRecord:
+    try:
+        return RunRecord.model_validate_json(path.read_bytes())
+    except ValidationError as cause:
+        raise RunnerError(
+            f"runner: {label}/{RUN_FILE}: not a correct run record: {problems(cause)}"
+        ) from cause
+
+
+def _read_outputs(path: Path, label: str, question_list: list[Question]) -> set[str]:
+    """The ids that have a saved result. A wrong line stops the run."""
+    if not path.is_file():
+        return set()
+    known = {question.id for question in question_list}
+    done: set[str] = set()
+    lines = path.read_text(encoding="utf-8").split("\n")
+    if lines[-1] == "":
+        lines.pop()
+    for number, text in enumerate(lines, start=1):
+        where = f"runner: {label}/{OUTPUTS_FILE} line {number}"
+        try:
+            line = OutputLine.model_validate_json(text)
+        except ValidationError as cause:
+            raise RunnerError(
+                f"{where}: not a correct line: {problems(cause)}"
+            ) from cause
+        if line.id not in known:
+            raise RunnerError(f"{where}: id {line.id!r} is not in the set")
+        if line.id in done:
+            raise RunnerError(f"{where}: id {line.id!r} is two times in the file")
+        try:
+            check_result(line.result)
+        except ContractError as cause:
+            raise RunnerError(f"{where} ({line.id}): {cause}") from cause
+        done.add(line.id)
+    return done
+
+
+def main(arguments: list[str], **options: object) -> int:
+    """The command. Exit code 0, 1 for an error of the runner, 2 for wrong
+    arguments. `options` go to `run` (the tests give a temporary root)."""
+    force = "--force" in arguments
+    names = [argument for argument in arguments if argument != "--force"]
+    if len(names) != 2 or arguments.count("--force") > 1 or names[1] not in SETS:
+        print(USAGE, file=sys.stderr)
+        return USAGE_EXIT_CODE
+    logging.basicConfig(level=logging.INFO, format="%(levelname)s %(message)s")
+    try:
+        run(names[0], names[1], force=force, **options)
+    except RunnerError as problem:
+        logger.error("%s", problem)
+        return ERROR_EXIT_CODE
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))
