@@ -17,6 +17,8 @@ BASELINE = {
     "chunker": "fixed",
     "chunk_min_tokens": None,
     "region_filter": False,
+    "fusion_candidates": None,
+    "fusion_k": None,
     "top_k": 4,
     "embedding_model": "text-embedding-3-small",
     "answer_model": "claude-haiku-5-5",
@@ -150,6 +152,32 @@ def test_region_filter_needs_sections(tmp_path, fake_keys, no_env_file):
     """T-fix2-08: §5.5: region_filter true with the chunker "fixed" stops with an error that names the key."""
     write_config(tmp_path, "baseline", {**BASELINE, "region_filter": True})
     with pytest.raises(SettingsError, match="region_filter"):
+        load("baseline", config_dir=tmp_path, env_file=no_env_file)
+
+
+def test_fix3a_config(fake_keys, no_env_file):
+    """T-fix3a-07: card RAG 7.3 and D-new-fixes-01: fix3a = fix2 + the top 20 of each search and fusion k 60."""
+    fix2 = load("fix2", env_file=no_env_file).config.model_dump()
+    fix3a = load("fix3a", env_file=no_env_file).config.model_dump()
+    assert {key: value for key, value in fix3a.items() if fix2[key] != value} == {
+        "fusion_candidates": 20,
+        "fusion_k": 60,
+    }
+
+
+@pytest.mark.parametrize(
+    "changes",
+    [
+        {"fusion_candidates": 20},
+        {"fusion_k": 60},
+        {"fusion_candidates": 3, "fusion_k": 60},
+        {"fusion_candidates": 20, "fusion_k": 0},
+    ],
+)
+def test_fusion_values_fail(tmp_path, fake_keys, no_env_file, changes):
+    """T-fix3a-08: §5.5: fusion_candidates and fusion_k are both numbers or both null; the candidates are at least top_k; k is above 0."""
+    write_config(tmp_path, "baseline", {**BASELINE, **changes})
+    with pytest.raises(SettingsError, match="fusion"):
         load("baseline", config_dir=tmp_path, env_file=no_env_file)
 
 

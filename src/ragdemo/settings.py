@@ -41,6 +41,8 @@ class PipelineConfig(BaseModel):
     chunker: Literal["fixed", "sections"]
     chunk_min_tokens: int | None = Field(gt=0)
     region_filter: bool
+    fusion_candidates: int | None = Field(gt=0)
+    fusion_k: int | None = Field(gt=0)
     top_k: int = Field(gt=0)
     embedding_model: str = Field(min_length=1)
     answer_model: str = Field(min_length=1)
@@ -73,6 +75,17 @@ class PipelineConfig(BaseModel):
             raise ValueError(
                 "region_filter needs chunker 'sections' (only its chunks have a region)"
             )
+        return self
+
+    @model_validator(mode="after")
+    def _fusion_values_together(self) -> PipelineConfig:
+        if (self.fusion_candidates is None) != (self.fusion_k is None):
+            raise ValueError(
+                "fusion_candidates and fusion_k must both be numbers (hybrid search) "
+                "or both be null"
+            )
+        if self.fusion_candidates is not None and self.fusion_candidates < self.top_k:
+            raise ValueError("fusion_candidates must not be smaller than top_k")
         return self
 
 

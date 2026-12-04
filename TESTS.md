@@ -277,6 +277,15 @@ The contributor approves each test list before Claude writes the entries. Approv
 | T-fix2-07 | Card RAG 7.2, D-new-fixes-01: fix2 = fix1 + the filter | `load("fix1")`, `load("fix2")` | The only difference is `region_filter` `true` | unit |
 | T-fix2-08 | §5.5: the filter needs section chunks | The baseline config with `region_filter: true` | `SettingsError` that names `region_filter` | unit |
 | T-fix2-09 | Card RAG 7.2 "Done when": the fix2 dev run | `make index VERSION=fix2`, `make run VERSION=fix2 SET=dev`, `make score VERSION=fix2 SET=dev` (owner, with the API keys) | 15 answers that pass `check_result`; each source of an asker with a region is a page of that region; the wrong-region rate and its delta to fix1 in `eval/ablation.md` | model |
+| T-fix3a-01 | Card RAG 7.3, D-new-fixes-01: fix3a uses the hybrid search | `check_answer_function(answer, "fix3a")` with fake clients; asker NI | 5 checked answers; only the NI source | unit |
+| T-fix3a-02 | D-new-libraries-02 weak point and owner note: the FTS5 query | A question; a question with quotes; hyphens and the words AND, NEAR, OR; "?!" | Each word in quotes joined with OR, each word one time; no query for "?!" | unit |
+| T-fix3a-03 | Card RAG 7.3 "BM25 index over the same chunks" | 5 chunks: a Sunday question; "rest break" with `NI` and with no region; "?!"; count 1 | The Sunday chunk first; only the NI rest break chunk; both rest break chunks; no row; one row | unit |
+| T-fix3a-04 | §2.32: a keyword filter on baseline chunks | `search("rest", 4, "GB")` on chunks with no region | `KeywordError` `keyword: a region filter needs chunks with a region` | unit |
+| T-fix3a-05 | Card RAG 7.3 "reciprocal rank fusion (k=60)" | 5 chunks, a Sunday question, count 3 | The 3 chunks with the highest sum of `1 / (60 + rank)` of the vector list and the keyword list, in that order, with those scores and sections; the call of the question embedding | unit |
+| T-fix3a-06 | Card RAG 7.3 "keep region filter" | "rest break" with `NI` | Only the 2 NI chunks | unit |
+| T-fix3a-07 | Card RAG 7.3, D-new-fixes-01: fix3a = fix2 + fusion | `load("fix2")`, `load("fix3a")` | The only differences are `fusion_candidates` 20 and `fusion_k` 60 | unit |
+| T-fix3a-08 | §5.5: the fusion values | Only `fusion_candidates`; only `fusion_k`; candidates 3 (below `top_k` 4); `fusion_k` 0 | `SettingsError` that names the fusion value | unit |
+| T-fix3a-09 | Card RAG 7.3 "Done when": the fix3a dev run | `make index VERSION=fix3a`, `make run VERSION=fix3a SET=dev`, `make score VERSION=fix3a SET=dev` (owner, with the API keys) | 15 answers that pass `check_result`; hit@4 and its delta to fix2 in `eval/ablation.md` | model |
 
 Approved: 2026-11-27 (T-ci-01, T-ci-02, T-ci-03 for `check.sh`, L-ci-01, L-ci-02). Approved: 2026-11-28 (owner; T-ci-01 to T-ci-03 changed for `tools/check.py`, T-ci-04, T-ci-05, L-ci-01 changed, L-ci-03).
 

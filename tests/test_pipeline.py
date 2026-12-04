@@ -53,8 +53,8 @@ class FakeBuild:
         log = CallLog(Prices.load(), self.folder / "calls.jsonl")
         embedder = Embedder(FakeOpenAI(), config, log)
         generator = BaselineGenerator(FakeAnthropic(self.text), config, log)
-        return pipeline.Pipeline(
-            VectorRetriever(VectorIndex(chunks, vectors), embedder), generator, config
+        return pipeline.assemble(
+            config, VectorRetriever(VectorIndex(chunks, vectors), embedder), generator
         )
 
 
@@ -172,3 +172,10 @@ def test_fix1_does_not_filter(fake_build):
     result = check_result(pipeline.answer("How long is my break?", "NI", "fix1"))
     assert len(result.sources) == 2
     assert check_answer_function(pipeline.answer, "fix2") == 5
+
+
+def test_fix3a_uses_the_hybrid_search(fake_build):
+    """T-fix3a-01: card RAG 7.3 and D-new-fixes-01: fix3a = fix2 + hybrid search; it passes the contract check and keeps the region filter."""
+    assert check_answer_function(pipeline.answer, "fix3a") == 5
+    result = check_result(pipeline.answer("How long is my break?", "NI", "fix3a"))
+    assert {source.url for source in result.sources} == {URLS[1]}

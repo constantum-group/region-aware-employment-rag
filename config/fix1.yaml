@@ -4,6 +4,8 @@ chunk_overlap_tokens: 0  # chunker "sections" cuts at paragraph borders, with no
 chunker: sections  # card RAG 7.1: one chunk for each h2 or h3 section, with a header
 chunk_min_tokens: 50  # card RAG 7.1: a section below about 2 short sentences joins the next section
 region_filter: false  # the region filter is fix2 (card RAG 7.2)
+fusion_candidates: null  # no hybrid search; fix3a (card RAG 7.3) uses it
+fusion_k: null  # no hybrid search; fix3a (card RAG 7.3) uses it
 top_k: 4  # common default for a first RAG build
 embedding_model: text-embedding-3-small  # D-new-setup-06: low cost, no shutdown announced
 answer_model: claude-haiku-5-5  # D-new-setup-06: pinned snapshot, lowest cost

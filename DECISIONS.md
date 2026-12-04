@@ -217,6 +217,7 @@ IDs: "D-new-<feature>-NN". The ID is permanent; there is no renumbering (owner, 
 - Options: (a) FTS5 (this decision); (b) bm25s 0.3.17 (MIT, needs numpy); (c) tantivy 0.27.0 (MIT); (d) rank-bm25 (rejected: last release 2022).
 - Weak points: `k1` and `b` are fixed. The `MATCH` text has its own query syntax: each term of a question must be quoted, or a question with quotes, hyphens or the words `AND`, `OR`, `NEAR` fails or changes meaning. The SQLite version comes from the Python build, so a different Python can give a different SQLite.
 - Test that can show it is wrong: on the 15 dev questions, compare the recall@20 of FTS5 and bm25s against the gold sections. If bm25s finds the gold section for 2 or more questions that FTS5 does not find, use (b).
+- Test result (card RAG 7.3, 2026-12-04) [run, probe on the contributor's laptop: the fix1 chunks of `corpus-v1` (437), the 12 answerable dev questions, a gold section found when a top-20 chunk holds it by the rule of the section hit metric (§2.17, 200 characters), each gold section of a question found; bm25s 0.3.17 with `k1` 1.2 and `b` 0.75 (the FTS5 values) in a temporary uv environment, not in `uv.lock`]: with no region filter, FTS5 11 of 12, bm25s 12 of 12 (FTS5 does not find a gold section of d-multi-02 in its top 20); with the region filter of fix2, which fix3a uses, both 12 of 12. bm25s finds 1 question more, not 2, so the test does not show (a) wrong. Proposed: keep (a).
 - Reason (owner): ______
 
 ### D-new-libraries-03: Reranker — `claude-haiku-5-5` as the reranker

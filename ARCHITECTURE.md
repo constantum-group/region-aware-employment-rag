@@ -528,6 +528,16 @@ Card RAG 7.2. fix2 = fix1 + this (D-new-fixes-01).
   - The questions of the dev set give `asker_region`, so the dev run tests the parameter path, and the unit tests (T-fix2-03) test the rules. The test set is not used to make the list (R-08, test-set discipline).
   - The filter cannot help an asker in one region whose answer is on a page of the other region. In `corpus-v1`, each page is GB or NI.
 
+### 2.32 Hybrid search, fix3a (`src/ragdemo/retrieve/keyword.py`, `src/ragdemo/retrieve/hybrid.py`, `config/fix3a.yaml`)
+Card RAG 7.3. fix3a = fix2 + this (D-new-fixes-01). Keyword search: SQLite FTS5 of the Python standard library (D-new-libraries-02, PROPOSED; the test result is in the decision).
+- **Selection:** `fusion_candidates` and `fusion_k` are numbers (§5.5). `pipeline.assemble(config, vector, generator)` makes the parts that the config selects; `build(version)` and the unit tests both use it.
+- **Keyword index:** `KeywordIndex(chunks)` makes an FTS5 table in memory (`text`, `region UNINDEXED`), one row for each chunk, in the order of `chunks.jsonl`. It is made again for each `answer()` call, from the chunks of the vector index (no second file).
+- **Query:** each word of the question (`\w+`, lower case, each word one time) in double quotes, joined with `OR`. So quotes, hyphens and the words `AND`, `OR`, `NEAR` are plain words, and a full question matches the chunks that hold any of its words. A question with no word gives no keyword result.
+- **Keyword search:** `search(question, count, region)`: the `count` rows with the best `bm25()` (FTS5 `k1` 1.2, `b` 0.75), then the row order; only the rows of `region` when it is given.
+- **Fusion:** `HybridRetriever.retrieve(question, count, region)`: the top `fusion_candidates` of the vector search and of the keyword search, both with the region filter of fix2. Each chunk gets the sum of `1 / (fusion_k + rank)` over the lists that hold it (rank 1 is the best). The result is the `count` (`top_k`) chunks with the highest sum, then the chunk order. The `score` of each hit is the fused score. The API calls are the calls of the vector search (the question embedding); the keyword search makes no call.
+- **Errors:** `KeywordError` `keyword: a region filter needs chunks with a region (chunker 'sections')`; `SettingsError` when only one of the two values is a number, or when `fusion_candidates` is smaller than `top_k`.
+- **Limits:** `bm25()` has fixed `k1` and `b`. The SQLite version comes from the Python build (3.53.1 with Python 3.15.2 on the contributor's laptop). The fused score has no meaning across questions; only its order is used.
+
 ## 3. Data formats
 
 **Processed page** (`data/processed/{region}/{slug}.json`):
@@ -583,6 +593,8 @@ Each parameter is in `config/*.yaml`, in this table, and in the startup log.
 | `chunker` | `fixed` | Card RAG 4.2: fixed token windows. fix1 uses `sections` (§5.5). |
 | `chunk_min_tokens` | `null` | Used only by the chunker `sections` (§5.5). |
 | `region_filter` | `false` | The baseline does not use the asker region. fix2 filters by it (§5.5). |
+| `fusion_candidates` | `null` | No hybrid search. fix3a uses it (§5.5). |
+| `fusion_k` | `null` | No hybrid search. fix3a uses it (§5.5). |
 | `top_k` | 4 | Common default for a first RAG build. |
 | `embedding_model` | `text-embedding-3-small` | D-new-setup-06: low cost, no shutdown announced, common first-build choice. |
 | `answer_model` | `claude-haiku-5-5` | D-new-setup-06: pinned snapshot, lowest cost. |
@@ -649,6 +661,8 @@ Each fix version has the values of the version before it, plus the changes in th
 | fix1 | `chunk_overlap_tokens` | 0 | The chunker `sections` cuts at paragraph borders, so it uses no overlap. |
 | fix1 | `chunk_min_tokens` | 50 | Card RAG 7.1 "merge tiny ones": about 2 short sentences. A shorter section gives too little text for a good vector. |
 | fix2 | `region_filter` | `true` | Card RAG 7.2: retrieval only from the pages of the asker region (§2.31). |
+| fix3a | `fusion_candidates` | 20 | Card RAG 7.3: the top 20 of the vector search and the top 20 of the keyword search (§2.32). |
+| fix3a | `fusion_k` | 60 | Card RAG 7.3: the constant of reciprocal rank fusion that its paper uses (Cormack, Clarke and Büttcher, SIGIR 2009). |
 
 ## 6. Commands (`tools/check.py` and `make` targets)
 `install`, `test`, `lint`, `ingest` (fetch, then parse, then manifest), `chunk VERSION=` (§2.11), `index VERSION=`, `ask`, `validate-questions SETS= COMPLETE=` (§2.8), `spot-check` (§2.9), `check-frozen` (§2.10), `run VERSION= SET=`, `score VERSION= SET=` (§2.18), `eval VERSION= SET=`, `compare A= B= SET=`, `costs`, `app`.
