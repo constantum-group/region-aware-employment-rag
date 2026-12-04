@@ -19,6 +19,8 @@ BASELINE = {
     "region_filter": False,
     "fusion_candidates": None,
     "fusion_k": None,
+    "rerank_model": None,
+    "rerank_candidates": None,
     "top_k": 4,
     "embedding_model": "text-embedding-3-small",
     "answer_model": "claude-haiku-5-5",
@@ -178,6 +180,36 @@ def test_fusion_values_fail(tmp_path, fake_keys, no_env_file, changes):
     """T-fix3a-08: §5.5: fusion_candidates and fusion_k are both numbers or both null; the candidates are at least top_k; k is above 0."""
     write_config(tmp_path, "baseline", {**BASELINE, **changes})
     with pytest.raises(SettingsError, match="fusion"):
+        load("baseline", config_dir=tmp_path, env_file=no_env_file)
+
+
+def test_fix3b_configs(fake_keys, no_env_file):
+    """T-fix3b-07: card RAG 7.4 and D-new-fixes-01: fix3b = fix3a + rerank of the top 20 with claude-haiku-5-5; fix3b-top6 = fix3b + top_k 6."""
+    fix3a = load("fix3a", env_file=no_env_file).config.model_dump()
+    fix3b = load("fix3b", env_file=no_env_file).config.model_dump()
+    top6 = load("fix3b-top6", env_file=no_env_file).config.model_dump()
+    assert {key: value for key, value in fix3b.items() if fix3a[key] != value} == {
+        "rerank_model": "claude-haiku-5-5",
+        "rerank_candidates": 20,
+    }
+    assert {key: value for key, value in top6.items() if fix3b[key] != value} == {
+        "top_k": 6
+    }
+
+
+@pytest.mark.parametrize(
+    "changes",
+    [
+        {"rerank_model": "claude-haiku-5-5"},
+        {"rerank_candidates": 20},
+        {"rerank_model": "claude-haiku-5-5", "rerank_candidates": 3},
+        {"rerank_model": "", "rerank_candidates": 20},
+    ],
+)
+def test_rerank_values_fail(tmp_path, fake_keys, no_env_file, changes):
+    """T-fix3b-08: §5.5: rerank_model and rerank_candidates are both set or both null; the candidates are at least top_k; the model name is not empty."""
+    write_config(tmp_path, "baseline", {**BASELINE, **changes})
+    with pytest.raises(SettingsError, match="rerank"):
         load("baseline", config_dir=tmp_path, env_file=no_env_file)
 
 

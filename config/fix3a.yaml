@@ -6,6 +6,8 @@ chunk_min_tokens: 50  # card RAG 7.1: a section below about 2 short sentences jo
 region_filter: true  # card RAG 7.2: retrieval only from the pages of the asker region (parameter, else found in the question)
 fusion_candidates: 20  # card RAG 7.3: the top 20 of the vector search and the top 20 of the keyword search
 fusion_k: 60  # card RAG 7.3: the usual constant of reciprocal rank fusion (Cormack, Clarke and Büttcher, 2009)
+rerank_model: null  # no rerank; fix3b (card RAG 7.4) uses it
+rerank_candidates: null  # no rerank; fix3b (card RAG 7.4) uses it
 top_k: 4  # common default for a first RAG build
 embedding_model: text-embedding-3-small  # D-new-setup-06: low cost, no shutdown announced
 answer_model: claude-haiku-5-5  # D-new-setup-06: pinned snapshot, lowest cost

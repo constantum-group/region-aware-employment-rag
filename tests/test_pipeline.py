@@ -1,6 +1,6 @@
 import numpy as np
 import pytest
-from fake_clients import FakeAnthropic, FakeOpenAI, vector_of
+from fake_clients import FakeAnthropic, FakeOpenAI, reversed_ranking, vector_of
 
 from ragdemo import cli, pipeline
 from ragdemo.contract import REFUSAL_TEXT, check_answer_function, check_result
@@ -52,7 +52,9 @@ class FakeBuild:
         vectors = np.array([vector_of(part.text) for part in chunks], dtype=np.float32)
         log = CallLog(Prices.load(), self.folder / "calls.jsonl")
         embedder = Embedder(FakeOpenAI(), config, log)
-        generator = BaselineGenerator(FakeAnthropic(self.text), config, log)
+        generator = BaselineGenerator(
+            FakeAnthropic(self.text, structured=reversed_ranking), config, log
+        )
         return pipeline.assemble(
             config, VectorRetriever(VectorIndex(chunks, vectors), embedder), generator
         )
@@ -179,3 +181,16 @@ def test_fix3a_uses_the_hybrid_search(fake_build):
     assert check_answer_function(pipeline.answer, "fix3a") == 5
     result = check_result(pipeline.answer("How long is my break?", "NI", "fix3a"))
     assert {source.url for source in result.sources} == {URLS[1]}
+
+
+@pytest.mark.parametrize("version", ["fix3b", "fix3b-top6"])
+def test_fix3b_reranks_the_candidates(fake_build, version):
+    """T-fix3b-06: card RAG 7.4 and D-new-fixes-01: fix3b = fix3a + rerank; the sources are in the order of the reranker, the tokens and the cost include the rerank call (the question vector is in the cache after fix3a), and both variants pass the contract check."""
+    assert check_answer_function(pipeline.answer, version) == 5
+    plain = check_result(pipeline.answer("How long is my break?", None, "fix3a"))
+    reranked = check_result(pipeline.answer("How long is my break?", None, version))
+    assert [source.url for source in reranked.sources] == [
+        source.url for source in reversed(plain.sources)
+    ]
+    assert (plain.tokens, reranked.tokens) == (10 + 1050, 1050 + 1050)
+    assert reranked.cost_usd > plain.cost_usd

@@ -1,0 +1,9 @@
+You rank passages of UK employment guidance by how well they answer a question.
+
+Passages:
+
+{context}
+
+Question: {question}
+
+Rank all the passages, from the passage that helps most to answer the question to the passage that helps least. A passage for the wrong region (GB or NI) helps less than a passage for the region of the question. Give the number of each passage exactly one time.
