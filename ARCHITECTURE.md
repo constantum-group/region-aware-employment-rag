@@ -497,20 +497,21 @@ Cards RAG 9.2 and 9.3. One static HTML file with plain JavaScript and no build s
 ### 2.30 Section chunker, fix1 (`src/ragdemo/index/chunk.py`, `config/fix1.yaml`)
 Card RAG 7.1. The fixes are cumulative: fix2 = fix1 + fix 2, and so on to fix4 (cards RAG 7.2 and 7.6). Section numbers from §2.30 keep away from the sections that the owner's branch adds.
 - **Selection:** `chunker: sections` in the config (§5.5). `chunker: fixed` is the baseline chunker of §2.11, with no change.
-- **Input:** `load_corpus()` (§2.8). Each `CorpusSection` also has `title` (the page title), `heading` and `level` (1 to 3) from `data/processed/`. A level outside 1 to 3 stops the load with `QuestionsError`.
+- **Input:** `load_corpus()` (§2.8). Each `CorpusSection` also has `title` (the page title), `heading`, `level` (1 to 3) and `url` (the section URL, that is the guide part) from `data/processed/`. A level outside 1 to 3 stops the load with `QuestionsError`.
+- **Code:** `SectionChunker(encoding, size, minimum).chunk(page_url, sections)`, with `size` = `chunk_size_tokens` and `minimum` = `chunk_min_tokens`.
 - **Steps for each page, in section order:**
   1. The heading path of each section: the page title, the last h2 heading, the h3 heading. A level 1 section has only the title.
   2. A section with no text is not used.
   3. A section with fewer than `chunk_min_tokens` tokens joins the next section. A small last section joins the group before it.
-  4. The body of a group: the text of the first section; each next section adds an empty line, its heading, a new line and its text.
-  5. A body with more than `chunk_size_tokens` tokens is cut at paragraph borders (an empty line). A paragraph that is too long is cut at line borders. A line that is too long is cut in token windows with no overlap (§2.11). Parts are packed up to `chunk_size_tokens`.
-  6. The text of each chunk is the header `[<region>] <title> › <h2> › <h3>`, an empty line and the part.
-- **Output:** `data/index/fix1/chunks.jsonl`. Each line: `chunk_id` (`<page url>#chunk-NNN`), `url` (the section URL, that is the guide part), `text`, `title`, `section` (the gold-source form `<section url>#<anchor>` of the first section of the group, D-new-parser-11) and `region`. A baseline chunk has no `title`, `section` or `region` key, so the baseline file does not change.
+  4. Each section of a group is split alone: its text (a section after the first of its group starts with its heading and a new line), cut at paragraph borders (an empty line) when it has more than `chunk_size_tokens` tokens. A paragraph that is too long is cut at line borders. A line that is too long is cut in token windows with no overlap (§2.11).
+  5. The pieces of a group are packed in order into parts of at most `chunk_size_tokens` tokens, with an empty line between two pieces.
+  6. The text of each chunk is the header `[<region>] <title> › <h2> › <h3>` of the section that its part starts with, an empty line and the part.
+- **Output:** `data/index/fix1/chunks.jsonl`. Each line: `chunk_id` (`<page url>#chunk-NNN`), `url` (the section URL), `text`, `title`, `section` (the gold-source form `<section url>#<anchor>` of the section that the part starts with, D-new-parser-11) and `region`. A baseline chunk has no `title`, `section` or `region` key, so the baseline file does not change.
 - **Use:** `VectorIndex.search` gives the `section` of each hit, and `answer()` puts it in `sources[].section` (§2.2). A baseline hit gives `""`.
-- **Errors:** `ChunkError` `chunk: <page url>: the page has no text`; `ChunkError` `chunk: <page url>: a section has no title or heading` (only for a `CorpusSection` made without `load_corpus`).
+- **Errors:** `ChunkError` `chunk: <page url>: the page has no text`; `ChunkError` `chunk: <page url>: a section has no title or heading` and `chunk: <page url>: <section> has no section URL` (only for a `CorpusSection` made without `load_corpus`); `ChunkError` `chunk: the chunker 'sections' needs chunk_min_tokens`.
 - **Limits:**
-  - On `corpus-v1`, fix1 gives 437 chunks from 602 sections: 232 GB, 205 NI. The body of each chunk is 500 tokens or fewer; with its header, a chunk is at most 534 tokens [run, 2026-12-04]. D-new-libraries-01 expected more than 602 vectors; the join of small sections gives fewer.
-  - A joined group has the `section` of its first section only. The section hit metric (§2.17) compares texts, not this key, so it is not changed.
+  - On `corpus-v1`, fix1 gives 437 chunks from 602 sections: 232 GB, 205 NI. The body of each chunk is 500 tokens or fewer (at most 498); with its header, a chunk is at most 526 tokens [run, 2026-12-04]. D-new-libraries-01 expected more than 602 vectors; the join of small sections gives fewer.
+  - A part that holds the end of one section and the start of the next has the header and the `section` of the first one. The section hit metric (§2.17) compares texts, not this key, so it is not changed.
   - A part cut from a long paragraph keeps the paragraph separator of the outer level. A line of a cut list can then follow an empty line in place of a line break. No text is lost.
 
 ### 2.31 Region filter, fix2 (`src/ragdemo/retrieve/region.py`, `config/fix2.yaml`)
@@ -520,7 +521,7 @@ Card RAG 7.2. fix2 = fix1 + this (D-new-fixes-01).
   1. the `asker_region` parameter of `answer()` (§2.2), when it is `GB` or `NI`;
   2. else the one region whose place names are in the question (`RegionRules.detect`);
   3. else no region, and the retrieval has no filter.
-- **Rules of `detect`:** whole words. The place names of each region (`RegionRules.PLACES`: the region names and the main towns) are matched in any case. The codes `NI` and `GB` are matched only in upper case. `NI number` and `NI contributions` (National Insurance) are not a region. A question with places of both regions, or with no place, has no region. "Bangor" is not in the list, because there is a Bangor in Northern Ireland and a Bangor in Wales.
+- **Rules of `detect`:** whole words. The place names of each region (`RegionRules.PLACES`: the region names and the main towns) are matched in any case. The codes `NI` and `GB` are matched only in upper case. `NI number` and `NI contributions` (National Insurance) are not a region. A question with places of both regions, or with no place, has no region. "Bangor" and "Newcastle" are not in the list, because there is a Bangor in Northern Ireland and in Wales, and a Newcastle in Northern Ireland (County Down) and in England.
 - **Filter:** `VectorIndex.search(vector, count, region)` keeps only the chunks of `region` (a boolean mask, D-new-libraries-01), then takes the `count` best. With no region, each chunk.
 - **Errors:** `EmbedError` `embed: a region filter needs chunks with a region (chunker 'sections')`; `SettingsError` for `region_filter` with the chunker `fixed`.
 - **Limits:**

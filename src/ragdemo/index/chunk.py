@@ -114,92 +114,122 @@ def heading_paths(page_url: str, sections: Sequence[CorpusSection]) -> list[list
     return paths
 
 
-def split_paragraphs(
-    text: str,
-    encoding: tiktoken.Encoding,
-    size: int,
-    separators: tuple[str, ...] = (Chunk.SEPARATOR, "\n"),
-) -> list[str]:
-    """`text` in parts of at most `size` tokens, cut at paragraph borders. A
-    paragraph longer than `size` is cut at line borders, and a line longer than
-    `size` in token windows with no overlap."""
-    separator, *rest = separators
-    parts: list[str] = []
-    current = ""
-    for paragraph in text.split(separator):
-        if not paragraph:
-            continue
-        pieces = [paragraph]
-        if len(encoding.encode(paragraph)) > size:
-            pieces = (
-                split_paragraphs(paragraph, encoding, size, tuple(rest))
+@dataclass(frozen=True)
+class SectionChunker:
+    """The fix1 chunker (ARCHITECTURE.md §2.30): one chunk for each section, a
+    section below `minimum` tokens joins the next one, and a section above `size`
+    tokens is cut at paragraph borders, then at line borders."""
+
+    encoding: tiktoken.Encoding
+    size: int
+    minimum: int
+
+    def chunk(
+        self, page_url: str, sections: Sequence[tuple[str, CorpusSection]]
+    ) -> list[Chunk]:
+        """The chunks of one page. Each text starts with the header
+        `[<region>] <title> › <h2> › <h3>` of the section that its part starts
+        with."""
+        paths = heading_paths(page_url, [section for _, section in sections])
+        known = [
+            (key, section, path)
+            for (key, section), path in zip(sections, paths, strict=True)
+            if section.text
+        ]
+        if not known:
+            raise ChunkError(f"chunk: {page_url}: the page has no text")
+
+        chunks: list[Chunk] = []
+        for group in self.groups(known):
+            pieces = [
+                (index, piece)
+                for index, (_, section, _) in enumerate(group)
+                for piece in self.split(
+                    section.text if index == 0 else f"{section.heading}\n{section.text}"
+                )
+            ]
+            for index, part in self.pack(pieces, Chunk.SEPARATOR):
+                key, section, path = group[index]
+                if section.url is None:
+                    raise ChunkError(f"chunk: {page_url}: {key} has no section URL")
+                chunks.append(
+                    Chunk(
+                        f"{page_url}#chunk-{len(chunks):03d}",
+                        section.url,
+                        f"[{section.region}] {Chunk.PATH_SEPARATOR.join(path)}"
+                        + Chunk.SEPARATOR
+                        + part,
+                        section.title,
+                        key,
+                        section.region,
+                    )
+                )
+        return chunks
+
+    def groups(
+        self, items: list[tuple[str, CorpusSection, list[str]]]
+    ) -> list[list[tuple[str, CorpusSection, list[str]]]]:
+        """The sections in groups: a section below `minimum` tokens joins the next
+        one; a small last section joins the group before it."""
+        groups: list[list[tuple[str, CorpusSection, list[str]]]] = []
+        pending: list[tuple[str, CorpusSection, list[str]]] = []
+        for item in items:
+            pending.append(item)
+            if self.tokens(item[1].text) >= self.minimum:
+                groups.append(pending)
+                pending = []
+        if pending and groups:
+            groups[-1].extend(pending)
+        elif pending:
+            groups.append(pending)
+        return groups
+
+    def split(
+        self, text: str, separators: tuple[str, ...] = (Chunk.SEPARATOR, "\n")
+    ) -> list[str]:
+        """`text` in parts of at most `size` tokens, cut at paragraph borders. A
+        paragraph longer than `size` is cut at line borders, and a line longer than
+        `size` in token windows with no overlap."""
+        separator, *rest = separators
+        pieces: list[str] = []
+        for paragraph in text.split(separator):
+            if not paragraph:
+                continue
+            if self.tokens(paragraph) <= self.size:
+                pieces.append(paragraph)
+                continue
+            pieces.extend(
+                self.split(paragraph, tuple(rest))
                 if rest
-                else split_text(paragraph, encoding, size, 0)
+                else split_text(paragraph, self.encoding, self.size, 0)
             )
-        for piece in pieces:
-            joined = current + separator + piece if current else piece
-            if current and len(encoding.encode(joined)) > size:
-                parts.append(current)
-                current = piece
+        return [
+            part for _, part in self.pack([(0, piece) for piece in pieces], separator)
+        ]
+
+    def pack(
+        self, pieces: list[tuple[int, str]], separator: str
+    ) -> list[tuple[int, str]]:
+        """The pieces joined with `separator` into parts of at most `size` tokens, in
+        order. Each part keeps the number of its first piece."""
+        parts: list[tuple[int, str]] = []
+        number, current = 0, ""
+        for index, piece in pieces:
+            if not current:
+                number, current = index, piece
+                continue
+            joined = current + separator + piece
+            if self.tokens(joined) > self.size:
+                parts.append((number, current))
+                number, current = index, piece
                 continue
             current = joined
-    if current:
-        parts.append(current)
-    return parts
+        if current:
+            parts.append((number, current))
+        return parts
 
-
-def chunk_sections(
-    page_url: str,
-    sections: Sequence[tuple[str, CorpusSection]],
-    encoding: tiktoken.Encoding,
-    size: int,
-    minimum: int,
-) -> list[Chunk]:
-    """The fix1 chunks of one page (ARCHITECTURE.md §2.30): one chunk for each
-    section, a section below `minimum` tokens joins the next one, a group above
-    `size` tokens is cut at paragraph borders. Each text starts with a header
-    `[<region>] <title> › <h2> › <h3>`."""
-    paths = heading_paths(page_url, [section for _, section in sections])
-    known = [
-        (key, section, path)
-        for (key, section), path in zip(sections, paths, strict=True)
-        if section.text
-    ]
-    if not known:
-        raise ChunkError(f"chunk: {page_url}: the page has no text")
-
-    groups: list[list[tuple[str, CorpusSection, list[str]]]] = []
-    pending: list[tuple[str, CorpusSection, list[str]]] = []
-    for item in known:
-        pending.append(item)
-        if len(encoding.encode(item[1].text)) >= minimum:
-            groups.append(pending)
-            pending = []
-    if pending and groups:
-        groups[-1].extend(pending)
-    elif pending:
-        groups.append(pending)
-
-    chunks: list[Chunk] = []
-    for group in groups:
-        key, first, path = group[0]
-        header = f"[{first.region}] {Chunk.PATH_SEPARATOR.join(path)}"
-        body = Chunk.SEPARATOR.join(
-            [first.text]
-            + [f"{section.heading}\n{section.text}" for _, section, _ in group[1:]]
-        )
-        for part in split_paragraphs(body, encoding, size):
-            chunks.append(
-                Chunk(
-                    f"{page_url}#chunk-{len(chunks):03d}",
-                    key.rpartition("#")[0],
-                    header + Chunk.SEPARATOR + part,
-                    first.title,
-                    key,
-                    first.region,
-                )
-            )
-    return chunks
+    def tokens(self, text: str) -> int:
+        return len(self.encoding.encode(text))
 
 
 def tokenizer(model: str) -> tiktoken.Encoding:
@@ -224,7 +254,7 @@ def run(
         pages.setdefault(section.page_url, []).append((key, section))
 
     encoding = tokenizer(config.embedding_model)
-    if config.chunk_min_tokens is None:
+    if config.chunker == "fixed":
         chunks = [
             part
             for url, sections in pages.items()
@@ -237,16 +267,15 @@ def run(
             )
         ]
     else:
+        if config.chunk_min_tokens is None:
+            raise ChunkError("chunk: the chunker 'sections' needs chunk_min_tokens")
+        chunker = SectionChunker(
+            encoding, config.chunk_size_tokens, config.chunk_min_tokens
+        )
         chunks = [
             part
             for url, sections in pages.items()
-            for part in chunk_sections(
-                url,
-                sections,
-                encoding,
-                config.chunk_size_tokens,
-                config.chunk_min_tokens,
-            )
+            for part in chunker.chunk(url, sections)
         ]
 
     path = index_dir / version / Chunk.FILE
