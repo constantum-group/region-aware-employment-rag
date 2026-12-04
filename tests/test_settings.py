@@ -21,6 +21,7 @@ BASELINE = {
     "fusion_k": None,
     "rerank_model": None,
     "rerank_candidates": None,
+    "prompt": "baseline",
     "top_k": 4,
     "embedding_model": "text-embedding-3-small",
     "answer_model": "claude-haiku-5-5",
@@ -210,6 +211,18 @@ def test_rerank_values_fail(tmp_path, fake_keys, no_env_file, changes):
     """T-fix3b-08: §5.5: rerank_model and rerank_candidates are both set or both null; the candidates are at least top_k; the model name is not empty."""
     write_config(tmp_path, "baseline", {**BASELINE, **changes})
     with pytest.raises(SettingsError, match="rerank"):
+        load("baseline", config_dir=tmp_path, env_file=no_env_file)
+
+
+def test_fix4_config(tmp_path, fake_keys, no_env_file):
+    """T-fix4-07: card RAG 7.5 and D-new-fixes-01: fix4 = fix3b + prompt "grounded"; a prompt name that is not "baseline" or "grounded" stops with an error that names the key."""
+    fix3b = load("fix3b", env_file=no_env_file).config.model_dump()
+    fix4 = load("fix4", env_file=no_env_file).config.model_dump()
+    assert {key: value for key, value in fix4.items() if fix3b[key] != value} == {
+        "prompt": "grounded"
+    }
+    write_config(tmp_path, "baseline", {**BASELINE, "prompt": "fixed"})
+    with pytest.raises(SettingsError, match="prompt"):
         load("baseline", config_dir=tmp_path, env_file=no_env_file)
 
 

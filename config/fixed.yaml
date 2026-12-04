@@ -9,6 +9,7 @@ fusion_candidates: null  # no hybrid search; fix3a (card RAG 7.3) uses it
 fusion_k: null  # no hybrid search; fix3a (card RAG 7.3) uses it
 rerank_model: null  # no rerank; fix3b (card RAG 7.4) uses it
 rerank_candidates: null  # no rerank; fix3b (card RAG 7.4) uses it
+prompt: baseline  # prompts/baseline.txt: no citation and no refusal instruction (R-16); fix4 (card RAG 7.5) uses "grounded"
 top_k: 4  # common default for a first RAG build
 embedding_model: text-embedding-3-small  # D-new-setup-06: low cost, no shutdown announced
 answer_model: claude-haiku-5-5  # D-new-setup-06: pinned snapshot, lowest cost
