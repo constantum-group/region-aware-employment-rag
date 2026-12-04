@@ -319,6 +319,15 @@ IDs: "D-new-<feature>-NN". The ID is permanent; there is no renumbering (owner, 
 - Decision: the API is made in the main project, in the same chat as the page.
 - Reason (owner): the contract of the API is `answer()` (ARCHITECTURE.md §2.2), which has a contract test. The API only changes the result to JSON and the errors to HTTP status codes.
 
+### D-new-metrics-09: A complete dev run of an older commit is reused
+- Status: ACCEPTED 2026-12-04 (owner, session 5 chat: the owner chose the agent's recommendation). Card RAG 5.8. ARCHITECTURE.md §2.12.
+- Facts: `make eval VERSION=baseline SET=dev` stopped on the saved dev run of commit `6d0f592` ("the saved results come from a different version, set, commit, config or question file") [run, `logs/commands/172-make-eval-dev.txt`, 2026-12-04]. The results are committed (D-new-metrics-04), so HEAD is never the commit of a saved run.
+- Decision: on `dev`, a complete run whose `run.json` differs only in `git_commit` is reused (`changed_files` and the times are not compared, as before): no `answer()` call, the old `run.json` stays, one INFO line names the old commit. An incomplete run of another commit, or a change of version, set, config or question file, still stops. The test set rules do not change.
+- Options: (a) this decision; (b) keep the rule and use `make score` and `make table` on a saved run; (c) a new paid run with `FORCE=1` after each commit.
+- Weak points: a code change after the run does not show in the saved answers; the table header gives the commit of the run, not HEAD.
+- Test that can show it is wrong: T-runner-13, or a table whose header commit is not the commit of its answers.
+- Reason (owner): chose (a), 2026-12-04.
+
 ## Easy to reverse
 - D-new-setup-08: `make` is the command entry point. `check.sh` (from the CI setup) calls the `make` targets. Replaced 2026-11-28 by D-new-ci-09.
 - D-new-setup-09: Fact labels are [verified], [reported], [run], [unknown], with a source and a date.

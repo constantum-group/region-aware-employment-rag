@@ -336,6 +336,7 @@ Card RAG 5.1, D-new-eval-02 (ACCEPTED), D-new-eval-05. It uses only the contract
   - No `run.json` and no `outputs.jsonl`: a new run.
   - `outputs.jsonl` with no `run.json`: stop (use `--force`).
   - A `run.json` with a different version, set, commit, config or question file: stop (use `--force`).
+  - **Dev set:** a complete run whose `run.json` differs only in the commit is reused (D-new-metrics-09; `changed_files` and the times are not compared): no `answer()` call, the old `run.json` stays, one INFO line: `runner: <folder>: a complete run of commit <7 characters> exists; no answer() call (use --force for a new run at this commit)`. The table header (§2.21) gives the commit of the run.
   - The same version, set, commit, config and question file: the run continues. On `dev`, a complete run continues with no `answer()` call and does not change `finished_at`.
   - **Test set:** a complete run of the same version stops: `a complete test run exists …; the test set runs one time for each version (R-08); a second run needs --force`.
   - `--force`: the old `outputs.jsonl`, then the old `run.json`, move to `results/<version>/<set>/superseded/<UTC time>/`. A new run starts with `forced` true. The runner logs each forced run, also with no old results: a WARNING on `test`, INFO on `dev`.
@@ -645,7 +646,7 @@ def render_compare_csv(comparison) -> str
 - `uv run --locked python -m ragdemo.eval.table <version> <set>` (`make table`): reads `results/<version>/<set>/run.json`, `scores.jsonl`, `outputs.jsonl`; writes `table.md` (title `Results: <version> on the <set> set`) and `table.csv` next to them (each with `write_atomic`).
 - `uv run --locked python -m ragdemo.eval.table --compare <A> <B> <set>` (`make compare A=… B=… SET=…`): writes `results/compare/<A>_vs_<B>_<set>.md` and `.csv`. The two runs must have the same `set` and `questions_sha256`, else `TableError` `table: compare: <A> and <B> have a different <key> (…)`.
 - `make eval VERSION=… SET=…`: `make run`, then `make score`, then `make table`. Saved answers and cached judge replies cost no call.
-- Errors of the command (`TableError`, exit code 1): `table: <file label>: file not found`; `table: <file label>: line <n> is not JSON (…)`; `table: results/<version>/<set>: the run is not complete` (`finished_at` null). Wrong arguments print the usage and give exit code 2 (§2.5).
+- Errors of the command (`TableError`, exit code 1): `table: <file label>: file not found`; `table: <file label>: line <n> is not JSON (…)`; `table: <file label>: line <n> is empty`; `table: results/<version>/<set>/run.json: not a correct run record: …` (the `RunRecord` of §2.12); `table: results/<version>/<set>: the run is not complete` (`finished_at` null). Wrong arguments print the usage and give exit code 2 (§2.5).
 - `results/compare/` goes into git (D-new-metrics-04).
 
 **Integration (RULES.md §6 step 4).** T-table-24 checks the overall cells of the sample run against `score.summarize` (§2.18) and the percentiles against `numpy.percentile`. The sample files are in `tests/data/table/` (dev only; the answer text cut, no source text).
