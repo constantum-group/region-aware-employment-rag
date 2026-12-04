@@ -65,6 +65,8 @@ make compare A=baseline B=fixed SET=dev          # write results/compare/baselin
 
 The table gives each metric for all questions and for each kind of question. The development set has 15 questions: 5 single-page, 4 trap (the rule differs between the regions), 3 multi-page and 3 unanswerable. A mean of a group of 3 or 4 questions has a large spread.
 
+The judge labels were checked by hand on the baseline dev run (card RAG 5.9). They agree with the hand labels on 25 of 31 labels (81%) in a blind first pass. The target is 80% or more. `eval/judge-check.md` gives the method, the reviewed result and each difference.
+
 `ARCHITECTURE.md` gives the module contracts and the data formats. `DECISIONS.md` gives the technical decisions. `TESTS.md` lists the tests.
 
 ## Tools and licences
