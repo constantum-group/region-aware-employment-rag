@@ -9,13 +9,14 @@ import time
 from typing import Any
 
 from ragdemo.contract import DEFAULT_VERSION, REFUSAL_TEXT, check_answer_inputs
-from ragdemo.costs import CallLog, Prices
+from ragdemo.costs import Call, CallLog, Prices
 from ragdemo.generate.baseline import BaselineGenerator
 from ragdemo.index.chunk import Chunk
-from ragdemo.index.embed import Embedder, VectorIndex
+from ragdemo.index.embed import Embedder, Hit, VectorIndex
 from ragdemo.ingest.raw import Region
 from ragdemo.retrieve.hybrid import HybridRetriever
 from ragdemo.retrieve.region import RegionRules
+from ragdemo.retrieve.rerank import Reranker
 from ragdemo.retrieve.vector import VectorRetriever
 from ragdemo.settings import PipelineConfig, load
 
@@ -33,6 +34,11 @@ class Pipeline:
         self.retriever = retriever
         self.generator = generator
         self.config = config
+        self.reranker = (
+            Reranker(generator.client, config, generator.call_log)
+            if config.rerank_model is not None
+            else None
+        )
 
     def answer(self, question: str, asker_region: Region | None) -> dict[str, Any]:
         region = (
@@ -40,22 +46,35 @@ class Pipeline:
             if self.config.region_filter
             else None
         )
-        retrieved = self.retriever.retrieve(question, self.config.top_k, region)
-        generated = self.generator.generate(
-            question, [hit.text for hit in retrieved.hits]
-        )
-        calls = retrieved.calls + generated.calls
+        hits, calls = self.retrieve(question, region)
+        generated = self.generator.generate(question, [hit.text for hit in hits])
+        calls = calls + generated.calls
         return {
             "answer": generated.text,
             "sources": [
                 {"url": hit.url, "section": hit.section or "", "text": hit.text}
-                for hit in retrieved.hits
+                for hit in hits
             ],
             "cited": [],
             "refused": generated.text == REFUSAL_TEXT,
             "tokens": sum(call.input_tokens + call.output_tokens for call in calls),
             "cost_usd": sum(call.cost_usd for call in calls),
         }
+
+    def retrieve(
+        self, question: str, region: Region | None
+    ) -> tuple[list[Hit], list[Call]]:
+        """The `top_k` chunks for the answer and the API calls that found them. With
+        a rerank model, the retriever gives `rerank_candidates` chunks and the
+        reranker keeps the best `top_k` (§2.33)."""
+        if self.reranker is None or self.config.rerank_candidates is None:
+            retrieved = self.retriever.retrieve(question, self.config.top_k, region)
+            return retrieved.hits, retrieved.calls
+        retrieved = self.retriever.retrieve(
+            question, self.config.rerank_candidates, region
+        )
+        hits, calls = self.reranker.rerank(question, retrieved.hits, self.config.top_k)
+        return hits, retrieved.calls + calls
 
 
 def build(version: str) -> Pipeline:

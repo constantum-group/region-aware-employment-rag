@@ -538,6 +538,21 @@ Card RAG 7.3. fix3a = fix2 + this (D-new-fixes-01). Keyword search: SQLite FTS5 
 - **Errors:** `KeywordError` `keyword: a region filter needs chunks with a region (chunker 'sections')`; `SettingsError` when only one of the two values is a number, or when `fusion_candidates` is smaller than `top_k`.
 - **Limits:** `bm25()` has fixed `k1` and `b`. The SQLite version comes from the Python build (3.53.1 with Python 3.15.2 on the contributor's laptop). The fused score has no meaning across questions; only its order is used.
 
+### 2.33 Rerank, fix3b (`src/ragdemo/retrieve/rerank.py`, `prompts/rerank.txt`, `config/fix3b.yaml`, `config/fix3b-top6.yaml`)
+Card RAG 7.4. fix3b = fix3a + this (D-new-fixes-01). The reranker is the answer model (D-new-libraries-03, PROPOSED; its test is a model test for the owner, T-fix3b-09).
+- **Selection:** `rerank_model` and `rerank_candidates` are set (§5.5). `Pipeline` makes the `Reranker` with the Anthropic client and the call log of the generator, so the rerank call has the same client settings (no retry, `api_timeout_seconds`) and the same call log.
+- **Steps of `Pipeline.retrieve`:** the retriever (§2.32) gives `rerank_candidates` chunks; `Reranker.rerank(question, hits, top_k)` sends one request and keeps the first `top_k` in its order. With no rerank model, the retriever gives `top_k` chunks.
+- **Request:** `model=rerank_model`, `max_tokens=answer_max_tokens`, `output_config={"effort": answer_effort, "format": {"type": "json_schema", "schema": {"ranking": [int]}}}` (structured output [reported, Anthropic API skill, 2026-12-04]), the system paragraph of `prompts/rerank.txt` and one user message: the passages as `[1] <text>` … `[n] <text>` in fused order, then the question. The prompt asks for every passage number, best first, and says that a passage of the wrong region helps less. No `temperature` (D-new-setup-10).
+- **Output:** the hits in the order of `ranking`, the first `top_k`, and the `rerank` call (§2.7). `answer()` adds its tokens and cost to `tokens` and `cost_usd` (§2.2).
+- **Errors** (`RerankError`, `rerank: <cause>`; the paid call is in the call log before the error; no fallback, RULES.md §7, D-new-fixes-04):
+  - `rerank: the ranking stopped with '<stop_reason>', not 'end_turn'`;
+  - `rerank: the reply is not a JSON ranking (<error class>)`;
+  - `rerank: the ranking <ranking> does not give each passage number 1 to <n> exactly one time` (a missing, repeated, out-of-range or non-integer number);
+  - `rerank: the config has no rerank_model`.
+  With no candidate, there is no call and no hit.
+- **fix3b-top6:** the same pipeline with `top_k` 6 (card RAG 7.4: "try top-6 for multi-page questions and record both"). It is its own version, so the runner, the cache and the results keep the two runs apart. It needs its own index folder (`make chunk VERSION=fix3b-top6`, `make index VERSION=fix3b-top6`; the embedding cache makes the second index free).
+- **Limits:** the model can give a different order on each run (D-new-setup-10, D-new-libraries-03 weak points). One call holds the 20 candidates: about 3,000 input tokens for fix1 chunks (mean 149 tokens, §2.30) [run, 2026-12-04], at USD 0.10 for each 1M input tokens. The rerank cost and latency are in the call log with the purpose `rerank`.
+
 ## 3. Data formats
 
 **Processed page** (`data/processed/{region}/{slug}.json`):
@@ -595,6 +610,8 @@ Each parameter is in `config/*.yaml`, in this table, and in the startup log.
 | `region_filter` | `false` | The baseline does not use the asker region. fix2 filters by it (§5.5). |
 | `fusion_candidates` | `null` | No hybrid search. fix3a uses it (§5.5). |
 | `fusion_k` | `null` | No hybrid search. fix3a uses it (§5.5). |
+| `rerank_model` | `null` | No rerank. fix3b uses it (§5.5). |
+| `rerank_candidates` | `null` | No rerank. fix3b uses it (§5.5). |
 | `top_k` | 4 | Common default for a first RAG build. |
 | `embedding_model` | `text-embedding-3-small` | D-new-setup-06: low cost, no shutdown announced, common first-build choice. |
 | `answer_model` | `claude-haiku-5-5` | D-new-setup-06: pinned snapshot, lowest cost. |
@@ -663,6 +680,9 @@ Each fix version has the values of the version before it, plus the changes in th
 | fix2 | `region_filter` | `true` | Card RAG 7.2: retrieval only from the pages of the asker region (§2.31). |
 | fix3a | `fusion_candidates` | 20 | Card RAG 7.3: the top 20 of the vector search and the top 20 of the keyword search (§2.32). |
 | fix3a | `fusion_k` | 60 | Card RAG 7.3: the constant of reciprocal rank fusion that its paper uses (Cormack, Clarke and Büttcher, SIGIR 2009). |
+| fix3b | `rerank_model` | `claude-haiku-5-5` | D-new-libraries-03 (PROPOSED): the answer model as reranker; no new provider or key (§2.33). |
+| fix3b | `rerank_candidates` | 20 | Card RAG 7.4: rerank the fused top 20. |
+| fix3b-top6 | `top_k` | 6 | Card RAG 7.4: the second variant, for multi-page questions. |
 
 ## 6. Commands (`tools/check.py` and `make` targets)
 `install`, `test`, `lint`, `ingest` (fetch, then parse, then manifest), `chunk VERSION=` (§2.11), `index VERSION=`, `ask`, `validate-questions SETS= COMPLETE=` (§2.8), `spot-check` (§2.9), `check-frozen` (§2.10), `run VERSION= SET=`, `score VERSION= SET=` (§2.18), `eval VERSION= SET=`, `compare A= B= SET=`, `costs`, `app`.

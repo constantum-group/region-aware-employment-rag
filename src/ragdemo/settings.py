@@ -43,6 +43,8 @@ class PipelineConfig(BaseModel):
     region_filter: bool
     fusion_candidates: int | None = Field(gt=0)
     fusion_k: int | None = Field(gt=0)
+    rerank_model: str | None = Field(min_length=1)
+    rerank_candidates: int | None = Field(gt=0)
     top_k: int = Field(gt=0)
     embedding_model: str = Field(min_length=1)
     answer_model: str = Field(min_length=1)
@@ -86,6 +88,17 @@ class PipelineConfig(BaseModel):
             )
         if self.fusion_candidates is not None and self.fusion_candidates < self.top_k:
             raise ValueError("fusion_candidates must not be smaller than top_k")
+        return self
+
+    @model_validator(mode="after")
+    def _rerank_values_together(self) -> PipelineConfig:
+        if (self.rerank_model is None) != (self.rerank_candidates is None):
+            raise ValueError(
+                "rerank_model and rerank_candidates must both be set (rerank) or "
+                "both be null"
+            )
+        if self.rerank_candidates is not None and self.rerank_candidates < self.top_k:
+            raise ValueError("rerank_candidates must not be smaller than top_k")
         return self
 
 
