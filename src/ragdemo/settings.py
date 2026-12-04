@@ -45,6 +45,7 @@ class PipelineConfig(BaseModel):
     fusion_k: int | None = Field(gt=0)
     rerank_model: str | None = Field(min_length=1)
     rerank_candidates: int | None = Field(gt=0)
+    prompt: Literal["baseline", "grounded"]
     top_k: int = Field(gt=0)
     embedding_model: str = Field(min_length=1)
     answer_model: str = Field(min_length=1)

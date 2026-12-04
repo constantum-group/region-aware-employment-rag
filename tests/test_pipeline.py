@@ -1,12 +1,11 @@
 import numpy as np
 import pytest
-from fake_clients import FakeAnthropic, FakeOpenAI, reversed_ranking, vector_of
+from fake_clients import FakeAnthropic, FakeOpenAI, structured_reply, vector_of
 
 from ragdemo import cli, pipeline
 from ragdemo.contract import REFUSAL_TEXT, check_answer_function, check_result
 from ragdemo.costs import CallLog, Prices
 from ragdemo.files import REPO_ROOT
-from ragdemo.generate.baseline import BaselineGenerator
 from ragdemo.index.chunk import Chunk
 from ragdemo.index.embed import Embedder, VectorIndex
 from ragdemo.retrieve.vector import VectorRetriever
@@ -52,8 +51,18 @@ class FakeBuild:
         vectors = np.array([vector_of(part.text) for part in chunks], dtype=np.float32)
         log = CallLog(Prices.load(), self.folder / "calls.jsonl")
         embedder = Embedder(FakeOpenAI(), config, log)
-        generator = BaselineGenerator(
-            FakeAnthropic(self.text, structured=reversed_ranking), config, log
+        generator = pipeline.generator_type(config)(
+            FakeAnthropic(
+                self.text,
+                structured=structured_reply(
+                    self.text
+                    if self.text == REFUSAL_TEXT
+                    else self.text.removesuffix(".") + " [1].",
+                    self.text == REFUSAL_TEXT,
+                ),
+            ),
+            config,
+            log,
         )
         return pipeline.assemble(
             config, VectorRetriever(VectorIndex(chunks, vectors), embedder), generator
@@ -194,3 +203,15 @@ def test_fix3b_reranks_the_candidates(fake_build, version):
     ]
     assert (plain.tokens, reranked.tokens) == (10 + 1050, 1050 + 1050)
     assert reranked.cost_usd > plain.cost_usd
+
+
+def test_fix4_cites_and_refuses(fake_build):
+    """T-fix4-06: card RAG 7.5, ARCHITECTURE.md §2.2 and handover 27 §3: fix4 = fix3b + grounded prompt; `cited` holds the URL of each cited source in the order of the first marker; the exact refusal gives refused true and cited []; it passes the contract check."""
+    assert check_answer_function(pipeline.answer, "fix4") == 5
+    result = check_result(pipeline.answer("How long is my break?", None, "fix4"))
+    assert result.answer == "You get a 20-minute break [1]."
+    assert result.cited == [result.sources[0].url]
+    assert result.refused is False
+    fake_build.text = REFUSAL_TEXT
+    refused = check_result(pipeline.answer("Minimum wage in France?", None, "fix4"))
+    assert (refused.answer, refused.refused, refused.cited) == (REFUSAL_TEXT, True, [])

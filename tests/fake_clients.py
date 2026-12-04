@@ -50,6 +50,19 @@ def reversed_ranking(request: dict) -> str:
     return json.dumps({"ranking": [int(number) for number in reversed(numbers)]})
 
 
+def structured_reply(answer: str, refused: bool = False) -> Callable[[dict], str]:
+    """The replies of a structured request: a rerank request gets
+    `reversed_ranking`, a grounded answer request gets `answer` and `refused`."""
+
+    def reply(request: dict) -> str:
+        schema = request["output_config"]["format"]["schema"]
+        if "ranking" in schema["properties"]:
+            return reversed_ranking(request)
+        return json.dumps({"answer": answer, "refused": refused})
+
+    return reply
+
+
 class FakeAnthropic:
     """`client.messages.create(**request)`. It answers with `text` and
     `stop_reason`, with 1,000 input tokens and 50 output tokens. A request with a

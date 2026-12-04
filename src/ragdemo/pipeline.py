@@ -11,6 +11,7 @@ from typing import Any
 from ragdemo.contract import DEFAULT_VERSION, REFUSAL_TEXT, check_answer_inputs
 from ragdemo.costs import Call, CallLog, Prices
 from ragdemo.generate.baseline import BaselineGenerator
+from ragdemo.generate.grounded import GroundedGenerator
 from ragdemo.index.chunk import Chunk
 from ragdemo.index.embed import Embedder, Hit, VectorIndex
 from ragdemo.ingest.raw import Region
@@ -55,7 +56,9 @@ class Pipeline:
                 {"url": hit.url, "section": hit.section or "", "text": hit.text}
                 for hit in hits
             ],
-            "cited": [],
+            "cited": list(
+                dict.fromkeys(hits[number - 1].url for number in generated.markers)
+            ),
             "refused": generated.text == REFUSAL_TEXT,
             "tokens": sum(call.input_tokens + call.output_tokens for call in calls),
             "cost_usd": sum(call.cost_usd for call in calls),
@@ -86,8 +89,14 @@ def build(version: str) -> Pipeline:
     return assemble(
         config,
         VectorRetriever(index, Embedder.connect(settings, call_log)),
-        BaselineGenerator.connect(settings, call_log),
+        generator_type(config).connect(settings, call_log),
     )
+
+
+def generator_type(config: PipelineConfig) -> type[BaselineGenerator]:
+    """The generator of the prompt of the config: the baseline prompt (§2.15) or
+    the grounded prompt of fix4 (§2.34)."""
+    return GroundedGenerator if config.prompt == "grounded" else BaselineGenerator
 
 
 def assemble(

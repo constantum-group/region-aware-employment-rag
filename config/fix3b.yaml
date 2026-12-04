@@ -8,6 +8,7 @@ fusion_candidates: 20  # card RAG 7.3: the top 20 of the vector search and the t
 fusion_k: 60  # card RAG 7.3: the usual constant of reciprocal rank fusion (Cormack, Clarke and Büttcher, 2009)
 rerank_model: claude-haiku-5-5  # D-new-libraries-03 (PROPOSED): the answer model as reranker; no new provider or key
 rerank_candidates: 20  # card RAG 7.4: rerank the fused top 20
+prompt: baseline  # prompts/baseline.txt: no citation and no refusal instruction (R-16); fix4 (card RAG 7.5) uses "grounded"
 top_k: 4  # common default for a first RAG build
 embedding_model: text-embedding-3-small  # D-new-setup-06: low cost, no shutdown announced
 answer_model: claude-haiku-5-5  # D-new-setup-06: pinned snapshot, lowest cost

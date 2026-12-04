@@ -553,6 +553,31 @@ Card RAG 7.4. fix3b = fix3a + this (D-new-fixes-01). The reranker is the answer 
 - **fix3b-top6:** the same pipeline with `top_k` 6 (card RAG 7.4: "try top-6 for multi-page questions and record both"). It is its own version, so the runner, the cache and the results keep the two runs apart. It needs its own index folder (`make chunk VERSION=fix3b-top6`, `make index VERSION=fix3b-top6`; the embedding cache makes the second index free).
 - **Limits:** the model can give a different order on each run (D-new-setup-10, D-new-libraries-03 weak points). One call holds the 20 candidates: about 3,000 input tokens for fix1 chunks (mean 149 tokens, §2.30) [run, 2026-12-04], at USD 0.10 for each 1M input tokens. The rerank cost and latency are in the call log with the purpose `rerank`.
 
+### 2.34 Grounded answer, fix4 (`src/ragdemo/generate/grounded.py`, `prompts/fixed.txt`, `config/fix4.yaml`)
+Card RAG 7.5. fix4 = fix3b + this (D-new-fixes-01). The reply has no fallback parser (D-new-fix4-01, PROPOSED).
+- **Selection:** `prompt: grounded` (§5.5). `pipeline.generator_type(config)` gives `GroundedGenerator` for it and `BaselineGenerator` (§2.15) for `baseline`. `GroundedGenerator` is a `BaselineGenerator` with its own prompt file and reply parser; it uses the same client settings, request code and call log line (`BaselineGenerator.request`).
+- **Prompt** (`prompts/fixed.txt`): the system paragraph says to use only the numbered sources. The user message has the chunks as `[1] <text>` … `[n] <text>` (each fix1 chunk starts with its region header `[GB]` or `[NI]`), the question, and the rules:
+  - use only the facts in the sources;
+  - a citation after each claim: `[n]`, or `[n, m]` for two sources, before the full stop of the sentence or at the end of the line of a list item, never after the full stop (the citation form of the score, §2.20 Part B on the owner's branch);
+  - say which region the answer applies to; for a place in the question, use the sources of its region;
+  - when the sources do not hold the answer, `refused` true and exactly `This isn't covered by these documents.` (`REFUSAL_TEXT`, §2.2);
+  - else `refused` false.
+- **Request:** as §2.15, with `output_config={"effort": answer_effort, "format": {"type": "json_schema", "schema": {"answer": string, "refused": boolean}}}` (structured output, D-new-fix4-01).
+- **Reply:** the JSON of the text block. `answer` is a text that is not empty (white space at the start and the end removed); `refused` is `true` or `false`.
+- **Markers:** each `[n]` or `[n, m, …]` (digits only, so `[GB]` is not a marker). The source numbers in the order of their first use, each one time.
+- **Result of `answer()`** (§2.2): `answer` is the reply text with its markers; `cited` is the `url` of the source of each marker number, in that order, each URL one time (two chunks of one URL give one entry); `refused` is true only for the exact refusal text, and then `cited` is `[]`.
+- **Errors** (`GenerateError`, `generate: <cause>`; the paid call is in the call log before the error; no fallback, RULES.md §7):
+  - `generate: the answer stopped with '<stop_reason>', not 'end_turn' (…)`;
+  - `generate: the reply is not the JSON answer (<error class>)` (no JSON, or no `answer` or `refused` key);
+  - `generate: the reply needs a text 'answer' and a true or false 'refused'`;
+  - `generate: the answer has no text`;
+  - `generate: 'refused' is True, but the answer is not the refusal text` (and the opposite case);
+  - `generate: the answer cites source <n>, but there are <count> sources`.
+- **Limits:**
+  - The code does not check that each claim has a citation, that a citation is before the full stop, or that the answer names the region. The prompt asks for these; the citation score (card RAG 5.5) and the judge (§2.19) measure them.
+  - A refusal in other words with `refused` false is a normal answer for the code; the refusal metric gives it the judge label (D-new-eval-04).
+  - Structured output for `claude-haiku-5-5` is not tested yet [unknown]; the model test T-fix4-08 tests it.
+
 ## 3. Data formats
 
 **Processed page** (`data/processed/{region}/{slug}.json`):
@@ -612,6 +637,7 @@ Each parameter is in `config/*.yaml`, in this table, and in the startup log.
 | `fusion_k` | `null` | No hybrid search. fix3a uses it (§5.5). |
 | `rerank_model` | `null` | No rerank. fix3b uses it (§5.5). |
 | `rerank_candidates` | `null` | No rerank. fix3b uses it (§5.5). |
+| `prompt` | `baseline` | `prompts/baseline.txt`: no citation and no refusal instruction (R-16). fix4 uses `grounded` (§5.5). |
 | `top_k` | 4 | Common default for a first RAG build. |
 | `embedding_model` | `text-embedding-3-small` | D-new-setup-06: low cost, no shutdown announced, common first-build choice. |
 | `answer_model` | `claude-haiku-5-5` | D-new-setup-06: pinned snapshot, lowest cost. |
@@ -683,6 +709,7 @@ Each fix version has the values of the version before it, plus the changes in th
 | fix3b | `rerank_model` | `claude-haiku-5-5` | D-new-libraries-03 (PROPOSED): the answer model as reranker; no new provider or key (§2.33). |
 | fix3b | `rerank_candidates` | 20 | Card RAG 7.4: rerank the fused top 20. |
 | fix3b-top6 | `top_k` | 6 | Card RAG 7.4: the second variant, for multi-page questions. |
+| fix4 | `prompt` | `grounded` | Card RAG 7.5: `prompts/fixed.txt`, numbered sources, a citation for each claim, the exact refusal, the region, a JSON reply (§2.34). |
 
 ## 6. Commands (`tools/check.py` and `make` targets)
 `install`, `test`, `lint`, `ingest` (fetch, then parse, then manifest), `chunk VERSION=` (§2.11), `index VERSION=`, `ask`, `validate-questions SETS= COMPLETE=` (§2.8), `spot-check` (§2.9), `check-frozen` (§2.10), `run VERSION= SET=`, `score VERSION= SET=` (§2.18), `eval VERSION= SET=`, `compare A= B= SET=`, `costs`, `app`.

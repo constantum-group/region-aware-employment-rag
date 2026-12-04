@@ -294,6 +294,18 @@ IDs: "D-new-<feature>-NN". The ID is permanent; there is no renumbering (owner, 
 - Decision: the API is made in the main project, in the same chat as the page.
 - Reason (owner): the contract of the API is `answer()` (ARCHITECTURE.md §2.2), which has a contract test. The API only changes the result to JSON and the errors to HTTP status codes.
 
+### D-new-fix4-01: The reply of fix4 — structured output and no fallback parser
+- Status: PROPOSED 2026-12-04 (card RAG 7.5, handover 27 §4). The owner decides.
+- Facts: card RAG 7.5 asks for "Structured output (JSON: answer, citations, refused) and a parser with a fallback". RULES.md §7 does not permit a silent fallback. The Anthropic API constrains a reply to a JSON schema with `output_config.format` (`json_schema`), and then the text block is valid JSON of that schema [reported, Anthropic API skill `python/claude-api/tool-use.md`, 2026-12-04]; that this works for `claude-haiku-5-5` is not tested [unknown] (model test T-fix4-08). The citation score (RAG 5.5, ARCHITECTURE.md §2.20 Part B on the owner's branch) reads the `[n]` markers of the answer, and a `cited` list that does not agree with the markers stops the score (handover 27 §3).
+- Decision (preferred, option A): the schema is `{"answer": string, "refused": boolean}`, with no `citations` field. `cited` comes from the `[n]` markers of the answer (ARCHITECTURE.md §2.34), so `cited` and the markers cannot disagree. There is no fallback parser: a reply that is not this JSON, a `refused` value that does not agree with the exact refusal text, or a marker of a source that does not exist raises `GenerateError` (`generate: <cause>`), and the run stops (the runner keeps the answers that were done; a new run continues from them).
+- Options:
+  - (a) no fallback, as above (this decision);
+  - (b) a fallback: a reply that does not parse is used as plain text with `refused` false and no citation; each case writes a WARNING log line and is counted in the run (`run.json`), so it is not silent;
+  - (c) a `citations` field in the schema (the card text), checked against the markers.
+- Weak points of (a): one bad reply stops the dev run and needs a new run (the cost of the questions that are done is not paid again, because the runner keeps them). A model that writes a marker of a source number that does not exist stops the run, also when the rest of the answer is good.
+- Test that can show it is wrong: run fix4 on dev (T-fix4-08). If the run stops on a reply error, or if the structured output is not supported for `claude-haiku-5-5`, use (b).
+- Reason (owner): ______
+
 ## Easy to reverse
 - D-new-setup-08: `make` is the command entry point. `check.sh` (from the CI setup) calls the `make` targets. Replaced 2026-11-28 by D-new-ci-09.
 - D-new-setup-09: Fact labels are [verified], [reported], [run], [unknown], with a source and a date.
