@@ -5,6 +5,7 @@ import shutil
 import pytest
 
 from ragdemo.eval import score
+from ragdemo.eval.faithfulness import Faithfulness, FaithfulnessError
 from ragdemo.eval.hit import GoldSection, Source
 from ragdemo.eval.hit import score as hit_score
 from ragdemo.eval.judge import JudgeError
@@ -30,6 +31,8 @@ EVAL_CONFIG = {
     "judge_max_tokens": "2048",
     "judge_reason_max_chars": "300",
     "judge_timeout_seconds": "120",
+    "faithfulness_model": "gpt-6.1-terra",
+    "faithfulness_max_tokens": "4096",
 }
 
 # A word of each judge prompt (prompts/judge_<metric>.txt) that only its system text has.
@@ -37,8 +40,14 @@ PROMPT_MARKS = {
     "correctness": "<correct, partial or wrong>",
     "refusal": "<refused, hedged or answered>",
     "region": "<wrong_region, right_region or no_rule>",
+    "citation": "<supported or not_supported>",
 }
-DEFAULT_LABELS = {"correctness": "correct", "refusal": "answered", "region": "no_rule"}
+DEFAULT_LABELS = {
+    "correctness": "correct",
+    "refusal": "answered",
+    "region": "no_rule",
+    "citation": "supported",
+}
 
 
 class FakeJudge:
@@ -53,6 +62,19 @@ class FakeJudge:
         (metric,) = [m for m, mark in PROMPT_MARKS.items() if mark in system]
         self.calls.append((metric, user))
         return json.dumps({"label": self.labels[metric], "reason": f"{metric} ok"})
+
+
+class FakeFaithfulness:
+    """The faithfulness scorer: it gives `value` and records each (question,
+    answer, contexts) call."""
+
+    def __init__(self, value=0.75):
+        self.value = value
+        self.calls = []
+
+    def __call__(self, question, answer, contexts):
+        self.calls.append((question, answer, contexts))
+        return Faithfulness(self.value)
 
 
 def question(question_id, kind, sources, asker_region="GB", notes=""):
@@ -85,11 +107,11 @@ CORPUS = Corpus(
 )
 
 
-def result(sources):
+def result(sources, answer="You get 20 minutes.", cited=()):
     return {
-        "answer": "You get 20 minutes.",
+        "answer": answer,
         "sources": [{"url": url, "section": "", "text": text} for url, text in sources],
-        "cited": [],
+        "cited": list(cited),
         "refused": False,
         "tokens": 100,
         "cost_usd": 0.0001,
@@ -102,7 +124,7 @@ def eval_yaml(**changes):
     return "".join(f"{name}: {value}\n" for name, value in values.items())
 
 
-def write_run(root, finished=True, ids=None, min_chars=200, sources=None):
+def write_run(root, finished=True, ids=None, min_chars=200, sources=None, answers=None):
     (root / "config").mkdir(exist_ok=True)
     (root / "config" / "eval.yaml").write_text(
         eval_yaml(section_hit_min_chars=str(min_chars)), encoding="utf-8"
@@ -135,7 +157,7 @@ def write_run(root, finished=True, ids=None, min_chars=200, sources=None):
             "id": item,
             "asker_region": regions[item],
             "question": f"Question {item}?",
-            "result": result(sources[item]),
+            "result": result(sources[item], **(answers or {}).get(item, {})),
         }
         for item in (ids or [q.id for q in QUESTIONS])
     ]
@@ -145,8 +167,9 @@ def write_run(root, finished=True, ids=None, min_chars=200, sources=None):
     return folder
 
 
-def run(root, judge=None):
+def run(root, judge=None, faithful=None):
     fake = judge or FakeJudge()
+    scorer = faithful or FakeFaithfulness()
     return score.run(
         "baseline",
         "dev",
@@ -154,6 +177,7 @@ def run(root, judge=None):
         questions=lambda set_name, path: QUESTIONS,
         corpus=lambda path: CORPUS,
         judge_connector=lambda config: fake,
+        faithfulness_connector=lambda config: scorer,
     )
 
 
@@ -221,6 +245,8 @@ def test_missing_outputs_file_fails_loudly(tmp_path):
         (eval_yaml(judge_reason_max_chars="0"), "judge_reason_max_chars"),
         (eval_yaml(judge_timeout_seconds="0"), "judge_timeout_seconds"),
         (eval_yaml().replace("judge_model: gpt-6-luna\n", ""), "judge_model"),
+        (eval_yaml(faithfulness_max_tokens="0"), "faithfulness_max_tokens"),
+        (eval_yaml(faithfulness_model='""'), "faithfulness_model"),
     ],
 )
 def test_wrong_eval_config_fails_loudly(tmp_path, text, message):
@@ -246,6 +272,7 @@ def test_gold_source_must_be_in_the_corpus(tmp_path):
             questions=lambda set_name, path: QUESTIONS,
             corpus=lambda path: broken,
             judge_connector=lambda config: FakeJudge(),
+            faithfulness_connector=lambda config: FakeFaithfulness(),
         )
 
 
@@ -427,6 +454,178 @@ def test_log_says_none_judged(tmp_path, caplog):
             questions=lambda set_name, path: [QUESTIONS[2]],
             corpus=lambda path: CORPUS,
             judge_connector=lambda config: FakeJudge(),
+            faithfulness_connector=lambda config: FakeFaithfulness(),
         )
     assert "(mean none judged)" in caplog.text
     assert "(wrong-region rate none judged)" in caplog.text
+
+
+CITED_ANSWER = (
+    "You get one 20 minute break [1]. In Northern Ireland it is the same [2].\n"
+    "Sources: [1] [5]"
+)
+
+
+def test_grounding_keys_for_each_kind(tmp_path):
+    """T-score-18: cards RAG 5.3, 5.5, ARCHITECTURE.md §2.20: an answerable line has
+    `faithfulness` (value and cause) and `citations`; an unanswerable line has null
+    for both. The faithfulness scorer gets the question, the answer and the source
+    texts in source order. The baseline answer has no marker: 0 citations and no
+    judge call for citations."""
+    folder = write_run(tmp_path)
+    judge, faithful = FakeJudge(), FakeFaithfulness(0.5)
+    run(tmp_path, judge, faithful)
+    lines = {line["id"]: line for line in read_lines(folder)}
+    assert lines["d-single-01"]["faithfulness"] == {"value": 0.5, "cause": None}
+    assert lines["d-single-01"]["citations"] == {
+        "citations": 0,
+        "supported": 0,
+        "pairs": [],
+    }
+    assert lines["d-unanswerable-01"]["faithfulness"] is None
+    assert lines["d-unanswerable-01"]["citations"] is None
+    assert len(faithful.calls) == 3
+    assert faithful.calls[0] == (
+        "Question d-single-01?",
+        "You get 20 minutes.",
+        ["Intro. " + SECTION],
+    )
+    assert [metric for metric, _ in judge.calls].count("citation") == 0
+
+
+def test_citations_are_parsed_and_judged(tmp_path):
+    """T-score-19: card RAG 5.5, ARCHITECTURE.md §2.20: each (claim, number) pair is
+    judged with the passage of its source; a number that is not in the source list
+    is not_supported with no judge call; a line `Sources: [1] [5]` gives its numbers
+    to the sentence before it."""
+    answers = {
+        "d-trap-01": {
+            "answer": CITED_ANSWER,
+            "cited": [NI_PAGE, PAGE],
+        }
+    }
+    folder = write_run(tmp_path, answers=answers)
+    judge = FakeJudge({"citation": "not_supported"})
+    summary = run(tmp_path, judge)
+    citations = {line["id"]: line for line in read_lines(folder)}["d-trap-01"][
+        "citations"
+    ]
+    claims = [(pair["number"], pair["claim"]) for pair in citations["pairs"]]
+    assert claims == [
+        (1, "You get one 20 minute break."),
+        (2, "In Northern Ireland it is the same."),
+        (1, "In Northern Ireland it is the same."),
+        (5, "In Northern Ireland it is the same."),
+    ]
+    assert citations["citations"] == 4 and citations["supported"] == 0
+    out_of_list = citations["pairs"][3]
+    assert (out_of_list["url"], out_of_list["label"]) == (None, "not_supported")
+    users = [user for metric, user in judge.calls if metric == "citation"]
+    assert len(users) == 3
+    assert NI_SECTION in users[0] and SECTION in users[1]
+    assert (summary.cited_answers, summary.citations) == (1, 4)
+    assert summary.supported_citations == 0
+
+
+def test_cited_list_that_differs_stops_the_score(tmp_path):
+    """T-score-20: RULES.md §7, ARCHITECTURE.md §2.20: markers that do not match the
+    `cited` list stop the score with the question id; no scores.jsonl."""
+    answers = {"d-trap-01": {"answer": CITED_ANSWER, "cited": [PAGE, NI_PAGE]}}
+    folder = write_run(tmp_path, answers=answers)
+    with pytest.raises(score.ScoreError, match="score: d-trap-01: citations: "):
+        run(tmp_path)
+    assert not (folder / "scores.jsonl").exists()
+
+
+def test_no_value_has_a_cause(tmp_path):
+    """T-score-21: RULES.md §7 (no silent value), ARCHITECTURE.md §2.20: an answer
+    with no statement gives value null with the cause "no statements"; an answer
+    with no source gives "no sources" and no faithfulness call; the summary counts
+    each cause."""
+    folder = write_run(tmp_path, sources={"d-multi-01": []})
+    faithful = FakeFaithfulness(None)
+    summary = run(tmp_path, faithful=faithful)
+    lines = {line["id"]: line for line in read_lines(folder)}
+    assert lines["d-single-01"]["faithfulness"] == {
+        "value": None,
+        "cause": "no statements",
+    }
+    assert lines["d-multi-01"]["faithfulness"] == {
+        "value": None,
+        "cause": "no sources",
+    }
+    assert len(faithful.calls) == 2
+    assert summary.faithfulness_scored == 0
+    assert summary.faithfulness_none == {"no statements": 2, "no sources": 1}
+
+
+def test_faithfulness_error_stops_the_score(tmp_path):
+    """T-score-22: RULES.md §7: a FaithfulnessError stops the score with the
+    question id and keeps the error as the cause."""
+    write_run(tmp_path)
+
+    def failing(question, answer, contexts):
+        raise FaithfulnessError("faithfulness: the reply is not complete")
+
+    with pytest.raises(
+        score.ScoreError, match="score: d-single-01: faithfulness: "
+    ) as raised:
+        run(tmp_path, faithful=failing)
+    assert isinstance(raised.value.__cause__, FaithfulnessError)
+
+
+def test_log_gives_the_grounding_numbers(tmp_path, caplog):
+    """T-score-23: cards RAG 5.3, 5.5, ARCHITECTURE.md §2.20: the grounding log line
+    gives the mean faithfulness, the answers with a citation of the answerable
+    answers, and the supported citations ("none judged" when there is none)."""
+    write_run(tmp_path)
+    with caplog.at_level(logging.INFO, logger="ragdemo.eval.score"):
+        run(tmp_path, faithful=FakeFaithfulness(0.5))
+    assert "faithfulness mean 0.500 of 3 answers" in caplog.text
+    assert "answers with a citation 0 of 3" in caplog.text
+    assert "supported citations none judged (0 of 0)" in caplog.text
+
+
+def test_dev_questions_fit_the_grounding_contract():
+    """T-score-24: integration contract test (RULES.md §6 step 4, ARCHITECTURE.md
+    §2.20): with config/eval.yaml and the prompt files of prompts/, each dev
+    question gives inputs that the faithfulness scorer and the citation judge
+    accept: an answerable question gets both metrics, an unanswerable question
+    gets neither."""
+    config = score.load_eval_config(REPO_ROOT)
+    prompts = score.load_judge_prompts(REPO_ROOT)
+    assert config.faithfulness_max_tokens > 0
+    for item in load_questions("dev", root=REPO_ROOT):
+        judge, faithful = FakeJudge(), FakeFaithfulness()
+        url = "https://www.gov.uk/rest-breaks-work"
+        answer = {
+            "answer": "You get one 20 minute break [1].",
+            "sources": [{"url": url, "section": "", "text": SECTION}],
+            "cited": [url],
+        }
+        line = score.grounding_question(
+            item, answer, score.Judge(judge, prompts, faithful), config
+        )
+        if item.answerable:
+            assert line["faithfulness"] == {"value": 0.75, "cause": None}
+            assert line["citations"]["supported"] == 1
+            assert [metric for metric, _ in judge.calls] == ["citation"]
+        else:
+            assert line == {"faithfulness": None, "citations": None}
+            assert judge.calls == []
+
+
+def test_cited_url_without_a_marker_is_not_an_answer_with_a_citation(tmp_path):
+    """T-score-25: card RAG 5.5 ("share of answers with >= 1 citation"), ARCHITECTURE.md
+    §2.20: an answer with no marker, whose `cited` list has a URL that is not in the
+    sources, has one not_supported citation (number 0, no judge call) and does not
+    count as an answer with a citation."""
+    answers = {"d-single-01": {"cited": ["https://www.gov.uk/other-page"]}}
+    folder = write_run(tmp_path, answers=answers)
+    judge = FakeJudge()
+    summary = run(tmp_path, judge)
+    line = {line["id"]: line for line in read_lines(folder)}["d-single-01"]
+    (pair,) = line["citations"]["pairs"]
+    assert (pair["number"], pair["label"]) == (0, "not_supported")
+    assert [metric for metric, _ in judge.calls].count("citation") == 0
+    assert (summary.cited_answers, summary.citations) == (0, 1)
