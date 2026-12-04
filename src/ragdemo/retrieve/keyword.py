@@ -12,6 +12,7 @@ from collections.abc import Sequence
 from typing import ClassVar
 
 from ragdemo.index.chunk import Chunk
+from ragdemo.ingest.raw import Region
 
 
 class KeywordError(Exception):
@@ -41,7 +42,9 @@ class KeywordIndex:
         words = dict.fromkeys(word.lower() for word in cls.WORD.findall(question))
         return " OR ".join(f'"{word}"' for word in words) or None
 
-    def search(self, question: str, count: int, region: str | None = None) -> list[int]:
+    def search(
+        self, question: str, count: int, region: Region | None = None
+    ) -> list[int]:
         """The rows of the `count` chunks with the best BM25 score for `question`,
         best first; only the chunks of `region` when it is given."""
         if region is not None and None in self.regions:

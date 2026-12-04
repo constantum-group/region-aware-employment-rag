@@ -11,8 +11,8 @@ from ragdemo.index import chunk
 from ragdemo.index.chunk import (
     Chunk,
     ChunkError,
+    SectionChunker,
     chunk_page,
-    chunk_sections,
     heading_paths,
     main,
     page_text,
@@ -158,14 +158,8 @@ def test_unknown_embedding_model():
 
 
 def section(text, heading, level, title="Holiday entitlement", region="GB"):
-    return CorpusSection(
-        "https://www.gov.uk/holiday-entitlement-rights",
-        region,
-        text,
-        title,
-        heading,
-        level,
-    )
+    url = "https://www.gov.uk/holiday-entitlement-rights"
+    return CorpusSection(url, region, text, title, heading, level, url)
 
 
 def sentences(count, word="leave"):
@@ -196,7 +190,7 @@ def test_section_chunk_record(url, encoding):
         (f"{url}#calculating-leave", section(sentences(10), "Calculating leave", 2)),
         (f"{url}#holiday-pay", section(sentences(10, "pay"), "Holiday pay", 2)),
     ]
-    chunks = chunk_sections(url, sections, encoding, 500, 50)
+    chunks = SectionChunker(encoding, 500, 50).chunk(url, sections)
     assert len(chunks) == 2
     assert chunks[1].to_json() == {
         "chunk_id": f"{url}#chunk-001",
@@ -215,7 +209,7 @@ def test_small_section_joins_next(url, encoding):
         (f"{url}#b", section(sentences(10), "Second", 2)),
         (f"{url}#c", section("Also short.", "Third", 2)),
     ]
-    chunks = chunk_sections(url, sections, encoding, 500, 50)
+    chunks = SectionChunker(encoding, 500, 50).chunk(url, sections)
     assert len(chunks) == 1
     assert chunks[0].section == f"{url}#a"
     assert chunks[0].text == (
@@ -230,8 +224,8 @@ def test_long_section_cut_at_borders(url, encoding):
     paragraphs = [sentences(30, f"part{n}") for n in range(6)]
     lines = "\n".join(f"2026-0{n % 9 + 1}-01: bank holiday {n}" for n in range(300))
     text = "\n\n".join([*paragraphs, lines])
-    chunks = chunk_sections(
-        url, [(f"{url}#long", section(text, "Long", 2))], encoding, 500, 50
+    chunks = SectionChunker(encoding, 500, 50).chunk(
+        url, [(f"{url}#long", section(text, "Long", 2))]
     )
     header = "[GB] Holiday entitlement › Long\n\n"
     bodies = [part.text.removeprefix(header) for part in chunks]
@@ -248,7 +242,9 @@ def test_long_section_cut_at_borders(url, encoding):
 def test_section_page_with_no_text(url, encoding):
     """T-fix1-07: chunker contract (§2.30), a page whose sections have no text stops the run with the module and the URL."""
     with pytest.raises(ChunkError, match=f"chunk: {url}: the page has no text"):
-        chunk_sections(url, [(f"{url}#a", section("", "A", 2))], encoding, 500, 50)
+        SectionChunker(encoding, 500, 50).chunk(
+            url, [(f"{url}#a", section("", "A", 2))]
+        )
 
 
 def test_run_fix1_on_corpus(tmp_path, encoding):
@@ -271,3 +267,23 @@ def test_run_fix1_on_corpus(tmp_path, encoding):
     assert {record["region"] for record in records} == {"GB", "NI"}
     assert len({record["chunk_id"] for record in records}) == len(records)
     assert run("fix1", index_dir=tmp_path).read_bytes() == data
+
+
+def test_part_header_names_its_section(url, encoding):
+    """T-fix1-11: card RAG 7.1 header and "merge tiny ones": when a joined group is cut, each part has the header and the section of the section that the part starts with."""
+    sections = [
+        (f"{url}#short", section("Short.", "Short part", 2)),
+        (
+            f"{url}#long",
+            section(
+                "\n\n".join(sentences(30, f"p{n}") for n in range(4)), "Long part", 2
+            ),
+        ),
+    ]
+    chunks = SectionChunker(encoding, 500, 50).chunk(url, sections)
+    assert len(chunks) > 1
+    assert chunks[0].text.startswith("[GB] Holiday entitlement › Short part\n\nShort.")
+    assert chunks[0].section == f"{url}#short"
+    for part in chunks[1:]:
+        assert part.text.startswith("[GB] Holiday entitlement › Long part\n\n")
+        assert part.section == f"{url}#long"

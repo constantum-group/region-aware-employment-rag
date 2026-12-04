@@ -84,6 +84,7 @@ class CorpusSection:
     title: str | None = None
     heading: str | None = None
     level: int | None = None
+    url: str | None = None
 
 
 @dataclass(frozen=True)
@@ -207,6 +208,7 @@ def _page_sections(
                     _string(page["title"]),
                     _string(section["heading"]),
                     _level(section["level"]),
+                    _string(section["url"]),
                 ),
             )
             for section in page["sections"]

@@ -24,12 +24,13 @@ from ragdemo.retrieve.region import RegionRules
         ("Do I pay NI contributions on holiday pay?", None),
         ("Where do I find my NI number?", None),
         ("I work in Bangor.", None),
+        ("I work in Newcastle.", None),
         ("I am a ni worker in gb terms", None),
         ("I work in Newcastleton.", None),
     ],
 )
 def test_detect_region(question, region):
-    """T-fix2-03: card RAG 7.2 "detect from the question (simple rules)": the region of the places in the question; none for no place, places of both regions, National Insurance ("NI number", "NI contributions"), "Bangor" (a town in NI and in Wales), lower case "ni"/"gb", or part of a word."""
+    """T-fix2-03: card RAG 7.2 "detect from the question (simple rules)": the region of the places in the question; none for no place, places of both regions, National Insurance ("NI number", "NI contributions"), "Bangor" and "Newcastle" (towns in NI and in GB), lower case "ni"/"gb", or part of a word."""
     assert RegionRules.detect(question) == region
 
 

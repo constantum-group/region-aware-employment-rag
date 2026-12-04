@@ -51,7 +51,6 @@ class RegionRules:
             "Bristol",
             "Nottingham",
             "Leicester",
-            "Newcastle",
             "Cardiff",
             "Swansea",
             "Glasgow",

@@ -25,6 +25,7 @@ from ragdemo.command import USAGE_EXIT_CODE, run_command
 from ragdemo.costs import Call, CallLog, CostsError, Prices
 from ragdemo.files import REPO_ROOT, problems, sha256, write_atomic
 from ragdemo.index.chunk import Chunk
+from ragdemo.ingest.raw import Region
 from ragdemo.settings import PipelineConfig, Settings, SettingsError, load
 
 
@@ -181,7 +182,7 @@ class VectorIndex:
         return cls(cls._parse(data), np.load(folder / cls.VECTORS))
 
     def search(
-        self, vector: np.ndarray, count: int, region: str | None = None
+        self, vector: np.ndarray, count: int, region: Region | None = None
     ) -> list[Hit]:
         """The `count` chunks with the highest cosine similarity to `vector`,
         highest first. Exact search over each chunk (D-new-libraries-01). With a

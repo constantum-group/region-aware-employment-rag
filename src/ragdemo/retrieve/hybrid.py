@@ -7,6 +7,7 @@ The contract is in ARCHITECTURE.md §2.32.
 from __future__ import annotations
 
 from ragdemo.index.embed import Hit
+from ragdemo.ingest.raw import Region
 from ragdemo.retrieve.keyword import KeywordIndex
 from ragdemo.retrieve.vector import Retrieved, VectorRetriever
 
@@ -17,20 +18,21 @@ class HybridRetriever:
 
     def __init__(self, vector: VectorRetriever, candidates: int, fusion_k: int) -> None:
         self.vector = vector
-        self.keyword = KeywordIndex(vector.index.chunks)
+        self.chunks = vector.index.chunks
+        self.rows = {part.chunk_id: row for row, part in enumerate(self.chunks)}
+        self.keyword = KeywordIndex(self.chunks)
         self.candidates = candidates
         self.fusion_k = fusion_k
 
     def retrieve(
-        self, question: str, count: int, region: str | None = None
+        self, question: str, count: int, region: Region | None = None
     ) -> Retrieved:
         """The `count` chunks with the best fused score, best first. Equal scores
         keep the order of the chunks in the index."""
-        chunks = self.vector.index.chunks
-        rows = {part.chunk_id: row for row, part in enumerate(chunks)}
+        chunks = self.chunks
         found = self.vector.retrieve(question, self.candidates, region)
         ranked = [
-            [rows[hit.chunk_id] for hit in found.hits],
+            [self.rows[hit.chunk_id] for hit in found.hits],
             self.keyword.search(question, self.candidates, region),
         ]
         scores: dict[int, float] = {}

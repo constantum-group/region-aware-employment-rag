@@ -9,6 +9,7 @@ from typing import NamedTuple
 
 from ragdemo.costs import Call
 from ragdemo.index.embed import Embedder, Hit, VectorIndex
+from ragdemo.ingest.raw import Region
 
 
 class Retrieved(NamedTuple):
@@ -27,7 +28,7 @@ class VectorRetriever:
         self.embedder = embedder
 
     def retrieve(
-        self, question: str, count: int, region: str | None = None
+        self, question: str, count: int, region: Region | None = None
     ) -> Retrieved:
         """The `count` chunks nearest to `question`, only of `region` when it is
         given. The question embedding uses the same model, cache and call log as
