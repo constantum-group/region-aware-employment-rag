@@ -5,3 +5,5 @@ judge_effort: medium  # D-new-setup-10: provider default; replaces temperature 0
 judge_max_tokens: 2048  # D-new-setup-10: a label and a short reason fit; a reply that stops at the limit is an error
 judge_reason_max_chars: 300  # the prompts ask for 200 or fewer; a longer reason shows a reply that does not follow the prompt
 judge_timeout_seconds: 120  # RULES.md section 7: no hidden timeout (the SDK default is 600 s); the same value as api_timeout_seconds
+faithfulness_model: gpt-6.1-terra  # D-new-metrics-07: the owner's blind labels of 20 disputed dev statements agreed with gpt-6.1-terra 14 times, with gpt-6-luna 9 times
+faithfulness_max_tokens: 4096  # ARCHITECTURE.md §2.20: the verdict reply gives a reason for each statement, and reasoning tokens use the same limit; a reply that stops at the limit is an error
