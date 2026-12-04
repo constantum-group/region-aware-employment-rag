@@ -14,6 +14,7 @@ from ragdemo.generate.baseline import BaselineGenerator
 from ragdemo.index.chunk import Chunk
 from ragdemo.index.embed import Embedder, VectorIndex
 from ragdemo.ingest.raw import Region
+from ragdemo.retrieve.hybrid import HybridRetriever
 from ragdemo.retrieve.region import RegionRules
 from ragdemo.retrieve.vector import VectorRetriever
 from ragdemo.settings import PipelineConfig, load
@@ -25,7 +26,7 @@ class Pipeline:
 
     def __init__(
         self,
-        retriever: VectorRetriever,
+        retriever: VectorRetriever | HybridRetriever,
         generator: BaselineGenerator,
         config: PipelineConfig,
     ) -> None:
@@ -63,8 +64,20 @@ def build(version: str) -> Pipeline:
     call_log = CallLog(Prices.load())
     config = settings.config
     index = VectorIndex.load(Chunk.FOLDER / version, config.embedding_model)
-    retriever = VectorRetriever(index, Embedder.connect(settings, call_log))
-    generator = BaselineGenerator.connect(settings, call_log)
+    return assemble(
+        config,
+        VectorRetriever(index, Embedder.connect(settings, call_log)),
+        BaselineGenerator.connect(settings, call_log),
+    )
+
+
+def assemble(
+    config: PipelineConfig, vector: VectorRetriever, generator: BaselineGenerator
+) -> Pipeline:
+    """The parts that the config of a version selects (ARCHITECTURE.md §5.5)."""
+    retriever: VectorRetriever | HybridRetriever = vector
+    if config.fusion_candidates is not None and config.fusion_k is not None:
+        retriever = HybridRetriever(vector, config.fusion_candidates, config.fusion_k)
     return Pipeline(retriever, generator, config)
 
 
