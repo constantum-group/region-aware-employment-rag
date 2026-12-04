@@ -271,6 +271,32 @@ IDs: "D-new-<feature>-NN". The ID is permanent; there is no renumbering (owner, 
 - Test that can show it is wrong: a correct test run on a clean clone at `baseline-v1` is refused. Then the guard has a bug or is too strict.
 - Reason (owner): "Full guard" (2026-12-02).
 
+### D-new-metrics-03: Faithfulness metric — Ragas 0.4.4 with our client wrapper
+- Status: ACCEPTED 2026-12-03 (owner, session 5 chat: the owner accepted the agent's recommendation). Card RAG 5.3. Research: `docs/research/ragas-faithfulness.md`.
+- Facts: Ragas 0.4.4 is the latest release (2026-11-14), Apache-2.0 [verified, https://pypi.org/project/ragas, 2026-12-03]. Faithfulness = supported statements / all statements, with two model calls for each answer [verified, `metrics/collections/faithfulness/metric.py` at v0.4.4]. Ragas uses `instructor` with Chat Completions, sends `temperature=1.0` for `gpt-5` to `gpt-19` model names, and does not return token usage [verified, `llms/base.py` at v0.4.4]. `instructor` retries a reply that does not parse 3 times by default [verified, `instructor/v2/core/client.py`]. Ragas sends usage data unless `RAGAS_DO_NOT_TRACK=true` [verified, `_analytics.py` at v0.4.4]. `uv add ragas==0.4.4` resolves with the pins of `pyproject.toml` and adds 66 packages, with `instructor` 1.18.0 (Ragas does not pin it; `uv.lock` does) [run, owner's laptop, `logs/commands/144-add-ragas.txt`]; each new package has a licence that permits commercial use (README "Tools and licences") [verified, the licence files of the installed wheels, `logs/commands/146-licences.txt`, 2026-12-03].
+- Decision: the faithfulness metric uses `ragas.metrics.collections.Faithfulness` of `ragas==0.4.4`. Ragas gets a wrapper around our OpenAI client: one call log line for each call, a cache, no `temperature` and no `top_p`, `max_retries=0` for the SDK client and for `instructor`, a reply that is not complete is an error, and tracking is off before `ragas` is imported. It is made as an isolated component with card RAG 5.5 (contract: `rag-eval-metrics/grounding/CONTRACT.md`, ARCHITECTURE.md §2.20 after the integration).
+- Options: (a) this decision; (b) the same two-step claim check on our judge core (two prompts, the Responses API, no new package).
+- Weak points: 66 new packages; a second judge API (Chat Completions); a Ragas upgrade can change its prompts (the version is pinned).
+- Test that can show it is wrong: a unit test with a fake client shows more than one call for a reply that does not parse, or the model test shows that `gpt-6-luna` refuses the Ragas request on Chat Completions. Then the metric changes to option (b).
+- Reason (owner): the brief (§5.5) and card RAG 5.3 name Ragas, and the clients of the demo know it; the rules of RULES.md §7 are kept by the wrapper.
+
+### D-new-metrics-04: Results of the runs are in git
+- Status: ACCEPTED 2026-12-03 (owner, session 5 chat: the owner accepted the agent's recommendation). Cards RAG 5.8, 6.1. Handover 26, open question 3.
+- Decision: `results/<version>/<set>/` (`run.json`, `outputs.jsonl`, `scores.jsonl`, `table.md`, `table.csv`) goes into git for the dev set and the test set. `cache/` stays out of git.
+- Options: (a) this decision; (b) only the tables in git; (c) no results in git.
+- Weak points: the repository gets larger with each run (a dev run is about 250 KB); an answer text in git can hold a model error that a reader takes as advice (the README says that the answers are model outputs).
+- Test that can show it is wrong: a results file holds a key, a contact detail or company information (the review before each push, RULES.md §8). Then the file is removed from the commit before the push.
+- Reason (owner): each number in the README must match a file that a reader can check (brief §9, acceptance criterion 3).
+
+### D-new-metrics-07: Faithfulness model — gpt-6.1-terra for both Ragas calls
+- Status: ACCEPTED 2026-12-04 (owner, session 5 chat; measurement 2026-12-03 and 2026-12-04). Cards RAG 5.3, 5.9.
+- Facts: with `gpt-6-luna`, the verdict step gave 0 to a statement that repeats its passage in other words ("you get" for "you have the right to") [run, T-faithclient-07, 2026-12-03]. On the 12 answerable dev answers (214 statements, the same statements for each setting), the verdicts of `gpt-6-luna` medium, `gpt-6-luna` high and `gpt-6.1-terra` medium differed on 22 statements; dev means 0.652, 0.669 and 0.715 [run, `logs/commands/159-faith-compare.txt`]. The owner labelled the 22 statements blind (20 labelled, 2 unsure): agreement 9, 6 and 14 of 20 [owner's labels, 2026-12-04]. Price of `gpt-6.1-terra`: USD 1.00 / 5.00 for each million input / output tokens, 10 times `gpt-6-luna` (ARCHITECTURE.md §5.2); one dev score is about USD 0.30.
+- Decision: the parameter `faithfulness_model: gpt-6.1-terra` (config/eval.yaml) is the model of both Ragas calls. The other judge metrics stay on `judge_model` (`gpt-6-luna`, D-new-metrics-02). `gpt-6.1-terra` is the next judge model of D-new-setup-06.
+- Options: (a) this decision; (b) `gpt-6-luna` medium, with the limit documented (9 of 20); (c) `gpt-6-luna` high (6 of 20); (d) a changed Ragas verdict prompt (no longer standard Ragas).
+- Weak points: 20 labels from one person, who was unsure of some; `gpt-6.1-terra` marked 4 statements of general advice as supported that the passages do not state (it is less strict); the statement step with `gpt-6.1-terra` was not measured (the comparison kept the statements of `gpt-6-luna`); two judge models in one score.
+- Test that can show it is wrong: the hand check of card RAG 5.9 finds that `gpt-6.1-terra` agrees with the hand labels on fewer than 80% of the checked faithfulness verdicts. Then the choice is made again with the larger sample.
+- Reason (owner): keep `gpt-6.1-terra` ("we saved Terra", 2026-12-04): its verdicts agree best with the owner's labels, and the extra cost (about USD 0.20 for each dev score, about USD 3 to 4 for the rest of the project, in the limit of USD 10 a month) is acceptable.
+
 ### D-new-app-01: HTTP server of the local app — FastAPI with uvicorn
 - Status: ACCEPTED 2026-12-03 (owner). Card RAG 9.1. ARCHITECTURE.md §2.25.
 - Facts: FastAPI 0.165.1 is MIT; uvicorn 0.55.0, starlette 1.10.0 and click 8.5.1 are BSD-3-Clause; annotated-doc 0.0.7 is MIT [run, `License-Expression` of each installed package at the locked version, 2026-12-03]. These are the 5 new runtime packages in `uv.lock`; the test client adds httpx 0.29.0 and httpcore 1.0.9 (BSD-3-Clause, development group only). `fastapi run` binds 0.0.0.0 by default; uvicorn binds 127.0.0.1 by default [reported, FastAPI and uvicorn documentation, 2026-12-03].
@@ -292,6 +318,15 @@ IDs: "D-new-<feature>-NN". The ID is permanent; there is no renumbering (owner, 
 - Status: ACCEPTED 2026-12-03 (owner). Handover 24, section 4. RULES.md §6.
 - Decision: the API is made in the main project, in the same chat as the page.
 - Reason (owner): the contract of the API is `answer()` (ARCHITECTURE.md §2.2), which has a contract test. The API only changes the result to JSON and the errors to HTTP status codes.
+
+### D-new-metrics-09: A complete dev run of an older commit is reused
+- Status: ACCEPTED 2026-12-04 (owner, session 5 chat: the owner chose the agent's recommendation). Card RAG 5.8. ARCHITECTURE.md §2.12.
+- Facts: `make eval VERSION=baseline SET=dev` stopped on the saved dev run of commit `6d0f592` ("the saved results come from a different version, set, commit, config or question file") [run, `logs/commands/172-make-eval-dev.txt`, 2026-12-04]. The results are committed (D-new-metrics-04), so HEAD is never the commit of a saved run.
+- Decision: on `dev`, a complete run whose `run.json` differs only in `git_commit` is reused (`changed_files` and the times are not compared, as before): no `answer()` call, the old `run.json` stays, one INFO line names the old commit. An incomplete run of another commit, or a change of version, set, config or question file, still stops. The test set rules do not change.
+- Options: (a) this decision; (b) keep the rule and use `make score` and `make table` on a saved run; (c) a new paid run with `FORCE=1` after each commit.
+- Weak points: a code change after the run does not show in the saved answers; the table header gives the commit of the run, not HEAD.
+- Test that can show it is wrong: T-runner-13, or a table whose header commit is not the commit of its answers.
+- Reason (owner): chose (a), 2026-12-04.
 
 ## Easy to reverse
 - D-new-setup-08: `make` is the command entry point. `check.sh` (from the CI setup) calls the `make` targets. Replaced 2026-11-28 by D-new-ci-09.
@@ -390,6 +425,25 @@ IDs: "D-new-<feature>-NN". The ID is permanent; there is no renumbering (owner, 
      - `settings.api_key(name)` reads one key, so the score needs only `OPENAI_API_KEY` and no version config.
      - `scores.jsonl` gets `other_region_sources` for trap questions (card RAG 5.7) from the page match rule of §2.17 and the page region of `load_corpus`. A source on no page of the corpus stops the score.
   8. Code review (sub-agents "standards-review" and "spec-review", 2026-12-03) fixes: the score error of a judge error has no hint about the cache (the hint was wrong for a `JudgeClientError` and for an input error); one home for the page match rule (`hit.on_page`) and for the metric names (`JudgePrompts._fields`); a `Judge` type for the `complete` function and the prompts; the run parameter `judge_connector`; no abbreviations; the log gives the wrong-region rate (card RAG 5.7) and `none judged` in place of a mean or a rate of 0. Kept, with reason: the default `judge_reason_max_chars=300` of the core functions (it is in the contract of the component, and the score always gives the value from `config/eval.yaml`); `EvalConfig` stays in `score.py` and `judge_client.py` imports it only for type checking (a move is a larger change than the cycle); `settings.load` keeps its own key check, because its error names each missing key at one time; the region prompt rule for an asker region that is "not stated" stays (from the component chat; the validator requires an asker region on each trap question, so it does not apply to the question sets now).
+- D-new-metrics-05: Grounding component (cards RAG 5.3, 5.5; ARCHITECTURE.md §2.20), points where the code differs from the component contract, accepted at integration 2026-12-03:
+  1. The Ragas shim is an `openai.OpenAI` subclass with a fixed key and base URL that sends no request, because `instructor.from_openai` accepts only an OpenAI client.
+  2. `faithfulness.py` sets `RAGAS_DO_NOT_TRACK` at import and imports `ragas` in the function (rule: the value is set before the first `ragas` import; no lint error E402).
+  3. `citations.py` removes a list prefix (`- `, `* `, `+ `, `1. `, `1) `) before the sentence split, so that `1. ` is not a sentence and a claim does not start with `- `.
+  4. A sentence with only the words "source(s)", "reference(s)" or "citation(s)" has no other words, so a line `Sources: [1] [2]` gives its markers to the sentence before it.
+  5. A marker at the start of a sentence with other words belongs to that sentence.
+- D-new-metrics-06: Integration of the grounding metrics in the score (ARCHITECTURE.md §2.18, §2.20), 2026-12-03:
+  - The score gets a faithfulness scorer `scorer(question, answer, contexts)` from `faithfulness_connector(config)`, as it gets the judge from `judge_connector`, so the unit tests use a fake scorer and no Ragas run.
+  - `faithfulness` has a `cause` key: a value `null` always says why ("no statements" or "no sources"; RULES.md §7, no silent value). An answer with no source gets no call.
+  - The faithfulness cache key is the full request without the token limit (the judge cache keeps only its four inputs, because its request is built by our code; the Ragas request is built by Ragas).
+  - The faithfulness calls have the call log purpose `judge` (the same model and price as the judge; `make costs` shows them together).
+- D-new-metrics-08: Results table and comparison (card RAG 5.8; ARCHITECTURE.md §2.21), accepted at integration 2026-12-04:
+  1. A labels row (`correctness_labels`, `refusal_labels_unanswerable`, `faithfulness_no_value`) has `value` `None` and its counts in `counts`.
+  2. `whole` of `supported_citations` is the number of citations, so that `value` = `part` / `whole`.
+  3. The `questions` row of a comparison has the delta text `—`.
+  4. A comparison has a row for each metric and group that is not `—` on both sides; `none judged` on both sides has a row, so a reader sees a metric with no value in both runs.
+  5. A percentile is rounded with Python `round()`.
+  6. The sample files of the unit tests are copies in `tests/data/table/` (dev only, answer text cut, no source text), not `results/baseline/dev/`, so the tests do not change when the baseline dev run is made again.
+  7. `make eval` calls `make run`, `make score` and `make table` one after the other (`$(MAKE)` in the recipe), not as prerequisites, so that `make -j` cannot change the order.
 - D-new-app-04: `POST /ask` returns exactly the `answer()` result, checked with `check_result` (ARCHITECTURE.md §2.2), so the HTTP contract is the §2.2 contract. The source cards get the page title and the region from a separate `GET /pages` (from `data/manifest.csv`). The app is made by a factory `create(answer)`: the tests give the fake pipeline, and the app has no object at module level.
 - D-new-app-05: The page has no timeout of its own (RULES.md §7: no hidden timeout). The SDK timeout `api_timeout_seconds` (120 s, §5) stops a slow model call, and the page shows it as the error state with the SDK name, the error class and the cause (HTTP 502). An SDK error is not wrapped in the pipeline, so the app maps `openai.APIError` and `anthropic.APIError` to HTTP 502.
 - D-new-app-06: The host and the port of `make app` are not parameters in `config/*.yaml`. The host `127.0.0.1` is a requirement (PLAN.md R-15), not a value to tune, so it is fixed in the `Makefile` and T-api-06 checks it. The port is the uvicorn default 8000, and uvicorn writes the host and the port in its startup line (`Uvicorn running on http://127.0.0.1:8000`).

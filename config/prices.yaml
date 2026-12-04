@@ -19,3 +19,9 @@ models:
     price_input_limit_tokens: 272000  # OpenAI: a larger prompt has the long-context price
     above_limit_input_usd_per_million: 0.20  # OpenAI long-context price
     above_limit_output_usd_per_million: 0.75  # OpenAI long-context price
+  gpt-6.1-terra:  # D-new-metrics-07: candidate judge of the faithfulness verdicts; checked 2026-12-03
+    input_usd_per_million: 1.00  # OpenAI price for prompts up to 272,000 tokens (2 x the half-rate table of the OpenAI page; the same factor gives gpt-6-luna 0.10)
+    output_usd_per_million: 5.00  # OpenAI price for prompts up to 272,000 tokens
+    price_input_limit_tokens: 272000  # OpenAI: a larger prompt has the long-context price
+    above_limit_input_usd_per_million: 2.00  # long-context price [reported, devtk.ai, 2026-12-03]
+    above_limit_output_usd_per_million: 7.50  # long-context price [reported, devtk.ai, 2026-12-03]
