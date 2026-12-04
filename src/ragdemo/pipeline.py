@@ -13,8 +13,10 @@ from ragdemo.costs import CallLog, Prices
 from ragdemo.generate.baseline import BaselineGenerator
 from ragdemo.index.chunk import Chunk
 from ragdemo.index.embed import Embedder, VectorIndex
+from ragdemo.ingest.raw import Region
+from ragdemo.retrieve.region import RegionRules
 from ragdemo.retrieve.vector import VectorRetriever
-from ragdemo.settings import load
+from ragdemo.settings import PipelineConfig, load
 
 
 class Pipeline:
@@ -22,14 +24,22 @@ class Pipeline:
     `latency_ms`, which `answer()` measures."""
 
     def __init__(
-        self, retriever: VectorRetriever, generator: BaselineGenerator, top_k: int
+        self,
+        retriever: VectorRetriever,
+        generator: BaselineGenerator,
+        config: PipelineConfig,
     ) -> None:
         self.retriever = retriever
         self.generator = generator
-        self.top_k = top_k
+        self.config = config
 
-    def answer(self, question: str) -> dict[str, Any]:
-        retrieved = self.retriever.retrieve(question, self.top_k)
+    def answer(self, question: str, asker_region: Region | None) -> dict[str, Any]:
+        region = (
+            RegionRules.asker(question, asker_region)
+            if self.config.region_filter
+            else None
+        )
+        retrieved = self.retriever.retrieve(question, self.config.top_k, region)
         generated = self.generator.generate(
             question, [hit.text for hit in retrieved.hits]
         )
@@ -55,7 +65,7 @@ def build(version: str) -> Pipeline:
     index = VectorIndex.load(Chunk.FOLDER / version, config.embedding_model)
     retriever = VectorRetriever(index, Embedder.connect(settings, call_log))
     generator = BaselineGenerator.connect(settings, call_log)
-    return Pipeline(retriever, generator, config.top_k)
+    return Pipeline(retriever, generator, config)
 
 
 def answer(
@@ -63,11 +73,12 @@ def answer(
 ) -> dict[str, Any]:
     """The answer to `question` from the pipeline `version` (ARCHITECTURE.md §2.2).
 
-    The baseline does not use `asker_region`. A wrong input raises
-    `AnswerInputError` before any setting is read and before any API call.
+    The baseline does not use `asker_region`; fix2 and later filter the retrieval by
+    it (§2.31). A wrong input raises `AnswerInputError` before any setting is read
+    and before any API call.
     """
     check_answer_inputs(question, asker_region, version)
     start = time.perf_counter()
-    result = build(version).answer(question)
+    result = build(version).answer(question, asker_region)
     result["latency_ms"] = round((time.perf_counter() - start) * 1000)
     return result

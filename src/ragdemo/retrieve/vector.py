@@ -26,8 +26,13 @@ class VectorRetriever:
         self.index = index
         self.embedder = embedder
 
-    def retrieve(self, question: str, count: int) -> Retrieved:
-        """The `count` chunks nearest to `question`. The question embedding uses
-        the same model, cache and call log as the index."""
+    def retrieve(
+        self, question: str, count: int, region: str | None = None
+    ) -> Retrieved:
+        """The `count` chunks nearest to `question`, only of `region` when it is
+        given. The question embedding uses the same model, cache and call log as
+        the index."""
         embedded = self.embedder.embed([question])
-        return Retrieved(self.index.search(embedded.vectors[0], count), embedded.calls)
+        return Retrieved(
+            self.index.search(embedded.vectors[0], count, region), embedded.calls
+        )
