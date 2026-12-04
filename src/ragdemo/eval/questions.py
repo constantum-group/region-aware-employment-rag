@@ -81,6 +81,9 @@ class CorpusSection:
     page_url: str
     region: Region
     text: str
+    title: str | None = None
+    heading: str | None = None
+    level: int | None = None
 
 
 @dataclass(frozen=True)
@@ -197,7 +200,14 @@ def _page_sections(
         return [
             (
                 f"{section['url']}#{section['anchor']}",
-                CorpusSection(url, region, _string(section["text"])),
+                CorpusSection(
+                    url,
+                    region,
+                    _string(section["text"]),
+                    _string(page["title"]),
+                    _string(section["heading"]),
+                    _level(section["level"]),
+                ),
             )
             for section in page["sections"]
         ]
@@ -210,6 +220,12 @@ def _page_sections(
 def _string(value: object) -> str:
     if not isinstance(value, str):
         raise TypeError(f"section text is {type(value).__name__}, not str")
+    return value
+
+
+def _level(value: object) -> int:
+    if type(value) is not int or not 1 <= value <= 3:
+        raise TypeError(f"section level is {value!r}, not 1, 2 or 3")
     return value
 
 

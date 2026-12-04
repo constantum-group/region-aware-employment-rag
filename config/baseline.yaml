@@ -1,6 +1,8 @@
 # Baseline pipeline: a realistic first build. Reasons for each value: ARCHITECTURE.md §5.
 chunk_size_tokens: 1000  # common default for a first RAG build
 chunk_overlap_tokens: 100  # common default for a first RAG build
+chunker: fixed  # fixed token windows (card RAG 4.2); "sections" is fix1 (card RAG 7.1)
+chunk_min_tokens: null  # used only by chunker "sections"
 top_k: 4  # common default for a first RAG build
 embedding_model: text-embedding-3-small  # D-new-setup-06: low cost, no shutdown announced
 answer_model: claude-haiku-5-5  # D-new-setup-06: pinned snapshot, lowest cost

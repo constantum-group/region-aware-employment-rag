@@ -494,6 +494,25 @@ Cards RAG 9.2 and 9.3. One static HTML file with plain JavaScript and no build s
 - **Footer:** exactly "Contains public sector information licensed under the Open Government Licence v3.0." (PLAN.md R-11). No logo and no image (PLAN.md §7).
 - **Limits:** the baseline prompt does not ask for `[n]` citations, so a baseline answer has no citation links. The version "fixed" has the baseline code until milestone 7, so the two columns show two answers of the same pipeline until then.
 
+### 2.30 Section chunker, fix1 (`src/ragdemo/index/chunk.py`, `config/fix1.yaml`)
+Card RAG 7.1. The fixes are cumulative: fix2 = fix1 + fix 2, and so on to fix4 (cards RAG 7.2 and 7.6). Section numbers from §2.30 keep away from the sections that the owner's branch adds.
+- **Selection:** `chunker: sections` in the config (§5.5). `chunker: fixed` is the baseline chunker of §2.11, with no change.
+- **Input:** `load_corpus()` (§2.8). Each `CorpusSection` also has `title` (the page title), `heading` and `level` (1 to 3) from `data/processed/`. A level outside 1 to 3 stops the load with `QuestionsError`.
+- **Steps for each page, in section order:**
+  1. The heading path of each section: the page title, the last h2 heading, the h3 heading. A level 1 section has only the title.
+  2. A section with no text is not used.
+  3. A section with fewer than `chunk_min_tokens` tokens joins the next section. A small last section joins the group before it.
+  4. The body of a group: the text of the first section; each next section adds an empty line, its heading, a new line and its text.
+  5. A body with more than `chunk_size_tokens` tokens is cut at paragraph borders (an empty line). A paragraph that is too long is cut at line borders. A line that is too long is cut in token windows with no overlap (§2.11). Parts are packed up to `chunk_size_tokens`.
+  6. The text of each chunk is the header `[<region>] <title> › <h2> › <h3>`, an empty line and the part.
+- **Output:** `data/index/fix1/chunks.jsonl`. Each line: `chunk_id` (`<page url>#chunk-NNN`), `url` (the section URL, that is the guide part), `text`, `title`, `section` (the gold-source form `<section url>#<anchor>` of the first section of the group, D-new-parser-11) and `region`. A baseline chunk has no `title`, `section` or `region` key, so the baseline file does not change.
+- **Use:** `VectorIndex.search` gives the `section` of each hit, and `answer()` puts it in `sources[].section` (§2.2). A baseline hit gives `""`.
+- **Errors:** `ChunkError` `chunk: <page url>: the page has no text`; `ChunkError` `chunk: <page url>: a section has no title or heading` (only for a `CorpusSection` made without `load_corpus`).
+- **Limits:**
+  - On `corpus-v1`, fix1 gives 437 chunks from 602 sections: 232 GB, 205 NI. The body of each chunk is 500 tokens or fewer; with its header, a chunk is at most 534 tokens [run, 2026-12-04]. D-new-libraries-01 expected more than 602 vectors; the join of small sections gives fewer.
+  - A joined group has the `section` of its first section only. The section hit metric (§2.17) compares texts, not this key, so it is not changed.
+  - A part cut from a long paragraph keeps the paragraph separator of the outer level. A line of a cut list can then follow an empty line in place of a line break. No text is lost.
+
 ## 3. Data formats
 
 **Processed page** (`data/processed/{region}/{slug}.json`):
@@ -546,6 +565,8 @@ Each parameter is in `config/*.yaml`, in this table, and in the startup log.
 |---|---|---|
 | `chunk_size_tokens` | 1000 | Common default for a first RAG build. |
 | `chunk_overlap_tokens` | 100 | Common default for a first RAG build. |
+| `chunker` | `fixed` | Card RAG 4.2: fixed token windows. fix1 uses `sections` (§5.5). |
+| `chunk_min_tokens` | `null` | Used only by the chunker `sections` (§5.5). |
 | `top_k` | 4 | Common default for a first RAG build. |
 | `embedding_model` | `text-embedding-3-small` | D-new-setup-06: low cost, no shutdown announced, common first-build choice. |
 | `answer_model` | `claude-haiku-5-5` | D-new-setup-06: pinned snapshot, lowest cost. |
@@ -600,6 +621,17 @@ The values are the same for each pipeline version, so that the versions are meas
 | `judge_max_tokens` | 2048 | D-new-setup-10: a judge label and a short reason fit. A reply that stops at the limit is an error (§2.19). |
 | `judge_reason_max_chars` | 300 | The prompts ask for 200 characters or fewer. The margin keeps a small overrun of the model from stopping a run; a longer reason shows a reply that does not follow the prompt. |
 | `judge_timeout_seconds` | 120 | RULES.md §7: no hidden timeout (the SDK default is 600 s). The same value as `api_timeout_seconds` (§5). |
+
+### 5.5 Fix parameters (`config/fix1.yaml` to `config/fix4.yaml`)
+
+Each fix version has the values of the version before it, plus the changes in this table (cumulative, §2.30). The other values are the baseline values, so that the comparison is fair.
+
+| Version | Name | Value | Reason |
+|---|---|---|---|
+| fix1 | `chunker` | `sections` | Card RAG 7.1: one chunk for each h2 or h3 section, with a header (§2.30). |
+| fix1 | `chunk_size_tokens` | 500 | Card RAG 7.1: a section is cut at paragraph borders above about 500 tokens. |
+| fix1 | `chunk_overlap_tokens` | 0 | The chunker `sections` cuts at paragraph borders, so it uses no overlap. |
+| fix1 | `chunk_min_tokens` | 50 | Card RAG 7.1 "merge tiny ones": about 2 short sentences. A shorter section gives too little text for a good vector. |
 
 ## 6. Commands (`tools/check.py` and `make` targets)
 `install`, `test`, `lint`, `ingest` (fetch, then parse, then manifest), `chunk VERSION=` (§2.11), `index VERSION=`, `ask`, `validate-questions SETS= COMPLETE=` (§2.8), `spot-check` (§2.9), `check-frozen` (§2.10), `run VERSION= SET=`, `score VERSION= SET=` (§2.18), `eval VERSION= SET=`, `compare A= B= SET=`, `costs`, `app`.

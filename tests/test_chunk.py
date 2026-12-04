@@ -5,12 +5,15 @@ import logging
 import pytest
 import tiktoken
 
+from ragdemo.eval.questions import CorpusSection, load_corpus
 from ragdemo.files import REPO_ROOT
 from ragdemo.index import chunk
 from ragdemo.index.chunk import (
     Chunk,
     ChunkError,
     chunk_page,
+    chunk_sections,
+    heading_paths,
     main,
     page_text,
     run,
@@ -152,3 +155,119 @@ def test_unknown_embedding_model():
         ChunkError, match="chunk: no tokenizer for the embedding model 'no-such-model'"
     ):
         tokenizer("no-such-model")
+
+
+def section(text, heading, level, title="Holiday entitlement", region="GB"):
+    return CorpusSection(
+        "https://www.gov.uk/holiday-entitlement-rights",
+        region,
+        text,
+        title,
+        heading,
+        level,
+    )
+
+
+def sentences(count, word="leave"):
+    return " ".join(
+        f"A worker gets {word} number {n} in the year." for n in range(count)
+    )
+
+
+def test_heading_paths():
+    """T-fix1-03: card RAG 7.1, the header path is title, h2, h3; a level 1 section has only the title."""
+    sections = [
+        section("Intro.", "Holiday entitlement", 1),
+        section("Rules.", "Calculating leave", 2),
+        section("Hours.", "Irregular hours", 3),
+        section("Pay.", "Holiday pay", 2),
+    ]
+    assert heading_paths("page", sections) == [
+        ["Holiday entitlement"],
+        ["Holiday entitlement", "Calculating leave"],
+        ["Holiday entitlement", "Calculating leave", "Irregular hours"],
+        ["Holiday entitlement", "Holiday pay"],
+    ]
+
+
+def test_section_chunk_record(url, encoding):
+    """T-fix1-04: card RAG 7.1, one chunk for each section, with the header, title, section and region."""
+    sections = [
+        (f"{url}#calculating-leave", section(sentences(10), "Calculating leave", 2)),
+        (f"{url}#holiday-pay", section(sentences(10, "pay"), "Holiday pay", 2)),
+    ]
+    chunks = chunk_sections(url, sections, encoding, 500, 50)
+    assert len(chunks) == 2
+    assert chunks[1].to_json() == {
+        "chunk_id": f"{url}#chunk-001",
+        "url": url,
+        "text": "[GB] Holiday entitlement › Holiday pay\n\n" + sentences(10, "pay"),
+        "title": "Holiday entitlement",
+        "section": f"{url}#holiday-pay",
+        "region": "GB",
+    }
+
+
+def test_small_section_joins_next(url, encoding):
+    """T-fix1-05: card RAG 7.1, a section below chunk_min_tokens joins the next section; a small last section joins the one before it."""
+    sections = [
+        (f"{url}#a", section("Short.", "First", 2)),
+        (f"{url}#b", section(sentences(10), "Second", 2)),
+        (f"{url}#c", section("Also short.", "Third", 2)),
+    ]
+    chunks = chunk_sections(url, sections, encoding, 500, 50)
+    assert len(chunks) == 1
+    assert chunks[0].section == f"{url}#a"
+    assert chunks[0].text == (
+        "[GB] Holiday entitlement › First\n\nShort.\n\nSecond\n"
+        + sentences(10)
+        + "\n\nThird\nAlso short."
+    )
+
+
+def test_long_section_cut_at_borders(url, encoding):
+    """T-fix1-06: card RAG 7.1, a long section is cut at paragraph borders, then at line borders, each part at most 500 tokens and no text lost."""
+    paragraphs = [sentences(30, f"part{n}") for n in range(6)]
+    lines = "\n".join(f"2026-0{n % 9 + 1}-01: bank holiday {n}" for n in range(300))
+    text = "\n\n".join([*paragraphs, lines])
+    chunks = chunk_sections(
+        url, [(f"{url}#long", section(text, "Long", 2))], encoding, 500, 50
+    )
+    header = "[GB] Holiday entitlement › Long\n\n"
+    bodies = [part.text.removeprefix(header) for part in chunks]
+    assert all(part.text.startswith(header) for part in chunks)
+    assert all(len(encoding.encode(body)) <= 500 for body in bodies)
+    for paragraph in paragraphs:
+        assert paragraph in bodies
+    joined = "\n".join(bodies)
+    for line in lines.split("\n"):
+        assert any(line in body.split("\n") for body in bodies), line
+    assert len(joined) >= len(text) - len(chunks) * 2
+
+
+def test_section_page_with_no_text(url, encoding):
+    """T-fix1-07: chunker contract (§2.30), a page whose sections have no text stops the run with the module and the URL."""
+    with pytest.raises(ChunkError, match=f"chunk: {url}: the page has no text"):
+        chunk_sections(url, [(f"{url}#a", section("", "A", 2))], encoding, 500, 50)
+
+
+def test_run_fix1_on_corpus(tmp_path, encoding):
+    """T-fix1-08: card RAG 7.1, `make chunk VERSION=fix1` on corpus-v1: each non-empty section text is in a chunk of its own region, each body is 500 tokens or fewer, and the file is the same on a second run."""
+    path = run("fix1", index_dir=tmp_path)
+    data = path.read_bytes()
+    records = [json.loads(line) for line in data.decode("utf-8").splitlines()]
+    corpus = load_corpus()
+    texts = {record["section"]: [] for record in records}
+    for record in records:
+        header, _, body = record["text"].partition("\n\n")
+        assert header.startswith(f"[{record['region']}] {record['title']}")
+        assert len(encoding.encode(body)) <= 500
+        texts[record["section"]].append(body)
+    joined = "\n\n".join(body for bodies in texts.values() for body in bodies)
+    for key, part in corpus.sections.items():
+        for line in part.text.split("\n"):
+            if line:
+                assert line in joined, (key, line)
+    assert {record["region"] for record in records} == {"GB", "NI"}
+    assert len({record["chunk_id"] for record in records}) == len(records)
+    assert run("fix1", index_dir=tmp_path).read_bytes() == data

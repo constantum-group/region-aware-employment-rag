@@ -14,6 +14,8 @@ FAKE_ANTHROPIC_KEY = "sk-ant-test-not-a-real-key"
 BASELINE = {
     "chunk_size_tokens": 1000,
     "chunk_overlap_tokens": 100,
+    "chunker": "fixed",
+    "chunk_min_tokens": None,
     "top_k": 4,
     "embedding_model": "text-embedding-3-small",
     "answer_model": "claude-haiku-5-5",
@@ -101,6 +103,37 @@ def test_wrong_value_fails(tmp_path, fake_keys, no_env_file, key, value):
     write_config(tmp_path, "baseline", {**BASELINE, key: value})
     with pytest.raises(SettingsError, match=key):
         load("baseline", config_dir=tmp_path, env_file=no_env_file)
+
+
+@pytest.mark.parametrize(
+    "changes",
+    [
+        {"chunker": "sections"},
+        {"chunk_min_tokens": 50},
+        {"chunker": "words"},
+        {"chunker": "sections", "chunk_min_tokens": 0},
+    ],
+)
+def test_chunker_values_fail(tmp_path, fake_keys, no_env_file, changes):
+    """T-fix1-01: card RAG 7.1, chunker "sections" needs chunk_min_tokens > 0, and chunker "fixed" needs chunk_min_tokens null."""
+    write_config(tmp_path, "baseline", {**BASELINE, **changes})
+    with pytest.raises(SettingsError, match="chunk"):
+        load("baseline", config_dir=tmp_path, env_file=no_env_file)
+
+
+def test_fix1_config(fake_keys, no_env_file):
+    """T-fix1-02: card RAG 7.1, fix1 changes only the chunk values of the baseline (ARCHITECTURE.md §5.5)."""
+    changed = {
+        key: value
+        for key, value in load("fix1", env_file=no_env_file).config.model_dump().items()
+        if BASELINE[key] != value
+    }
+    assert changed == {
+        "chunk_size_tokens": 500,
+        "chunk_overlap_tokens": 0,
+        "chunker": "sections",
+        "chunk_min_tokens": 50,
+    }
 
 
 @pytest.mark.parametrize("missing", ENV_KEYS)
