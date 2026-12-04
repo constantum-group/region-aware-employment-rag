@@ -120,3 +120,31 @@ def test_interface_document_refers_to_the_contract():
     keys = ["answer", "sources", "cited", "refused", "tokens", "cost_usd", "latency_ms"]
     assert all(f"`{key}`" in text for key in keys)
     assert REFUSAL_TEXT in text
+
+
+def test_section_of_a_fix1_chunk(tmp_path):
+    """T-fix1-09: card RAG 7.1 and ARCHITECTURE.md §2.2: a chunk that knows its section gives the gold-source form `<section url>#<anchor>` in sources[].section."""
+    chunks = [
+        Chunk(
+            f"{url}#chunk-000",
+            url,
+            f"Text of {url}.",
+            "Rest breaks",
+            f"{url}#breaks",
+            "GB",
+        )
+        for url in URLS
+    ]
+    vectors = np.array([vector_of(part.text) for part in chunks], dtype=np.float32)
+    log = CallLog(Prices.load(), tmp_path / "calls.jsonl")
+    config = load_config("fix1")
+    answer = pipeline.Pipeline(
+        VectorRetriever(
+            VectorIndex(chunks, vectors), Embedder(FakeOpenAI(), config, log)
+        ),
+        BaselineGenerator(FakeAnthropic("A break."), config, log),
+        4,
+    ).answer("How long is my break?")
+    assert {source["section"] for source in answer["sources"]} == {
+        f"{url}#breaks" for url in URLS
+    }

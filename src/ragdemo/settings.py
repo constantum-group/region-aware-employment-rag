@@ -38,6 +38,8 @@ class PipelineConfig(BaseModel):
 
     chunk_size_tokens: int = Field(gt=0)
     chunk_overlap_tokens: int = Field(ge=0)
+    chunker: Literal["fixed", "sections"]
+    chunk_min_tokens: int | None = Field(gt=0)
     top_k: int = Field(gt=0)
     embedding_model: str = Field(min_length=1)
     answer_model: str = Field(min_length=1)
@@ -52,6 +54,15 @@ class PipelineConfig(BaseModel):
         if self.chunk_overlap_tokens >= self.chunk_size_tokens:
             raise ValueError(
                 "chunk_overlap_tokens must be smaller than chunk_size_tokens"
+            )
+        return self
+
+    @model_validator(mode="after")
+    def _minimum_only_for_sections(self) -> PipelineConfig:
+        if (self.chunker == "sections") != (self.chunk_min_tokens is not None):
+            raise ValueError(
+                "chunk_min_tokens must be a number for chunker 'sections' and null "
+                "for chunker 'fixed'"
             )
         return self
 

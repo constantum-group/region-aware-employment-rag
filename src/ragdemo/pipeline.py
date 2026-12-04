@@ -37,7 +37,7 @@ class Pipeline:
         return {
             "answer": generated.text,
             "sources": [
-                {"url": hit.url, "section": "", "text": hit.text}
+                {"url": hit.url, "section": hit.section or "", "text": hit.text}
                 for hit in retrieved.hits
             ],
             "cited": [],

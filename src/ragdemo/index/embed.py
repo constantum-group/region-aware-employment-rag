@@ -119,6 +119,7 @@ class Hit(NamedTuple):
     url: str
     text: str
     score: float
+    section: str | None = None
 
 
 class IndexMetadata(BaseModel):
@@ -193,6 +194,7 @@ class VectorIndex:
                 self.chunks[row].url,
                 self.chunks[row].text,
                 float(scores[row]),
+                self.chunks[row].section,
             )
             for row in best
         ]
