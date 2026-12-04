@@ -18,6 +18,24 @@ URLS = [
 ]
 
 
+def chunks_of(urls, config):
+    """One chunk for each URL. A config with the chunker "sections" gives section
+    chunks: the gov.uk page is GB, the nidirect page NI."""
+    if config.chunker == "fixed":
+        return [Chunk(f"{url}#chunk-000", url, f"Text of {url}.") for url in urls]
+    return [
+        Chunk(
+            f"{url}#chunk-000",
+            url,
+            f"Text of {url}.",
+            "Rest breaks",
+            f"{url}#breaks",
+            "NI" if "nidirect" in url else "GB",
+        )
+        for url in urls
+    ]
+
+
 class FakeBuild:
     """`pipeline.build` with fake clients and an index of 2 chunks. `versions`
     records each version that was built; `text` is the answer of the model."""
@@ -29,14 +47,14 @@ class FakeBuild:
 
     def __call__(self, version):
         self.versions.append(version)
-        chunks = [Chunk(f"{url}#chunk-000", url, f"Text of {url}.") for url in URLS]
+        config = load_config(version)
+        chunks = chunks_of(URLS, config)
         vectors = np.array([vector_of(part.text) for part in chunks], dtype=np.float32)
         log = CallLog(Prices.load(), self.folder / "calls.jsonl")
-        config = load_config(version)
         embedder = Embedder(FakeOpenAI(), config, log)
         generator = BaselineGenerator(FakeAnthropic(self.text), config, log)
         return pipeline.Pipeline(
-            VectorRetriever(VectorIndex(chunks, vectors), embedder), generator, 4
+            VectorRetriever(VectorIndex(chunks, vectors), embedder), generator, config
         )
 
 
@@ -122,29 +140,35 @@ def test_interface_document_refers_to_the_contract():
     assert REFUSAL_TEXT in text
 
 
-def test_section_of_a_fix1_chunk(tmp_path):
-    """T-fix1-09: card RAG 7.1 and ARCHITECTURE.md §2.2: a chunk that knows its section gives the gold-source form `<section url>#<anchor>` in sources[].section."""
-    chunks = [
-        Chunk(
-            f"{url}#chunk-000",
-            url,
-            f"Text of {url}.",
-            "Rest breaks",
-            f"{url}#breaks",
-            "GB",
-        )
-        for url in URLS
-    ]
-    vectors = np.array([vector_of(part.text) for part in chunks], dtype=np.float32)
-    log = CallLog(Prices.load(), tmp_path / "calls.jsonl")
-    config = load_config("fix1")
-    answer = pipeline.Pipeline(
-        VectorRetriever(
-            VectorIndex(chunks, vectors), Embedder(FakeOpenAI(), config, log)
-        ),
-        BaselineGenerator(FakeAnthropic("A break."), config, log),
-        4,
-    ).answer("How long is my break?")
-    assert {source["section"] for source in answer["sources"]} == {
+def test_section_of_a_fix1_chunk(fake_build):
+    """T-fix1-09: card RAG 7.1 and ARCHITECTURE.md §2.2: a chunk that knows its section gives the gold-source form `<section url>#<anchor>` in sources[].section, and fix1 passes the contract check."""
+    result = check_result(pipeline.answer("How long is my break?", None, "fix1"))
+    assert {source.section for source in result.sources} == {
         f"{url}#breaks" for url in URLS
     }
+    assert check_answer_function(pipeline.answer, "fix1") == 5
+
+
+@pytest.mark.parametrize(
+    ("question", "asker_region", "regions"),
+    [
+        ("How long is my break?", "NI", {"NI"}),
+        ("How long is my break?", "GB", {"GB"}),
+        ("I work in Belfast. How long is my break?", None, {"NI"}),
+        ("I work in Leeds. How long is my break?", "NI", {"NI"}),
+        ("How long is my break?", None, {"GB", "NI"}),
+    ],
+)
+def test_region_filter_of_fix2(fake_build, question, asker_region, regions):
+    """T-fix2-01: card RAG 7.2: fix2 retrieves only the chunks of the asker region; the parameter first, else the region in the question, else no filter."""
+    result = check_result(pipeline.answer(question, asker_region, "fix2"))
+    assert {
+        "NI" if "nidirect" in source.url else "GB" for source in result.sources
+    } == regions
+
+
+def test_fix1_does_not_filter(fake_build):
+    """T-fix2-02: card RAG 7.2 and D-new-fixes-01: fix1 has no region filter, so an NI asker still gets the GB chunk; fix2 passes the contract check."""
+    result = check_result(pipeline.answer("How long is my break?", "NI", "fix1"))
+    assert len(result.sources) == 2
+    assert check_answer_function(pipeline.answer, "fix2") == 5

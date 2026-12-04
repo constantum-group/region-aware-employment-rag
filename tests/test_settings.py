@@ -16,6 +16,7 @@ BASELINE = {
     "chunk_overlap_tokens": 100,
     "chunker": "fixed",
     "chunk_min_tokens": None,
+    "region_filter": False,
     "top_k": 4,
     "embedding_model": "text-embedding-3-small",
     "answer_model": "claude-haiku-5-5",
@@ -134,6 +135,22 @@ def test_fix1_config(fake_keys, no_env_file):
         "chunker": "sections",
         "chunk_min_tokens": 50,
     }
+
+
+def test_fix2_config(fake_keys, no_env_file):
+    """T-fix2-07: card RAG 7.2 and D-new-fixes-01: fix2 = fix1 + region_filter true."""
+    fix1 = load("fix1", env_file=no_env_file).config.model_dump()
+    fix2 = load("fix2", env_file=no_env_file).config.model_dump()
+    assert {key: value for key, value in fix2.items() if fix1[key] != value} == {
+        "region_filter": True
+    }
+
+
+def test_region_filter_needs_sections(tmp_path, fake_keys, no_env_file):
+    """T-fix2-08: §5.5: region_filter true with the chunker "fixed" stops with an error that names the key."""
+    write_config(tmp_path, "baseline", {**BASELINE, "region_filter": True})
+    with pytest.raises(SettingsError, match="region_filter"):
+        load("baseline", config_dir=tmp_path, env_file=no_env_file)
 
 
 @pytest.mark.parametrize("missing", ENV_KEYS)

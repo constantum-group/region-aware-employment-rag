@@ -180,14 +180,25 @@ class VectorIndex:
             )
         return cls(cls._parse(data), np.load(folder / cls.VECTORS))
 
-    def search(self, vector: np.ndarray, count: int) -> list[Hit]:
+    def search(
+        self, vector: np.ndarray, count: int, region: str | None = None
+    ) -> list[Hit]:
         """The `count` chunks with the highest cosine similarity to `vector`,
-        highest first. Exact search over each chunk (D-new-libraries-01)."""
+        highest first. Exact search over each chunk (D-new-libraries-01). With a
+        `region`, only the chunks of that region (fix2, ARCHITECTURE.md §2.31)."""
         norms = np.linalg.norm(self.vectors, axis=1) * np.linalg.norm(vector)
         if not np.all(norms > 0):
             raise EmbedError("embed: a vector of length 0 has no cosine similarity")
         scores = (self.vectors @ vector) / norms
-        best = np.argsort(-scores, kind="stable")[:count]
+        rows = np.arange(len(self.chunks))
+        if region is not None:
+            if any(part.region is None for part in self.chunks):
+                raise EmbedError(
+                    "embed: a region filter needs chunks with a region "
+                    "(chunker 'sections')"
+                )
+            rows = rows[[part.region == region for part in self.chunks]]
+        best = rows[np.argsort(-scores[rows], kind="stable")][:count]
         return [
             Hit(
                 self.chunks[row].chunk_id,

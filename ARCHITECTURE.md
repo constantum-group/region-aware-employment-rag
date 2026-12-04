@@ -513,6 +513,21 @@ Card RAG 7.1. The fixes are cumulative: fix2 = fix1 + fix 2, and so on to fix4 (
   - A joined group has the `section` of its first section only. The section hit metric (§2.17) compares texts, not this key, so it is not changed.
   - A part cut from a long paragraph keeps the paragraph separator of the outer level. A line of a cut list can then follow an empty line in place of a line break. No text is lost.
 
+### 2.31 Region filter, fix2 (`src/ragdemo/retrieve/region.py`, `config/fix2.yaml`)
+Card RAG 7.2. fix2 = fix1 + this (D-new-fixes-01).
+- **Selection:** `region_filter: true` (§5.5). The config refuses it with the chunker `fixed`, because only section chunks have a region.
+- **Asker region:** `RegionRules.asker(question, asker_region)`:
+  1. the `asker_region` parameter of `answer()` (§2.2), when it is `GB` or `NI`;
+  2. else the one region whose place names are in the question (`RegionRules.detect`);
+  3. else no region, and the retrieval has no filter.
+- **Rules of `detect`:** whole words. The place names of each region (`RegionRules.PLACES`: the region names and the main towns) are matched in any case. The codes `NI` and `GB` are matched only in upper case. `NI number` and `NI contributions` (National Insurance) are not a region. A question with places of both regions, or with no place, has no region. "Bangor" is not in the list, because there is a Bangor in Northern Ireland and a Bangor in Wales.
+- **Filter:** `VectorIndex.search(vector, count, region)` keeps only the chunks of `region` (a boolean mask, D-new-libraries-01), then takes the `count` best. With no region, each chunk.
+- **Errors:** `EmbedError` `embed: a region filter needs chunks with a region (chunker 'sections')`; `SettingsError` for `region_filter` with the chunker `fixed`.
+- **Limits:**
+  - The place list is short. A question that names a smaller town only has no region, so it gets no filter (the same as the baseline).
+  - The questions of the dev set give `asker_region`, so the dev run tests the parameter path, and the unit tests (T-fix2-03) test the rules. The test set is not used to make the list (R-08, test-set discipline).
+  - The filter cannot help an asker in one region whose answer is on a page of the other region. In `corpus-v1`, each page is GB or NI.
+
 ## 3. Data formats
 
 **Processed page** (`data/processed/{region}/{slug}.json`):
@@ -567,6 +582,7 @@ Each parameter is in `config/*.yaml`, in this table, and in the startup log.
 | `chunk_overlap_tokens` | 100 | Common default for a first RAG build. |
 | `chunker` | `fixed` | Card RAG 4.2: fixed token windows. fix1 uses `sections` (§5.5). |
 | `chunk_min_tokens` | `null` | Used only by the chunker `sections` (§5.5). |
+| `region_filter` | `false` | The baseline does not use the asker region. fix2 filters by it (§5.5). |
 | `top_k` | 4 | Common default for a first RAG build. |
 | `embedding_model` | `text-embedding-3-small` | D-new-setup-06: low cost, no shutdown announced, common first-build choice. |
 | `answer_model` | `claude-haiku-5-5` | D-new-setup-06: pinned snapshot, lowest cost. |
@@ -632,6 +648,7 @@ Each fix version has the values of the version before it, plus the changes in th
 | fix1 | `chunk_size_tokens` | 500 | Card RAG 7.1: a section is cut at paragraph borders above about 500 tokens. |
 | fix1 | `chunk_overlap_tokens` | 0 | The chunker `sections` cuts at paragraph borders, so it uses no overlap. |
 | fix1 | `chunk_min_tokens` | 50 | Card RAG 7.1 "merge tiny ones": about 2 short sentences. A shorter section gives too little text for a good vector. |
+| fix2 | `region_filter` | `true` | Card RAG 7.2: retrieval only from the pages of the asker region (§2.31). |
 
 ## 6. Commands (`tools/check.py` and `make` targets)
 `install`, `test`, `lint`, `ingest` (fetch, then parse, then manifest), `chunk VERSION=` (§2.11), `index VERSION=`, `ask`, `validate-questions SETS= COMPLETE=` (§2.8), `spot-check` (§2.9), `check-frozen` (§2.10), `run VERSION= SET=`, `score VERSION= SET=` (§2.18), `eval VERSION= SET=`, `compare A= B= SET=`, `costs`, `app`.
