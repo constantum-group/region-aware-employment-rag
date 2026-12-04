@@ -48,7 +48,7 @@ def write_run(root, version="baseline", **record):
 
 def lines(name):
     text = (DATA / name).read_text(encoding="utf-8")
-    return [json.loads(line) for line in text.splitlines() if line.strip()]
+    return [json.loads(line) for line in text.splitlines()]
 
 
 def test_write_table_writes_markdown_and_csv(tmp_path):
@@ -74,12 +74,14 @@ def test_write_table_writes_markdown_and_csv(tmp_path):
         ("no_scores", "results/baseline/dev/scores.jsonl: file not found"),
         ("no_run", "results/baseline/dev/run.json: file not found"),
         ("bad_line", "results/baseline/dev/scores.jsonl: line 2 is not JSON"),
+        ("empty_line", "results/baseline/dev/scores.jsonl: line 2 is empty"),
+        ("bad_record", "results/baseline/dev/run.json: not a correct run record"),
     ],
 )
 def test_write_table_errors(tmp_path, change, message):
     """T-table-19: RULES.md §7, ARCHITECTURE.md §2.21: an incomplete run, a missing
-    file and a line that is not JSON are a TableError with the file and the cause;
-    no table file."""
+    file, a line that is not JSON, an empty line and a run.json that is not a run
+    record (§2.12) are a TableError with the file and the cause; no table file."""
     folder = write_run(
         tmp_path, finished_at=None if change == "incomplete" else RUN["finished_at"]
     )
@@ -91,9 +93,17 @@ def test_write_table_errors(tmp_path, change, message):
         text = (folder / "scores.jsonl").read_text(encoding="utf-8").splitlines()
         text[1] = "{not json"
         (folder / "scores.jsonl").write_text("\n".join(text), encoding="utf-8")
+    if change == "empty_line":
+        text = (folder / "scores.jsonl").read_text(encoding="utf-8").splitlines()
+        text[1] = ""
+        (folder / "scores.jsonl").write_text("\n".join(text), encoding="utf-8")
+    if change == "bad_record":
+        record = {key: value for key, value in RUN.items() if key != "questions_sha256"}
+        (folder / "run.json").write_text(json.dumps(record), encoding="utf-8")
     with pytest.raises(TableError, match=f"^table: {message}"):
         write_table("baseline", "dev", root=tmp_path)
     assert not (folder / "table.md").exists()
+    assert not (folder / "table.csv").exists()
 
 
 def test_compare_writes_files_with_delta_zero(tmp_path):
@@ -107,15 +117,20 @@ def test_compare_writes_files_with_delta_zero(tmp_path):
         rows = list(csv.DictReader(file))
     deltas = [row["delta"] for row in rows]
     assert deltas and all(value in ("", "0", "0.0") for value in deltas)
+    assert [value for value in deltas if value]  # numeric deltas exist, all 0
     assert "Comparison: baseline and baseline on the dev set" in path.read_text("utf-8")
 
 
-def test_compare_refuses_different_question_sets(tmp_path):
+@pytest.mark.parametrize(
+    ("key", "value"), [("questions_sha256", "99"), ("set", "test")]
+)
+def test_compare_refuses_different_question_sets(tmp_path, key, value):
     """T-table-21: ARCHITECTURE.md §2.21: two runs with a different
-    questions_sha256 are a TableError that names the key; no comparison file."""
+    questions_sha256 or set are a TableError that names the key; no comparison
+    file."""
     write_run(tmp_path)
-    write_run(tmp_path, version="fixed", questions_sha256="99")
-    with pytest.raises(TableError, match="different questions_sha256"):
+    write_run(tmp_path, version="fixed", **{key: value})
+    with pytest.raises(TableError, match=f"different {key}"):
         write_compare("baseline", "fixed", "dev", root=tmp_path)
     assert not (tmp_path / "results" / "compare").exists()
 
@@ -159,7 +174,14 @@ def test_table_agrees_with_score_summary():
         summary.page_hits,
         summary.answerable,
     )
-    assert cells["hit_section"].part == summary.section_hits
+    assert (cells["hit_section"].part, cells["hit_section"].whole) == (
+        summary.section_hits,
+        summary.answerable,
+    )
+    correctness = cells["correctness"].value
+    assert score._mean_correctness(summary.correctness) == (
+        "none judged" if correctness is None else f"{correctness:.3f}"
+    )
     assert (cells["all_sections"].part, cells["all_sections"].whole) == (
         summary.multi_all_sections,
         summary.multi,
@@ -172,7 +194,14 @@ def test_table_agrees_with_score_summary():
         label: summary.refusal_unanswerable.get(label, 0)
         for label in ("refused", "hedged", "answered")
     }
-    assert cells["refusal_false"].part == summary.refusal_answerable.get("refused", 0)
+    assert (cells["refusal_correct"].part, cells["refusal_correct"].whole) == (
+        summary.refusal_unanswerable.get("refused", 0),
+        sum(summary.refusal_unanswerable.values()),
+    )
+    assert (cells["refusal_false"].part, cells["refusal_false"].whole) == (
+        summary.refusal_answerable.get("refused", 0),
+        sum(summary.refusal_answerable.values()),
+    )
     assert cells["wrong_region"].part == summary.region.get("wrong_region", 0)
     assert cells["wrong_region"].whole == sum(summary.region.values())
     assert cells["other_region_sources"].part == summary.other_region_sources
@@ -180,6 +209,11 @@ def test_table_agrees_with_score_summary():
     assert cells["faithfulness"].value == pytest.approx(
         summary.faithfulness_sum / summary.faithfulness_scored
     )
+    no_value = cells["faithfulness_no_value"].counts
+    assert no_value == {
+        cause: summary.faithfulness_none.get(cause, 0) for cause in no_value
+    }
+    assert sum(no_value.values()) == sum(summary.faithfulness_none.values())
     assert cells["cited_answers"].part == summary.cited_answers
     # "none judged" (no citation) has no numerator (ARCHITECTURE.md §2.21, Cell).
     supported = summary.supported_citations if summary.citations else None
