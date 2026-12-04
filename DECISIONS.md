@@ -297,6 +297,28 @@ IDs: "D-new-<feature>-NN". The ID is permanent; there is no renumbering (owner, 
 - Test that can show it is wrong: the hand check of card RAG 5.9 finds that `gpt-6.1-terra` agrees with the hand labels on fewer than 80% of the checked faithfulness verdicts. Then the choice is made again with the larger sample.
 - Reason (owner): keep `gpt-6.1-terra` ("we saved Terra", 2026-12-04): its verdicts agree best with the owner's labels, and the extra cost (about USD 0.20 for each dev score, about USD 3 to 4 for the rest of the project, in the limit of USD 10 a month) is acceptable.
 
+### D-new-app-01: HTTP server of the local app — FastAPI with uvicorn
+- Status: ACCEPTED 2026-12-03 (owner). Card RAG 9.1. ARCHITECTURE.md §2.25.
+- Facts: FastAPI 0.165.1 is MIT; uvicorn 0.55.0, starlette 1.10.0 and click 8.5.1 are BSD-3-Clause; annotated-doc 0.0.7 is MIT [run, `License-Expression` of each installed package at the locked version, 2026-12-03]. These are the 5 new runtime packages in `uv.lock`; the test client adds httpx 0.29.0 and httpcore 1.0.9 (BSD-3-Clause, development group only). `fastapi run` binds 0.0.0.0 by default; uvicorn binds 127.0.0.1 by default [reported, FastAPI and uvicorn documentation, 2026-12-03].
+- Decision: FastAPI for the routes, the request check and `/docs`; uvicorn as the server. `make app` starts `uvicorn ragdemo.app:create --factory --host 127.0.0.1` (PLAN.md R-15).
+- Options: (a) FastAPI with uvicorn (this decision); (b) Starlette with uvicorn (fewer packages, no request model); (c) `http.server` of the standard library (no new package; we write the routing, the JSON check and the static file).
+- Weak points: 5 new runtime packages. A person who starts the app with `fastapi run` binds it to each network interface.
+- Test that can show it is wrong: a package in `uv.lock` that does not have an MIT, BSD or Apache licence, or a Python version of `requires-python` with no wheel for a new package.
+- Reason (owner): many Upwork clients know FastAPI; the licences are checked before the merge (README.md "Tools and licences").
+
+### D-new-app-02: Page technology — one static HTML file with plain JavaScript
+- Status: ACCEPTED 2026-12-03 (owner). Cards RAG 9.2 and 9.3. ARCHITECTURE.md §2.26.
+- Decision: `app/index.html` holds the page, its CSS and one module script. The API serves it at `GET /`. There is no Node toolchain and no build step.
+- Options: (a) one static file (this decision); (b) a front-end framework with a Node build step.
+- Weak points: no components; each state is DOM code that we write.
+- Test that can show it is wrong: a state of card RAG 9.3 that plain DOM code cannot show in approximately 200 lines.
+- Reason (owner): one toolchain (uv) for `make app` and for the fresh-clone test (card RAG 10.2).
+
+### D-new-app-03: Card RAG 9.1 is not an isolated component
+- Status: ACCEPTED 2026-12-03 (owner). Handover 24, section 4. RULES.md §6.
+- Decision: the API is made in the main project, in the same chat as the page.
+- Reason (owner): the contract of the API is `answer()` (ARCHITECTURE.md §2.2), which has a contract test. The API only changes the result to JSON and the errors to HTTP status codes.
+
 ## Easy to reverse
 - D-new-setup-08: `make` is the command entry point. `check.sh` (from the CI setup) calls the `make` targets. Replaced 2026-11-28 by D-new-ci-09.
 - D-new-setup-09: Fact labels are [verified], [reported], [run], [unknown], with a source and a date.
@@ -413,3 +435,6 @@ IDs: "D-new-<feature>-NN". The ID is permanent; there is no renumbering (owner, 
   5. A percentile is rounded with Python `round()`.
   6. The sample files of the unit tests are copies in `tests/data/table/` (dev only, answer text cut, no source text), not `results/baseline/dev/`, so the tests do not change when the baseline dev run is made again.
   7. `make eval` calls `make run`, `make score` and `make table` one after the other (`$(MAKE)` in the recipe), not as prerequisites, so that `make -j` cannot change the order.
+- D-new-app-04: `POST /ask` returns exactly the `answer()` result, checked with `check_result` (ARCHITECTURE.md §2.2), so the HTTP contract is the §2.2 contract. The source cards get the page title and the region from a separate `GET /pages` (from `data/manifest.csv`). The app is made by a factory `create(answer)`: the tests give the fake pipeline, and the app has no object at module level.
+- D-new-app-05: The page has no timeout of its own (RULES.md §7: no hidden timeout). The SDK timeout `api_timeout_seconds` (120 s, §5) stops a slow model call, and the page shows it as the error state with the SDK name, the error class and the cause (HTTP 502). An SDK error is not wrapped in the pipeline, so the app maps `openai.APIError` and `anthropic.APIError` to HTTP 502.
+- D-new-app-06: The host and the port of `make app` are not parameters in `config/*.yaml`. The host `127.0.0.1` is a requirement (PLAN.md R-15), not a value to tune, so it is fixed in the `Makefile` and T-api-06 checks it. The port is the uvicorn default 8000, and uvicorn writes the host and the port in its startup line (`Uvicorn running on http://127.0.0.1:8000`).
