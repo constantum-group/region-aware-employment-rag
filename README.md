@@ -51,7 +51,10 @@ Requirements: [uv](https://docs.astral.sh/uv/) 0.13.9 or newer.
 uv sync --locked                                # install the locked dependencies
 uv run --locked python tools/check.py unit     # lint, format check and unit tests
 uv run --locked python -m ragdemo.eval.questions dev   # check the question set (add test when it exists)
+uv run --locked uvicorn ragdemo.app:create --factory --host 127.0.0.1   # the local ask page (make app); real API calls
 ```
+
+The local app opens at `http://127.0.0.1:8000`. It needs `.env` and the indexes of `baseline` and `fixed` (`make chunk` and `make index` for each version). `docs/interface.md` gives the HTTP interface.
 
 Evaluation (real API calls; saved answers and cached judge replies are not paid for again):
 
@@ -101,6 +104,9 @@ Each tool and model in this table allows commercial use. No package in this tabl
 | sniffio 1.3.1 | needed by the openai and anthropic SDKs | MIT OR Apache-2.0 | the LICENSE files in the wheel at the locked version | 2026-12-03 |
 | opentelemetry-api 1.45.3 | needed by the anthropic SDK | Apache-2.0 | the LICENSE file in the wheel at the locked version | 2026-12-03 |
 | httpx2-jsfetch 1.0 | needed by httpx2 only for Python in a web browser (emscripten) | not checked: uv never installs it on Windows, macOS or Linux | `uv.lock` marker `sys_platform == 'emscripten'` | 2026-12-03 |
+| fastapi 0.165.1, annotated-doc 0.0.7 | local API of the app (D-new-app-01) | MIT | the `License-Expression` of each package at the locked version | 2026-12-03 |
+| uvicorn 0.55.0, starlette 1.10.0, click 8.5.1 | server of the local app; needed by fastapi and uvicorn | BSD-3-Clause | the `License-Expression` of each package at the locked version | 2026-12-03 |
+| httpx 0.29.0, httpcore 1.0.9 | test client of the app tests (development only) | BSD-3-Clause | the `License-Expression` of each package at the locked version | 2026-12-03 |
 | uv_build | build backend | MIT OR Apache-2.0 | https://pypi.org/project/uv-build/ | 2026-11-27 |
 | pytest, ruff, pre-commit | development tools | MIT | https://pypi.org/project/pytest/ , https://pypi.org/project/ruff/ , https://pypi.org/project/pre-commit/ | 2026-11-27 |
 
