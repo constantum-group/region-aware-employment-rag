@@ -17,12 +17,13 @@ from pathlib import Path
 from typing import NamedTuple
 
 import numpy
+from pydantic import ValidationError
 
 from ragdemo.command import USAGE_EXIT_CODE, run_command
 from ragdemo.eval.questions import SETS
-from ragdemo.eval.runner import OUTPUTS_FILE, RESULTS_FOLDER, RUN_FILE
+from ragdemo.eval.runner import OUTPUTS_FILE, RESULTS_FOLDER, RUN_FILE, RunRecord
 from ragdemo.eval.score import SCORES_FILE
-from ragdemo.files import REPO_ROOT, write_atomic
+from ragdemo.files import REPO_ROOT, problems, write_atomic
 
 logger = logging.getLogger(__name__)
 
@@ -687,7 +688,7 @@ def _read_jsonl(path: Path, label: str) -> list[dict]:
     lines = []
     for number, line in enumerate(text.splitlines(), start=1):
         if not line.strip():
-            continue
+            raise TableError(f"{label}: line {number} is empty")
         try:
             lines.append(json.loads(line))
         except json.JSONDecodeError as cause:
@@ -701,7 +702,13 @@ def read_run(root: Path, version: str, set_name: str) -> Run:
     folder = root / RESULTS_FOLDER / version / set_name
     label = f"{RESULTS_FOLDER}/{version}/{set_name}"
     record = _read_json(folder / RUN_FILE, f"{label}/{RUN_FILE}")
-    if not isinstance(record, dict) or record.get("finished_at") is None:
+    try:
+        checked = RunRecord.model_validate_json(json.dumps(record))
+    except ValidationError as cause:
+        raise TableError(
+            f"{label}/{RUN_FILE}: not a correct run record: {problems(cause)}"
+        ) from cause
+    if checked.finished_at is None:
         raise TableError(f"{label}: the run is not complete")
     return Run(
         record,
