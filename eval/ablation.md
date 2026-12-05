@@ -2,7 +2,7 @@
 
 Card RAG 7.6. Each fix version is the version before it plus one fix (D-new-fixes-01, ARCHITECTURE.md §2.30 to §2.34 and §5.5). Dev set only (R-08): the test set runs one time for `baseline` and one time for `fixed`.
 
-Status: the versions are built and pass the unit tests. No fix version ran on dev yet. The runs need the API keys and the table generator (`make eval`, `make compare`, card RAG 5.8). The owner runs them. This file then gets the numbers.
+Status: the versions are built and pass the unit tests. No fix version ran on dev yet. The runs need the API keys; the owner runs them with `make eval` and `make compare` (card RAG 5.8, ARCHITECTURE.md §2.21). This file then gets the numbers.
 
 ## 1. Versions
 
@@ -22,7 +22,7 @@ Each value comes from `results/<version>/dev/table.csv` (card RAG 5.8). "Δ" is 
 
 | Version      | Correct (score) | Faithfulness | Hit@4 page | Hit@4 section | Answers with a citation | Supported citations | Correct refusals | False refusals | Wrong-region rate | Mean cost (USD) | Latency p50 / p95 (ms) |
 | ------------ | --------------- | ------------ | ---------- | ------------- | ----------------------- | ------------------- | ---------------- | -------------- | ----------------- | --------------- | ---------------------- |
-| `baseline`   | not filled      | not filled   | not filled | not filled    | not filled              | not filled          | not filled       | not filled     | not filled        | not filled      | not filled             |
+| `baseline`   | 0.667           | 0.660        | 12/12      | 12/12         | 0/12                    | none judged         | 0/3              | 0/12           | 1/4               | 0.000901        | 5011 / 7927            |
 | `fix1`       | not run         | not run      | not run    | not run       | not run                 | not run             | not run          | not run        | not run           | not run         | not run                |
 | `fix2`       | not run         | not run      | not run    | not run       | not run                 | not run             | not run          | not run        | not run           | not run         | not run                |
 | `fix3a`      | not run         | not run      | not run    | not run       | not run                 | not run             | not run          | not run        | not run           | not run         | not run                |
@@ -30,9 +30,9 @@ Each value comes from `results/<version>/dev/table.csv` (card RAG 5.8). "Δ" is 
 | `fix3b-top6` | not run         | not run      | not run    | not run       | not run                 | not run             | not run          | not run        | not run           | not run         | not run                |
 | `fix4`       | not run         | not run      | not run    | not run       | not run                 | not run             | not run          | not run        | not run           | not run         | not run                |
 
-The `baseline` row stays empty until the owner writes that the hand labels of card RAG 5.9 are complete (D-new-eval-04, blind labels).
+The `baseline` row is the committed run of `results/baseline/dev/table.md` (commit `cbefa6f`, 2026-12-04) [run]. Its values are the judge labels. The owner's reviewed hand labels give correctness 0.750 and wrong-region 0/4 (`eval/judge-check.md`). The same config gave correctness 0.750 and wrong-region 0/4 on its first run (handover 27 v2), so a fix must beat this variation. Compare each fix with this committed run, not with a new baseline run.
 
-## 3. Commands (owner, with the API keys, after the merge of card RAG 5.8)
+## 3. Commands (owner, with the API keys)
 
 For each version `V` in this order: `fix1`, `fix2`, `fix3a`, `fix3b`, `fix3b-top6`, `fix4`:
 

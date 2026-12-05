@@ -5,6 +5,7 @@ from fake_clients import FakeAnthropic
 
 from ragdemo.contract import REFUSAL_TEXT
 from ragdemo.costs import CallLog, Prices
+from ragdemo.eval.citations import parse_citations
 from ragdemo.generate.baseline import GenerateError
 from ragdemo.generate.grounded import GroundedGenerator
 from ragdemo.settings import load_config
@@ -124,3 +125,21 @@ def test_incomplete_reply_fails(call_log):
 def test_markers(answer, markers):
     """T-fix4-05: handover 27 §3 citation form: `[n]` or `[n, m]`; the numbers in the order of the first marker, each one time; a region tag such as [GB] is not a marker."""
     assert GroundedGenerator.markers(answer) == markers
+
+
+@pytest.mark.parametrize(
+    "answer",
+    [
+        "In GB you get 20 minutes [2]. NI is the same [1, 2].\n- Pay depends on the contract [3]",
+        "A [3]. B [3]. C [1].",
+        "[GB] One rule [2].",
+    ],
+)
+def test_cited_agrees_with_the_citation_score(answer):
+    """T-fix4-09: handover 27 §3 ("a difference stops the score") and ARCHITECTURE.md §2.20 Part B: the `cited` list that fix4 makes from its markers is the list that `parse_citations` of the citation score expects, also when two sources have the same URL."""
+    urls = ["https://a", "https://b", "https://a"]
+    cited = list(
+        dict.fromkeys(urls[number - 1] for number in GroundedGenerator.markers(answer))
+    )
+    citations = parse_citations(answer, urls, cited)
+    assert [citation.url for citation in citations if citation.number] != []

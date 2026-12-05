@@ -127,6 +127,37 @@ def test_chunker_values_fail(tmp_path, fake_keys, no_env_file, changes):
         load("baseline", config_dir=tmp_path, env_file=no_env_file)
 
 
+FIX_KEYS = (
+    "chunker",
+    "chunk_min_tokens",
+    "region_filter",
+    "fusion_candidates",
+    "fusion_k",
+    "rerank_model",
+    "rerank_candidates",
+    "prompt",
+)
+
+
+def test_fix_keys_default_off(tmp_path, fake_keys, no_env_file):
+    """T-fix1-12: D-new-fixes-05: the baseline and fixed configs have none of the 8 fix keys (their bytes stay those of the committed runs) and load them as "off"; each fix config writes out every key of the config."""
+    for version in ("baseline", "fixed"):
+        text = (REPO_ROOT / "config" / f"{version}.yaml").read_text(encoding="utf-8")
+        assert not any(line.startswith(FIX_KEYS) for line in text.splitlines())
+        config = load(version, env_file=no_env_file).config
+        assert (config.chunker, config.region_filter, config.prompt) == (
+            "fixed",
+            False,
+            "baseline",
+        )
+        assert config.chunk_min_tokens is None and config.fusion_k is None
+        assert config.rerank_model is None
+    names = set(BASELINE)
+    for path in sorted((REPO_ROOT / "config").glob("fix[0-9]*.yaml")):
+        written = set(yaml.safe_load(path.read_text(encoding="utf-8")))
+        assert written == names, path.name
+
+
 def test_fix1_config(fake_keys, no_env_file):
     """T-fix1-02: card RAG 7.1, fix1 changes only the chunk values of the baseline (ARCHITECTURE.md §5.5)."""
     changed = {
