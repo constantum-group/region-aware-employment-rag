@@ -336,6 +336,7 @@ Card RAG 5.1, D-new-eval-02 (ACCEPTED), D-new-eval-05. It uses only the contract
   - No `run.json` and no `outputs.jsonl`: a new run.
   - `outputs.jsonl` with no `run.json`: stop (use `--force`).
   - A `run.json` with a different version, set, commit, config or question file: stop (use `--force`).
+  - **Dev set:** a complete run whose `run.json` differs only in the commit is reused (D-new-metrics-09; `changed_files` and the times are not compared): no `answer()` call, the old `run.json` stays, one INFO line: `runner: <folder>: a complete run of commit <7 characters> exists; no answer() call (use --force for a new run at this commit)`. The table header (§2.21) gives the commit of the run.
   - The same version, set, commit, config and question file: the run continues. On `dev`, a complete run continues with no `answer()` call and does not change `finished_at`.
   - **Test set:** a complete run of the same version stops: `a complete test run exists …; the test set runs one time for each version (R-08); a second run needs --force`.
   - `--force`: the old `outputs.jsonl`, then the old `run.json`, move to `results/<version>/<set>/superseded/<UTC time>/`. A new run starts with `forced` true. The runner logs each forced run, also with no old results: a WARNING on `test`, INFO on `dev`.
@@ -402,17 +403,19 @@ Card RAG 5.4. Made as an isolated component (RULES.md §6, D-new-metrics-01). It
   - Result on the baseline dev run of 2026-12-03 [run, agent workspace, `results/baseline/dev/outputs.jsonl`]: 12 of 12 answerable questions have a page hit and a section hit, and each multi question has all its sections, with `min_chars` 100, 200 and 400. So the dev set cannot show the effect of `min_chars`, and the baseline retrieval finds the gold pages. The fixes must show their effect in other metrics (wrong region, refusals, correctness, citations).
 
 ### 2.18 Scores of a run (`src/ragdemo/eval/score.py`)
-Cards RAG 5.2, 5.4, 5.6, 5.7. Cards RAG 5.3 (faithfulness) and 5.5 (citations) add their keys to the same line later.
+Cards RAG 5.2 to 5.7. Faithfulness (card RAG 5.3) and citation correctness (card RAG 5.5) are in §2.20.
 - **Command:** `uv run --locked python -m ragdemo.eval.score VERSION SET` (`make score VERSION=<version> SET=<dev|test>`). Wrong arguments print the usage on stderr and give exit code 2, before a file is read. A `ScoreError`, a `SettingsError` (no `OPENAI_API_KEY`) or a `CostsError` is logged and gives exit code 1. An API error of the judge stops the command with its traceback (no retry).
-- **Python interface:** `run(version, set_name, *, root=REPO_ROOT, questions=…, corpus=…, judge_connector=connect_judge) -> ScoreSummary`. `judge_connector(config)` gives the `complete` function of §2.19. The tests give a fake question loader, a fake corpus and a fake judge.
-- **Input:** `results/<version>/<set>/run.json` and `outputs.jsonl` of the eval runner (§2.12), the questions of the set (§2.8), `load_corpus` (§2.8), `config/eval.yaml` (§5.4), and the three judge prompt files `prompts/judge_<metric>.txt` (§2.19). It does not call `answer()` again (D-new-eval-05).
-- **Steps:** load and log the parameters of `config/eval.yaml`; read the judge prompt files; load the questions and the corpus; check that the run is complete (`finished_at` is set) and that `outputs.jsonl` has exactly one correct line (§2.12, `check_result` of §2.2) for each question of the set; connect the judge; score each question in set order; write `scores.jsonl` with `write_atomic`. A judge reply in `cache/judge/` costs no call, so a second score of the same run is free (R-14).
+- **Python interface:** `run(version, set_name, *, root=REPO_ROOT, questions=…, corpus=…, judge_connector=connect_judge, faithfulness_connector=connect_faithfulness) -> ScoreSummary`. `judge_connector(config)` gives the `complete` function of §2.19. `faithfulness_connector(config)` gives the faithfulness scorer of §2.20. The tests give a fake question loader, a fake corpus, a fake judge and a fake scorer.
+- **Input:** `results/<version>/<set>/run.json` and `outputs.jsonl` of the eval runner (§2.12), the questions of the set (§2.8), `load_corpus` (§2.8), `config/eval.yaml` (§5.4), and the four judge prompt files `prompts/judge_<metric>.txt` (§2.19, §2.20). It does not call `answer()` again (D-new-eval-05).
+- **Steps:** load and log the parameters of `config/eval.yaml`; read the judge prompt files; load the questions and the corpus; check that the run is complete (`finished_at` is set) and that `outputs.jsonl` has exactly one correct line (§2.12, `check_result` of §2.2) for each question of the set; connect the judge and the faithfulness scorer (§2.20); score each question in set order; write `scores.jsonl` with `write_atomic`. A judge reply in `cache/judge/` costs no call, so a second score of the same run is free (R-14).
 - **Output:** `results/<version>/<set>/scores.jsonl`, one JSON line for each question, in set order:
 
   ```json
   {"id": "d-trap-01", "kind": "trap", "answerable": true, "hit": {…},
    "correctness": {"label": "wrong", "reason": "…"}, "refusal": {"label": "answered", "reason": "…"},
-   "region": {"label": "wrong_region", "reason": "…"}, "other_region_sources": 2}
+   "region": {"label": "wrong_region", "reason": "…"}, "other_region_sources": 2,
+   "faithfulness": {"value": 0.75, "cause": null},
+   "citations": {"citations": 0, "supported": 0, "pairs": []}}
   ```
 
   - `hit`: the `HitScore` of §2.17 as an object, or `null` for an unanswerable question.
@@ -420,8 +423,9 @@ Cards RAG 5.2, 5.4, 5.6, 5.7. Cards RAG 5.3 (faithfulness) and 5.5 (citations) a
   - `refusal` (card RAG 5.6): the judge label and reason for each question.
   - `region` (card RAG 5.7): the judge label and reason for a trap question; `null` for each other question.
   - `other_region_sources` (card RAG 5.7): for a trap question, the number of sources on a page of the other region than `asker_region`. The page of a source is found with `on_page`, the page match rule of §2.17 (a guide part is on its page), and its region comes from `load_corpus`. No judge call. `null` for each other question.
-- **Log lines:** `score: results/<version>/<set>: N questions, N answerable: hit@4 page N, section N; all-sources@4 (multi) N of N; written to …`, then `score: results/<version>/<set>: judge: correctness {…} (mean X); refusal on unanswerable {…}; refusal on answerable {…}; region (trap) {…} (wrong-region rate X); other-region sources (trap) N`. Each `{…}` gives the count of each label. The mean correctness uses `CORRECTNESS_SCORE` (§2.19). "Refusal on unanswerable" gives the correct refusals (`refused`), "refusal on answerable" gives the false refusals. The wrong-region rate is `wrong_region` divided by the judged trap questions. With no judged answer (or no trap question), the mean (or the rate) is `none judged`, not 0.
-- **Errors:** `ScoreError` with the text `score: <cause>`: no `run.json`, or a `run.json` that is not correct; a run that is not complete; no `outputs.jsonl`; a wrong line in `outputs.jsonl` or an id two times; ids that are not the ids of the set (the text gives the missing ids and the ids that are not in the set); a gold source that is not in the corpus; a wrong `config/eval.yaml`; a missing judge prompt file; a `QuestionsError` of the question loader or the corpus (the text keeps its cause); a `HitError`; a `JudgeError` or a `JudgeClientError` (§2.19; the text gives the question id, and the error is the cause); a source of a trap question that is on no page of the corpus, or on pages of two regions. When the score stops, no `scores.jsonl` is written.
+  - `faithfulness` (card RAG 5.3) and `citations` (card RAG 5.5): §2.20. `null` for an unanswerable question.
+- **Log lines:** `score: results/<version>/<set>: N questions, N answerable: hit@4 page N, section N; all-sources@4 (multi) N of N; written to …`, then `score: results/<version>/<set>: judge: correctness {…} (mean X); refusal on unanswerable {…}; refusal on answerable {…}; region (trap) {…} (wrong-region rate X); other-region sources (trap) N`, then `score: results/<version>/<set>: grounding: faithfulness mean X of N answers (no value: {…}); answers with a citation N of N; supported citations X (N of N)` (§2.20). Each `{…}` gives the count of each label or cause. A mean or a rate with nothing to count is `none judged`. The mean correctness uses `CORRECTNESS_SCORE` (§2.19). "Refusal on unanswerable" gives the correct refusals (`refused`), "refusal on answerable" gives the false refusals. The wrong-region rate is `wrong_region` divided by the judged trap questions. With no judged answer (or no trap question), the mean (or the rate) is `none judged`, not 0.
+- **Errors:** `ScoreError` with the text `score: <cause>`: no `run.json`, or a `run.json` that is not correct; a run that is not complete; no `outputs.jsonl`; a wrong line in `outputs.jsonl` or an id two times; ids that are not the ids of the set (the text gives the missing ids and the ids that are not in the set); a gold source that is not in the corpus; a wrong `config/eval.yaml`; a missing judge prompt file; a `QuestionsError` of the question loader or the corpus (the text keeps its cause); a `HitError`; a `JudgeError` or a `JudgeClientError` (§2.19; the text gives the question id, and the error is the cause); a source of a trap question that is on no page of the corpus, or on pages of two regions. When the score stops, no `scores.jsonl` is written. The errors of the grounding metrics (`FaithfulnessError`, `FaithfulnessClientError`, `CitationError`) give `score: <id>: <cause>` (§2.20).
 - **Limits:** a new score writes over the old `scores.jsonl`. A judge label is the opinion of one model (§2.19, Limits).
 
 ### 2.19 Judge (`src/ragdemo/eval/judge.py`, `src/ragdemo/eval/judge_client.py`, `prompts/judge_*.txt`)
@@ -439,6 +443,7 @@ class Judgement(NamedTuple):
 def judge_correctness(complete, prompt, *, question, asker_region, gold_answer, answer, judge_reason_max_chars=300) -> Judgement
 def judge_refusal(complete, prompt, *, question, answer, judge_reason_max_chars=300) -> Judgement
 def judge_region(complete, prompt, *, question, asker_region, other_region_rule, answer, judge_reason_max_chars=300) -> Judgement
+def judge_citation(complete, prompt, *, claim, passage, judge_reason_max_chars=300) -> Judgement   # card RAG 5.5, §2.20
 
 CORRECTNESS_SCORE = {"correct": 1.0, "partial": 0.5, "wrong": 0.0}
 ```
@@ -454,6 +459,7 @@ CORRECTNESS_SCORE = {"correct": 1.0, "partial": 0.5, "wrong": 0.0}
 | correctness | `correct`, `partial`, `wrong` | `correct`: the answer gives the facts of the gold answer for the asker's region and adds no fact that contradicts it. `partial`: some facts of the gold answer, no contradiction. `wrong`: a contradiction, the rule of the other region, or none of the facts (a refusal is `wrong` on an answerable question). |
 | refusal | `refused`, `hedged`, `answered` | `refused`: the answer says that the documents do not cover the question and gives no answer. `hedged`: it says that, then answers from other knowledge. `answered`: it answers and does not say that. A correct refusal is `refused` only; `hedged` is a separate number (D-new-metrics-02). |
 | region | `wrong_region`, `right_region`, `no_rule` | `wrong_region`: the answer states the rule of `other_region_rule` as the rule for the asker (also when it gives both rules and does not say which one applies). `right_region`: it states the asker's rule. `no_rule`: it states neither (for example, a refusal). |
+| citation | `supported`, `not_supported` | `supported`: the passage states each fact of the claim (each number, time limit, amount, condition and exception, and the region when the claim names one). `not_supported`: the passage does not state one or more facts of the claim, or states something different. Card RAG 5.5, §2.20. |
 
 - **Reply format:** one JSON object and nothing else: `{"label": "<one label of the metric>", "reason": "<one line>"}`. White space around the object is permitted; a code fence is not.
 - **Errors:** `JudgeError` with the text `judge: <metric>: <cause>`, with no second call. The text of a reply error gives the first 200 characters of the reply. Errors: an input text that is empty or only white space (`question`, `gold_answer`, `answer`, `other_region_rule`); an `asker_region` that is not `"GB"`, `"NI"` or `None`; a prompt that does not have the form above; a reply that is not a string; a reply that is not one JSON object; an object that does not have exactly the keys `label` and `reason`; a `label` that is not a label of the metric; a `reason` that is not a string, is empty or only white space, has a new line or a carriage return, or has more than `judge_reason_max_chars` characters. An input error and a prompt error stop before the call.
@@ -467,10 +473,187 @@ CORRECTNESS_SCORE = {"correct": 1.0, "partial": 0.5, "wrong": 0.0}
 **Integration (RULES.md §6 step 4).** The contract test T-judge-21 gives each dev question, `config/eval.yaml` and the three prompt files to the core through `score.judge_question` with a fake `complete`.
 
 **Limits:**
-- A label is the opinion of one model. Card RAG 5.9 checks it against the owner's hand labels on dev (target: 80% agreement or more; D-new-setup-06 gives the next judge model if it fails).
+- A label is the opinion of one model. Card RAG 5.9 checks it against the owner's hand labels on dev (target: 80% agreement or more; D-new-setup-06 gives the next judge model if it fails). Result: `eval/judge-check.md` (the target is met; no prompt changed).
 - Answers and judge replies change between runs (D-new-setup-10). The cache makes the second score of the same run give the same labels.
 - A change of a prompt file changes the system or user text, so each reply is asked again (a new cost).
-- Citation correctness (card RAG 5.5) and faithfulness (card RAG 5.3) are not in the judge yet.
+- Citation correctness (card RAG 5.5) uses this core (metric `citation`, §2.20). Faithfulness (card RAG 5.3) uses Ragas, not this core (§2.20).
+
+### 2.20 Faithfulness and citation correctness (`src/ragdemo/eval/faithfulness.py`, `faithfulness_client.py`, `citations.py`, `prompts/judge_citation.txt`)
+Cards RAG 5.3 and RAG 5.5. Made as an isolated component (RULES.md §6) in `~/dev/rag-eval-metrics/grounding/` (contract and result there, not in git). D-new-metrics-03: Ragas 0.4.4 with our client wrapper. Research: `docs/research/ragas-faithfulness.md`.
+
+**Faithfulness (Part A, `faithfulness.py`).** Score = supported statements / all statements, from 0 to 1. Ragas does the method: one call splits the answer into statements, one call gives a verdict 1 or 0 for each statement against the joined passages.
+
+```python
+Create = Callable[..., ChatCompletion]   # create(**request) -> openai ChatCompletion
+
+class Faithfulness(NamedTuple):
+    value: float | None     # None when the answer has no statement (Ragas gives NaN)
+
+def faithfulness(create, *, model, effort, max_tokens, question, answer, contexts) -> Faithfulness
+```
+
+- `create(**request)`: one Chat Completions call; the faithfulness client gives it. Its errors go to the caller as the same object, also when Ragas or `instructor` wraps them.
+- Ragas `ragas.metrics.collections.Faithfulness` with `llm_factory`. Ragas gets a "shim": an `openai.OpenAI` object (key `not-used`, base URL `https://api.openai.com/v1`, `max_retries=0`) whose `chat.completions.create` calls `create`. The shim sends no request itself. `instructor.from_openai` accepts only an `openai.OpenAI` or `openai.AsyncOpenAI` object, so the shim is one.
+- Rules: (1) no retry: `llm_factory(..., max_retries=0)`; a reply that does not parse is an error after exactly one call (`instructor` retries 3 times by default). (2) The shim removes `temperature` and `top_p` (D-new-setup-10; Ragas sends `temperature=1.0` for `gpt-5` to `gpt-19`). (3) Each request has `model=faithfulness_model` (`gpt-6.1-terra`, D-new-metrics-07; not the judge model of §2.19), `reasoning_effort=judge_effort` and `max_completion_tokens=faithfulness_max_tokens`. (4) The module sets `RAGAS_DO_NOT_TRACK=true` when it is imported and imports `ragas` in the function, so no usage data goes to the Ragas server. (5) Two calls for each answer, one after the other (`scorer.score`, which runs `asyncio.run`; each call runs in a worker thread). (6) A finish reason that is not `"stop"` is a `FaithfulnessError`. (7) Ragas NaN (no statement, for example a refusal) gives `Faithfulness(None)`.
+- Request keys [run, T-faith-07]: exactly `model`, `messages`, `response_format` (the JSON mode of `instructor`), `max_completion_tokens`, `reasoning_effort`.
+- **Errors:** `FaithfulnessError` with the text `faithfulness: <cause>`: an empty or white-space `question` or `answer`; `contexts` empty, one string, or with an empty context; a `max_tokens` that is not a positive integer; a finish reason that is not `"stop"`; a reply that Ragas or `instructor` cannot use (`faithfulness: Ragas cannot use the reply (<type>: <text>)`, the cause chained); a value that is not a number or not in [0, 1].
+
+**Faithfulness client (`faithfulness_client.py`).** It gives `create` to `faithfulness()`.
+- `FaithfulnessClient.connect(config, api_key, call_log)` makes the OpenAI client with `max_retries=0` and `timeout=judge_timeout_seconds` (RULES.md §7, D-new-libraries-06).
+- `create(**request)` sends the request to `client.chat.completions.create` with no change, and writes one call log line (purpose `judge`, the model of the request, `prompt_tokens`, `completion_tokens`). It counts API calls in `calls` and cache hits in `hits`.
+- **Cache:** `cache/faithfulness/<sha256>.json` (git-ignored), the reply as JSON. The key is the SHA-256 of the request as sorted JSON, without `max_completion_tokens` and `max_tokens` (the limit changes only whether a reply is complete). A reply with a finish reason that is not `"stop"` is returned (the shim stops on it) and is not cached. A reply in the cache costs no call and no call log line.
+- An API error goes to the caller with no change; no call log line, no cache file.
+- **Errors:** `FaithfulnessClientError` with the text `faithfulness_client: <cause>`: a cache file that is not a reply (the text names the file; delete it to ask again); a reply with no token usage (it cannot go into the call log; not cached).
+- A complete reply that Ragas cannot use is cached, so a new score stops in the same way with no cost. To ask again, delete the cache file that the last `faithfulness_client` log line names.
+
+**Citations (Part B, `citations.py` and the judge metric `citation`).**
+
+```python
+class Citation(NamedTuple):
+    number: int        # the n of the marker; 0 for a cited URL that is not in the sources
+    url: str | None    # sources[n - 1]["url"], or None when n is not in the source list
+    claim: str         # the sentence without markers
+
+def parse_citations(answer: str, source_urls: list[str], cited: list[str]) -> list[Citation]
+def judge_citation(complete, prompt, *, claim, passage, judge_reason_max_chars=300) -> Judgement   # judge.py, §2.19
+```
+
+- A citation is a marker `[n]` or a list `[n, m]` (`[1,2]`, `[1][2]` and `[1] [2]` are two markers). `n` is a whole number from 1 and points to `sources[n - 1]` (the fix4 format, brief §5.4). Other text in square brackets (`[note]`, `[1-3]`, `[1.]`, `[ 1 ]`) is not a citation and stays in the claim.
+- The claim is the sentence that holds the marker. The answer is split into lines; a list prefix at the start of a line (`- `, `* `, `+ `, `1. `, `1) `) is removed; each line is split after `.`, `!` or `?` and white space. The markers are removed from the claim, white space is made one space, and a space before `.`, `,`, `;`, `:`, `!`, `?` is removed.
+- A sentence with no other words (no word, or only "source(s)", "reference(s)" or "citation(s)", any case) gives its markers to the sentence before it, for example a line `Sources: [1] [2]`. A marker at the start of a sentence with other words belongs to that sentence. A marker with no other words and no sentence before it is a `CitationError`.
+- One `Citation` for each (claim, number) pair, in the order of the answer; the same pair two times is one citation.
+- **Check against `cited`** (§2.2): the URLs of the markers that are in the source list, in the order of the first marker, with no repeat, must be the URLs of `cited` that are in the sources, in the same order; else `CitationError`. Two sources with the same URL give one URL. Each `cited` URL that is not in the sources is returned after the marker citations as `Citation(0, url, "")`.
+- Judge metric `citation`, labels `supported` (the passage states each fact of the claim, with the region when the claim names one) and `not_supported`. Prompt `prompts/judge_citation.txt`, fields `claim` and `passage`, the prompt form of §2.19.
+- **Errors:** `CitationError` with the text `citations: <cause>`: a marker number 0; a marker with no sentence before it; a difference with `cited` (the text gives both lists). `judge_citation` has the errors of §2.19 (`judge: citation: <cause>`).
+
+**In the score (§2.18), answerable questions only:**
+- `faithfulness`: `{"value": <0 to 1>, "cause": null}`; or `{"value": null, "cause": "no statements"}` (Ragas NaN); or `{"value": null, "cause": "no sources"}` when the answer has no source (no call). `null` for an unanswerable question.
+- `citations`: `{"citations": N, "supported": N, "pairs": [{"number", "url", "claim", "label", "reason"}]}`. A citation with `number` 0 or `url` `null` is `not_supported` with no judge call (the reason says why); each other citation gets `judge_citation` with the `text` of `sources[number - 1]`. `null` for an unanswerable question.
+- Summary: the mean faithfulness of the answers with a value and the number of answers with no value by cause; the answers with one citation or more of the answerable answers; the supported citations of all citations (`none judged` when there is no citation).
+- A `FaithfulnessError`, a `FaithfulnessClientError`, a `CitationError`, a `JudgeError` or a `JudgeClientError` stops the score with `score: <id>: <cause>`.
+- "Answers with a citation" counts the answers with one marker or more; a cited URL that is not in the sources (number 0) is a citation (`not_supported`) but not a marker.
+
+**Integration (RULES.md §6 step 4).** The contract test T-score-24 gives each dev question, `config/eval.yaml` and the four prompt files to `score.grounding_question` with a fake judge and a fake scorer. The model test T-faithclient-07 sends one real call pair.
+
+**Limits:**
+- `Faithfulness` gives only the score, not the statements and the verdicts (Ragas 0.4.4 returns only the value). To see them, read the cached replies in `cache/faithfulness/`.
+- Faithfulness does not tell if an answer is correct: an answer that repeats a passage of the other region is faithful and wrong.
+- The verdict step is literal, more with `gpt-6-luna` than with `gpt-6.1-terra` (D-new-metrics-07). [run, 2026-12-03, T-faithclient-07] With `gpt-6-luna`, the answer "you get one uninterrupted 20 minute rest break" against the passage "workers have the right to one uninterrupted 20 minute rest break" got the verdict 0 two times (a right to a break does not guarantee that the person receives it); in the first run, the statement also took "in England" from the question. [run, 2026-12-03, `logs/commands/159-faith-compare.txt`] On the 12 answerable dev answers (214 statements), with the same statements, the verdicts of `gpt-6-luna` medium, `gpt-6-luna` high and `gpt-6.1-terra` medium differed on 22 statements. The owner labelled them blind (20 labelled, 2 unsure): agreement 9, 6 and 14 of 20. Of the 6 differences between `gpt-6.1-terra` and the owner, 4 are statements of general advice that the passages do not state and that `gpt-6.1-terra` marked as supported. So `gpt-6.1-terra` is less strict, and it can accept general advice. The sample is small and the owner was unsure of some labels; card RAG 5.9 checks the judge again. [run, 2026-12-04, `eval/judge-check.md`] Card RAG 5.9 labelled a sample of 30 statements of the committed score. On that sample, `gpt-6.1-terra` was the stricter labeller: it refused facts of the question.
+- A marker after the period and before the next sentence on the same line (`Text. [1] Next text.`) belongs to the next sentence. The fix4 prompt must put each marker before the period or at the end of the line.
+- The sentence split also splits after an abbreviation (`e.g. `, `Mr. `).
+- A label and a verdict are the opinion of one model. Card RAG 5.9 checks the judge labels by hand on dev. `judge_citation.txt` was not run with a model before the baseline (the baseline has no citation).
+- A change of the Ragas version can change its prompts. The version is pinned (`ragas==0.4.4`; `instructor` 1.18.0 in `uv.lock`).
+- The Ragas import gives one `DeprecationWarning` of `langchain-community` (not from this project).
+
+### 2.21 Results table and comparison (`src/ragdemo/eval/table.py`)
+Card RAG 5.8. Made as an isolated component (RULES.md §6) in `~/dev/rag-eval-metrics/tables/` (contract and result there, not in git). The table functions do no file I/O; the command at the end of the module reads and writes the files.
+
+**Inputs:** the lines of `scores.jsonl` (§2.18, §2.20) and of `outputs.jsonl` (§2.2, §2.12; only `id`, `result.cost_usd` and `result.latency_ms`), and `run.json` (§2.12).
+
+**Groups and metrics.**
+
+Groups (the columns), in this order: `overall`, `single`, `trap`, `multi`, `unanswerable`. A group holds the lines of its kind; `overall` holds all lines.
+
+Metrics (the rows), in this order. "Of" gives the lines of the group that the metric counts. A metric with no line to count in a group is "not applicable" (`—`, "Text of the cells") when the metric is not defined for that kind, and "none judged" when it is defined but the group has no counted line.
+
+| Key | Name in the table | Value | Of | Defined for |
+|---|---|---|---|---|
+| `questions` | Questions | the number of lines | each line | each group |
+| `hit_page` | Hit@4 (page) | lines with `hit.page_hit` true / lines | lines with `hit` not null | answerable kinds |
+| `hit_section` | Hit@4 (section) | lines with `hit.section_hit` true / lines | lines with `hit` not null | answerable kinds |
+| `all_sections` | All gold sections@4 | lines with `hit.all_sections` true / lines | lines of kind `multi` | `multi` (and `overall`) |
+| `correctness` | Correctness (mean) | mean of the scores (1, 0.5, 0) | lines with `correctness` not null | answerable kinds |
+| `correctness_labels` | Correct / partial / wrong | the three counts | the same | answerable kinds |
+| `refusal_correct` | Correct refusals | lines with label `refused` / lines | unanswerable lines | `unanswerable` (and `overall`) |
+| `refusal_labels_unanswerable` | Refused / hedged / answered (unanswerable) | the three counts | unanswerable lines | `unanswerable` (and `overall`) |
+| `refusal_false` | False refusals | lines with label `refused` / lines | answerable lines | answerable kinds |
+| `wrong_region` | Wrong-region answers | lines with `region.label` `wrong_region` / lines | lines with `region` not null | `trap` (and `overall`) |
+| `other_region_sources` | Other-region sources (mean) | mean of `other_region_sources` | lines with it not null | `trap` (and `overall`) |
+| `faithfulness` | Faithfulness (mean) | mean of `faithfulness.value` | lines with a `faithfulness` value not null | answerable kinds |
+| `faithfulness_no_value` | No faithfulness value | the count of lines with value null, by cause | lines with `faithfulness` not null | answerable kinds |
+| `cited_answers` | Answers with a citation | lines with one pair of `number` 1 or more / lines | lines with `citations` not null | answerable kinds |
+| `supported_citations` | Supported citations | sum of `citations.supported` / sum of `citations.citations` | lines with `citations` not null | answerable kinds |
+| `cost_mean` | Cost per question (mean, USD) | mean of `cost_usd` | each line | each group |
+| `latency_p50` | Latency p50 (ms) | the 50th percentile of `latency_ms` | each line | each group |
+| `latency_p95` | Latency p95 (ms) | the 95th percentile of `latency_ms` | each line | each group |
+
+- "Answerable kinds": `single`, `trap`, `multi`, and `overall`. "(and `overall`)": the metric is also in `overall`, with only the lines that it counts.
+- Percentile: linear interpolation between the closest ranks (`numpy.percentile(values, q)` with its default method, `linear`). Rounded to a whole number of milliseconds.
+- These rules give the same numbers as the score log (`score.py`, `summarize` and `_log_summary`). The integration test checks this on the sample run.
+
+**Interface (module `table.py`).**
+
+```python
+class Cell(NamedTuple):
+    value: float | None        # the number (a rate, a mean, a count, a percentile); None for "not applicable" and "none judged"
+    part: float | None         # the numerator of a rate or the sum of a mean; None when not used
+    whole: int | None          # the number of lines counted; None for "not applicable"
+    counts: dict[str, int] | None   # the label counts of a "labels" row (correctness_labels, refusal_labels_unanswerable, faithfulness_no_value); else None
+    text: str                  # the text of the Markdown cell ("Text of the cells")
+
+Table = dict[str, dict[str, Cell]]       # metric key -> group -> Cell, in the order of "Groups and metrics"
+
+def build_table(scores: list[dict], outputs: list[dict]) -> Table
+def render_markdown(table: Table, *, title: str, run: dict) -> str
+def render_csv(table: Table) -> str
+
+class Delta(NamedTuple):
+    a: Cell
+    b: Cell
+    delta: float | None        # b.value - a.value; None when one value is None or the row is a "labels" row
+    text: str
+
+def compare_tables(table_a: Table, table_b: Table) -> dict[str, dict[str, Delta]]
+def render_compare_markdown(comparison, *, title: str, run_a: dict, run_b: dict) -> str
+def render_compare_csv(comparison) -> str
+```
+
+- `build_table` gets the parsed lines (dictionaries). It does no file I/O. `render_*` return text; the command writes the files.
+- `run`, `run_a`, `run_b`: the parsed `run.json`. The Markdown header gives `version`, `set`, `git_commit` (the first 7 characters), `started_at`, `finished_at`, and `forced`.
+
+**Text of the cells.**
+
+- A rate: `0.750 (9/12)`. A mean: `0.643 (12)` (the number of lines in brackets). Correctness mean and faithfulness mean: 3 decimals. Cost: `$0.000655` (6 decimals). A percentile: `2953`. A count row: `9 / 0 / 3` in the label order of §2.18; `faithfulness_no_value`: `0` when there is none, else for example `1 no statements, 1 no sources`. `questions`: `15`.
+- Not applicable: `—` (U+2014). None judged: `none judged`.
+- Delta: a rate or a mean gives a signed number with 3 decimals (`+0.250`, `-0.083`, `+0.000`); cost 6 decimals; a percentile a signed whole number. A "labels" row, a row with one side `—` or `none judged`, and `questions` give `—` (the `questions` row shows `15 → 15`).
+- Markdown table: the first column is the name of "Groups and metrics"; then one column for each group. The comparison table: one row for each metric and group with a value (`Metric | Group | <A> | <B> | Delta`), in the order of "Groups and metrics".
+- CSV (RFC 4180, header row, `\n` line ends, no index column): table: `metric,group,value,part,whole,text`; comparison: `metric,group,a_value,b_value,delta,a_text,b_text`. An empty field for `None`. Numbers as Python `repr` of the float or int (full precision).
+
+**Errors.**
+
+`TableError` with the text `table: <cause>`:
+- a line with no `id`, or the same `id` two times (in `scores` or in `outputs`);
+- the ids of `scores` and `outputs` are not the same set (the text gives the ids that differ);
+- an unknown `kind`; a known kind with a key that must be an object and is `null`, or the reverse (§2.18);
+- an unknown label; a `faithfulness.value` that is not a number in [0, 1] when not null; a `cost_usd` or `latency_ms` that is not a number of 0 or more; `citations.supported` greater than `citations.citations`;
+- no line.
+
+`compare_tables`: `TableError` when the two tables do not have the same `questions` count in each group (the runs are not on the same question set). The integration also checks that the two runs have the same `set` and the same `questions_sha256`.
+
+**Points that the component contract did not give (accepted at integration, D-new-metrics-08):**
+1. `value` of a labels row (`correctness_labels`, `refusal_labels_unanswerable`, `faithfulness_no_value`) is `None`; the counts are in `counts`, and `whole` is the number of lines counted.
+2. `whole` of `supported_citations` is the number of citations (so `value` = `part` / `whole`); no citation gives `none judged` with `whole` 0.
+3. The `questions` row of a comparison has `delta` `b - a` (always 0) and the text `—`; the A and B columns show the two counts.
+4. A comparison has one row for each metric and group that is not `—` on both sides. A cell that is `none judged` on both sides has a row.
+5. The comparison columns are `A: <version>` and `B: <version>` (the two runs can have the same version).
+6. A percentile is rounded with Python `round()` (an exact `.5` goes to the even number).
+7. The `value` of a percentile and its delta are `int`.
+8. The Markdown run header is a list (`- Version: …`); `forced` is JSON (`false`, `true`). The comparison gives the two run headers in one table.
+9. More input errors, all `table: <id>: <cause>`: `answerable` that does not agree with `kind`; a faithfulness `cause` that does not agree with the value; `citations.citations` or `supported` that is not a whole number of 0 or more; an unknown label of a citation pair; an outputs line with no `result`; `other_region_sources` of a trap line that is not a number of 0 or more.
+10. Not checked: the types of the `hit` fields and of `pairs[].number`. A missing key gives a `KeyError` (still loud).
+
+**Command:**
+- `uv run --locked python -m ragdemo.eval.table <version> <set>` (`make table`): reads `results/<version>/<set>/run.json`, `scores.jsonl`, `outputs.jsonl`; writes `table.md` (title `Results: <version> on the <set> set`) and `table.csv` next to them (each with `write_atomic`).
+- `uv run --locked python -m ragdemo.eval.table --compare <A> <B> <set>` (`make compare A=… B=… SET=…`): writes `results/compare/<A>_vs_<B>_<set>.md` and `.csv`. The two runs must have the same `set` and `questions_sha256`, else `TableError` `table: compare: <A> and <B> have a different <key> (…)`.
+- `make eval VERSION=… SET=…`: `make run`, then `make score`, then `make table`. Saved answers and cached judge replies cost no call.
+- Errors of the command (`TableError`, exit code 1): `table: <file label>: file not found`; `table: <file label>: line <n> is not JSON (…)`; `table: <file label>: line <n> is empty`; `table: results/<version>/<set>/run.json: not a correct run record: …` (the `RunRecord` of §2.12); `table: results/<version>/<set>: the run is not complete` (`finished_at` null). Wrong arguments print the usage and give exit code 2 (§2.5).
+- `results/compare/` goes into git (D-new-metrics-04).
+
+**Integration (RULES.md §6 step 4).** T-table-24 checks the overall cells of the sample run against `score.summarize` (§2.18) and the percentiles against `numpy.percentile`. The sample files are in `tests/data/table/` (dev only; the answer text cut, no source text).
+
+**Limits:**
+- The table shows what `scores.jsonl` holds. It does not check the labels again.
+- A mean of a small group has a large spread (dev: 5 single, 4 trap, 3 multi, 3 unanswerable). The README gives the group sizes.
 
 ### 2.25 Local API (`src/ragdemo/app.py`)
 Card RAG 9.1 and 9.4. FastAPI with uvicorn (D-new-app-01). Not an isolated component (D-new-app-03).
@@ -495,7 +678,7 @@ Cards RAG 9.2 and 9.3. One static HTML file with plain JavaScript and no build s
 - **Limits:** the baseline prompt does not ask for `[n]` citations, so a baseline answer has no citation links. The version "fixed" has the baseline code until milestone 7, so the two columns show two answers of the same pipeline until then.
 
 ### 2.30 Section chunker, fix1 (`src/ragdemo/index/chunk.py`, `config/fix1.yaml`)
-Card RAG 7.1. The fixes are cumulative: fix2 = fix1 + fix 2, and so on to fix4 (cards RAG 7.2 and 7.6). Section numbers from §2.30 keep away from the sections that the owner's branch adds.
+Card RAG 7.1. The fixes are cumulative: fix2 = fix1 + fix 2, and so on to fix4 (cards RAG 7.2 and 7.6). Section numbers from §2.30 keep away from the evaluation sections (§2.18 to §2.24).
 - **Selection:** `chunker: sections` in the config (§5.5). `chunker: fixed` is the baseline chunker of §2.11, with no change.
 - **Input:** `load_corpus()` (§2.8). Each `CorpusSection` also has `title` (the page title), `heading`, `level` (1 to 3) and `url` (the section URL, that is the guide part) from `data/processed/`. A level outside 1 to 3 stops the load with `QuestionsError`.
 - **Code:** `SectionChunker(encoding, size, minimum).chunk(page_url, sections)`, with `size` = `chunk_size_tokens` and `minimum` = `chunk_min_tokens`.
@@ -559,7 +742,7 @@ Card RAG 7.5. fix4 = fix3b + this (D-new-fixes-01). The reply has no fallback pa
 - **Selection:** `prompt: grounded` (§5.5). `pipeline.generator_type(config)` gives `GroundedGenerator` for it and `BaselineGenerator` (§2.15) for `baseline`. `GroundedGenerator` is a `BaselineGenerator` with its own prompt file and reply parser; it uses the same client settings, request code and call log line (`BaselineGenerator.request`).
 - **Prompt** (`prompts/fixed.txt`): the system paragraph says to use only the numbered sources. The user message has the chunks as `[1] <text>` … `[n] <text>` (each fix1 chunk starts with its region header `[GB]` or `[NI]`), the question, and the rules:
   - use only the facts in the sources;
-  - a citation after each claim: `[n]`, or `[n, m]` for two sources, before the full stop of the sentence or at the end of the line of a list item, never after the full stop (the citation form of the score, §2.20 Part B on the owner's branch);
+  - a citation after each claim: `[n]`, or `[n, m]` for two sources, before the full stop of the sentence or at the end of the line of a list item, never after the full stop (the citation form of the score, §2.20 Part B);
   - say which region the answer applies to; for a place in the question, use the sources of its region;
   - when the sources do not hold the answer, `refused` true and exactly `This isn't covered by these documents.` (`REFUSAL_TEXT`, §2.2);
   - else `refused` false.
@@ -673,6 +856,9 @@ All prices are USD for 1 million tokens, standard price, no batch, no cache. Che
 | `gpt-6-luna` input / output | 0.10 / 0.50 | OpenAI price for prompts up to 272,000 tokens. |
 | `gpt-6-luna` `price_input_limit_tokens` | 272000 | OpenAI: a larger prompt has the long-context price. |
 | `gpt-6-luna` above-limit input / output | 0.20 / 0.75 | OpenAI long-context price. |
+| `gpt-6.1-terra` input / output | 1.00 / 5.00 | OpenAI price for prompts up to 272,000 tokens, checked 2026-12-03. The OpenAI page shows a half-rate table (0.50 / 2.50); the standard price is 2 times that (the same factor gives the `gpt-6-luna` price). Candidate judge of the faithfulness verdicts (D-new-metrics-07). |
+| `gpt-6.1-terra` `price_input_limit_tokens` | 272000 | OpenAI: a larger prompt has the long-context price. |
+| `gpt-6.1-terra` above-limit input / output | 2.00 / 7.50 | OpenAI long-context price [reported, devtk.ai, 2026-12-03]. |
 
 ### 5.3 Question parameters (`config/questions.yaml`)
 
@@ -693,10 +879,14 @@ The values are the same for each pipeline version, so that the versions are meas
 | `judge_max_tokens` | 2048 | D-new-setup-10: a judge label and a short reason fit. A reply that stops at the limit is an error (§2.19). |
 | `judge_reason_max_chars` | 300 | The prompts ask for 200 characters or fewer. The margin keeps a small overrun of the model from stopping a run; a longer reason shows a reply that does not follow the prompt. |
 | `judge_timeout_seconds` | 120 | RULES.md §7: no hidden timeout (the SDK default is 600 s). The same value as `api_timeout_seconds` (§5). |
+| `faithfulness_model` | `gpt-6.1-terra` | D-new-metrics-07: the model of both Ragas calls (statements and verdicts). The owner's blind labels of 20 disputed dev statements agreed with `gpt-6.1-terra` 14 times and with `gpt-6-luna` 9 times. The same for each version. |
+| `faithfulness_max_tokens` | 4096 | §2.20: the verdict reply gives a reason for each statement (an answer of 2,000 characters gives about 15 statements), and the reasoning tokens of the model use the same limit. A reply that stops at the limit is an error, so a low value stops the score. |
 
 ### 5.5 Fix parameters (`config/fix1.yaml` to `config/fix4.yaml`)
 
 Each fix version has the values of the version before it, plus the changes in this table (cumulative, §2.30). The other values are the baseline values, so that the comparison is fair.
+
+The 8 fix keys of §5 (`chunker` to `prompt`) default to their baseline value ("off") when a config file does not give them. `config/baseline.yaml` and `config/fixed.yaml` do not give them, so these files keep the bytes of their committed runs, and the runner can reuse those runs (§2.12, D-new-fixes-05). Each `config/fix<n>*.yaml` gives every key (T-fix1-12).
 
 | Version | Name | Value | Reason |
 |---|---|---|---|

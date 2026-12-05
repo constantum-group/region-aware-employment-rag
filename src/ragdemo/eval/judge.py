@@ -1,7 +1,8 @@
 """Judge core: one label and a one-line reason for one saved answer.
 
 Cards RAG 5.2, 5.6, 5.7. The contract is in ARCHITECTURE.md §2.19 (made as an
-isolated component, RULES.md §6, D-new-metrics-02). The core builds the prompt,
+isolated component, RULES.md §6, D-new-metrics-02). Card RAG 5.5 adds the metric
+`citation` (ARCHITECTURE.md §2.20, D-new-metrics-03). The core builds the prompt,
 calls the injected `complete` one time and checks the reply. It does no API
 call, no log, no cache and no retry. The API call is in `judge_client.py`.
 """
@@ -25,6 +26,7 @@ LABELS = {
     "correctness": ("correct", "partial", "wrong"),
     "refusal": ("refused", "hedged", "answered"),
     "region": ("wrong_region", "right_region", "no_rule"),
+    "citation": ("supported", "not_supported"),
 }
 
 REGIONS = ("GB", "NI", None)
@@ -109,6 +111,26 @@ def judge_region(
         asker_region=_region_text(asker_region),
         other_region_rule=other_region_rule,
         answer=answer,
+    )
+
+
+def judge_citation(
+    complete: Complete,
+    prompt: str,
+    *,
+    claim: str,
+    passage: str,
+    judge_reason_max_chars: int = JUDGE_REASON_MAX_CHARS,
+) -> Judgement:
+    metric = "citation"
+    _check_texts(metric, claim=claim, passage=passage)
+    return _judge(
+        complete,
+        prompt,
+        metric,
+        judge_reason_max_chars,
+        claim=claim,
+        passage=passage,
     )
 
 

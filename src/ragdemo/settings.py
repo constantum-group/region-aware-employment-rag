@@ -2,7 +2,8 @@
 
 The version name selects the file `config/<version>.yaml`. The API keys come from the
 environment (or a `.env` file). Every problem stops the program with a `SettingsError`
-that names the cause; there are no defaults for missing values.
+that names the cause. A missing value is an error, except the 8 fix keys, which
+default to "off" (ARCHITECTURE.md §5.5, D-new-fixes-05).
 """
 
 from __future__ import annotations
@@ -38,14 +39,18 @@ class PipelineConfig(BaseModel):
 
     chunk_size_tokens: int = Field(gt=0)
     chunk_overlap_tokens: int = Field(ge=0)
-    chunker: Literal["fixed", "sections"]
-    chunk_min_tokens: int | None = Field(gt=0)
-    region_filter: bool
-    fusion_candidates: int | None = Field(gt=0)
-    fusion_k: int | None = Field(gt=0)
-    rerank_model: str | None = Field(min_length=1)
-    rerank_candidates: int | None = Field(gt=0)
-    prompt: Literal["baseline", "grounded"]
+    # The fix keys default to "off", so that config/baseline.yaml and
+    # config/fixed.yaml keep the bytes of their committed runs (the runner compares
+    # the sha256 of the config file, D-new-fixes-05). The fix configs write each
+    # key out (T-fix1-12).
+    chunker: Literal["fixed", "sections"] = "fixed"
+    chunk_min_tokens: int | None = Field(default=None, gt=0)
+    region_filter: bool = False
+    fusion_candidates: int | None = Field(default=None, gt=0)
+    fusion_k: int | None = Field(default=None, gt=0)
+    rerank_model: str | None = Field(default=None, min_length=1)
+    rerank_candidates: int | None = Field(default=None, gt=0)
+    prompt: Literal["baseline", "grounded"] = "baseline"
     top_k: int = Field(gt=0)
     embedding_model: str = Field(min_length=1)
     answer_model: str = Field(min_length=1)
