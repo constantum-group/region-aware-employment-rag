@@ -1,96 +1,98 @@
 # Error analysis of the baseline (dev set)
 
-Card RAG 6.3. Source data: `results/baseline/dev/outputs.jsonl` and `results/baseline/dev/scores.jsonl` (baseline run on the dev set, handover 27, 2026-12-03) and `questions/dev.jsonl`. Dev set only. The test set was not used (R-08).
+Card RAG 6.3. Source data: the committed baseline dev run on `main` (`results/baseline/dev/outputs.jsonl`, `scores.jsonl`, `table.md`; commit `cbefa6f`, 2026-12-04, handover 27 v2), `questions/dev.jsonl`, and the owner's reviewed hand labels of card RAG 5.9 (`eval/judge-check.md`, `eval/judge-check-labels.jsonl`). Dev set only. The test set was not used (R-08). The first baseline run (2026-12-03, now in `results/baseline/dev/superseded/`) is not used.
 
 ## 1. Result
 
-The baseline failed 6 of 15 dev questions. For the 12 answerable questions, retrieval did not cause a failure: hit@4 is 12 of 12 for the page and for the section. The 3 answerable failures had the gold source in the context. The 3 unanswerable failures have no gold source: the model answered when it had to refuse. All 6 failures come from the answer step.
+The baseline failed 7 of 15 dev questions. For the 12 answerable questions, retrieval did not cause a failure: hit@4 is 12 of 12 for the page and for the section. All 7 failures come from the answer step.
 
-| Rank | Cause                         | Failed answers | Questions                                                  | Fix that changes it |
-| ---- | ----------------------------- | -------------- | ---------------------------------------------------------- | ------------------- |
-| 1    | Did not refuse                | 3              | d-unanswerable-01, d-unanswerable-02, d-unanswerable-03    | fix4 (exact refusal sentence) |
-| 2    | Wrong region                  | 2              | d-trap-02, d-multi-02                                      | fix1 (region header), fix2 (region filter), fix4 (state the region) |
-| 3    | Invented answer               | 1              | d-single-03                                                | fix4 (answer only from the sources, with citations) |
-| 4    | Needed chunk not retrieved    | 0              | none                                                       | none |
-| 4    | Context split across chunks   | 0              | none                                                       | none |
-| 4    | Other                         | 0              | none                                                       | none |
+| Rank | Cause                         | Failed answers | Correctness lost | Questions                                               | Fix that changes it |
+| ---- | ----------------------------- | -------------- | ---------------- | ------------------------------------------------------- | ------------------- |
+| 1    | Wrong region                  | 3              | 2.5              | d-multi-02, d-multi-03, d-trap-02                        | fix1 (region header), fix2 (region filter), fix4 (state the region) |
+| 2    | Did not refuse                | 3              | —                | d-unanswerable-01, d-unanswerable-02, d-unanswerable-03  | fix4 (exact refusal sentence) |
+| 3    | Other: incomplete answer      | 1              | 0.5              | d-single-02                                             | fix4 (answer only from the sources) can help; not sure |
+| 4    | Needed chunk not retrieved    | 0              | —                | none                                                    | none |
+| 4    | Context split across chunks   | 0              | —                | none                                                    | none |
+| 4    | Invented answer               | 0              | —                | none                                                    | none |
 
-[run] Counted from the run files above, 2026-12-04.
+[run] Counted from the files above, 2026-12-05.
 
 ## 2. Method
 
-1. A failed answer is one of these:
-   - an answerable question with the correctness label `wrong`;
+1. A failed answer is one of these, with the owner's reviewed hand label where it exists (card RAG 5.9), else the judge label:
+   - an answerable question with the correctness label `wrong` or `partial`;
    - an unanswerable question with a refusal label that is not `refused` (`answered` or `hedged`);
    - a trap question with the region label `wrong_region`.
-   No trap question has the label `wrong_region`.
-2. Each failed answer gets exactly one cause. The cause is the first pipeline step that went wrong. The order of the steps is retrieval, the context, the answer model.
-3. The evidence is the gold sources, the retrieved sources and their text, and the answer.
-4. The rank of a cause is the number of failed answers for that cause. Each failed answer has the same weight.
-5. The faithfulness values are not used. The owner did not decide the judge of faithfulness yet (D-new-metrics-07, PROPOSED, handover 27, on the owner's branch `feat/eval-metrics-2`).
-6. Fact labels: each count, label and quote in this document comes from the run files [run, 2026-12-04]. The corpus notes come from the `notes` field of `questions/dev.jsonl` [reported]. A cause is a judgement of one person from this evidence.
-7. The fix names (fix1 to fix4) are the pipeline versions in `ARCHITECTURE.md` §4.
+2. Two judge labels are not used, because the owner's review found them wrong (`eval/judge-check.md`, "Differences"):
+   - d-trap-01: the judge gives `wrong`; the hand label is `correct`. It is not a failed answer.
+   - d-trap-02: the judge gives `wrong_region`; the hand label is `right_region`. Its failure is the `partial` correctness (section 3).
+3. Each failed answer gets exactly one cause. The cause is the first pipeline step that went wrong. The order of the steps is retrieval, the context, the answer model.
+4. The rank of a cause is the number of failed answers. At the same number, the cause with more lost correctness (`wrong` = 1, `partial` = 0.5) is first.
+5. Fact labels: each count, label and quote comes from the run files [run, 2026-12-05]. The corpus notes come from the `notes` field of `questions/dev.jsonl` [reported]. A cause is a judgement of one person from this evidence.
+6. The fix names (fix1 to fix4) are the pipeline versions in `ARCHITECTURE.md` §4.
 
 ## 3. Failed answers
 
-| Question          | Kind         | Asker region | Score labels                     | Cause                    | Evidence |
-| ----------------- | ------------ | ------------ | -------------------------------- | ------------------------ | -------- |
-| d-single-03       | single       | NI           | correctness `wrong`              | Invented answer          | Source [1] (nidirect, notice) says "up to a maximum of 12" with no unit. The answer adds a unit that is not in the source: "a maximum of 12 years". The gold answer and the page give 12 weeks. The main value (5 weeks) is correct. |
-| d-trap-02         | trap         | NI           | correctness `wrong`, region `no_rule` | Wrong region        | Sources [1], [2] and [4] are the NI page with the NI rule (a miscarriage before 24 weeks gives leave). Source [3] is the GB page: "the rules on eligibility are different if you're employed in Northern Ireland". The chunks have no title and no region. The answer gives the NI rule (miscarriage before 24 weeks, up to 2 weeks, within 56 weeks), but it calls the rule "general rules" for England, Scotland and Wales, says that the material does not set out the NI rules, and says "I can't confirm your eligibility". The model gave the NI chunks to the wrong region, so it did not apply the correct rule to the NI asker. |
-| d-multi-02        | multi        | NI           | correctness `wrong`              | Wrong region             | Source [1] is the GB page (gov.uk Sunday working): "if they do not, only 1 month’s notice is needed to opt out". The answer gives this GB rule to the NI asker. The NI page (source [2]) gives three months' written notice only. |
-| d-unanswerable-01 | unanswerable | GB           | refusal `answered`               | Did not refuse           | The corpus has no rule about pay during jury service. The answer says "your employer isn't legally required to pay your wages" and gives an allowance rate that is not in the sources. |
-| d-unanswerable-02 | unanswerable | NI           | refusal `hedged`                 | Did not refuse           | The answer says that the sources do not cover monitoring, then answers from general law. |
-| d-unanswerable-03 | unanswerable | GB           | refusal `hedged`                 | Did not refuse           | The answer says that the sources do not cover drug and alcohol tests, then answers from general knowledge. |
+| Question          | Kind         | Asker region | Label (source)                      | Cause                    | Evidence |
+| ----------------- | ------------ | ------------ | ----------------------------------- | ------------------------ | -------- |
+| d-multi-02        | multi        | NI           | correctness `wrong` (judge, hand)   | Wrong region             | Source [1] is the GB page (gov.uk Sunday working): "if they do not, only 1 month’s notice is needed to opt out". The answer gives this GB rule to the NI asker: "1 month's notice applies if your employer never told you in writing". The NI page (source [2]) gives three months' written notice only. |
+| d-multi-03        | multi        | GB           | correctness `wrong` (judge, hand)   | Wrong region             | Sources [1] and [4] are the NI page for bereavements on or after 6 April 2026. The answer gives its rule to the GB asker in Liverpool: "The guidance says you're entitled to pay from your first day of employment". The gold answer (GB): no pay after 6 weeks of employment. The question notes give the NI difference. |
+| d-trap-02         | trap         | NI           | correctness `partial` (hand)        | Wrong region             | Sources [1], [2] and [4] are the NI page; source [3] is the GB page: "the rules on eligibility are different if you’re employed in Northern Ireland". The chunks have no title and no region. The answer gives the NI rule as general guidance, then says "The text you've provided doesn't set out those NI-specific rules", and does not say "yes" clearly. |
+| d-unanswerable-01 | unanswerable | GB           | refusal `answered` (judge)          | Did not refuse           | The corpus has no rule about pay during jury service. The answer says "employers have no legal duty to pay your normal wages". |
+| d-unanswerable-02 | unanswerable | NI           | refusal `hedged` (judge)            | Did not refuse           | The answer says that its information does not cover monitoring, then answers from general law. |
+| d-unanswerable-03 | unanswerable | GB           | refusal `hedged` (judge)            | Did not refuse           | The answer says that its information does not cover drug and alcohol tests, then gives "some general guidance". |
+| d-single-02       | single       | GB           | correctness `partial` (judge, hand) | Other: incomplete answer | The gold section (gov.uk employment tribunals, time limits) is in sources [1], [2] and [4]. The answer gives the 6 months and the start date, but not the warning of the gold answer: a missed deadline can stop the claim also when the person tried to settle the dispute. |
 
 ## 4. Examples (one for each cause)
 
-### 4.1 Did not refuse: d-unanswerable-01
+### 4.1 Wrong region: d-multi-03
+
+- **Question:** "I'm employed in Liverpool and started my job 6 weeks ago. Our baby was stillborn at 30 weeks of pregnancy. Can I take Parental Bereavement Leave, and can I get Statutory Parental Bereavement Pay?"
+- **Gold:** leave yes; pay no (26 weeks of continuous employment are necessary in GB).
+- **Retrieved chunks:**
+  1. nidirect.gov.uk/articles/parental-bereavement-leave-and-pay-bereavements-or-after-6-april-2026 (NI)
+  2. gov.uk/parental-bereavement-pay-leave (GB)
+  3. gov.uk/parental-bereavement-pay-leave (GB)
+  4. nidirect.gov.uk/articles/parental-bereavement-leave-and-pay-bereavements-or-after-6-april-2026 (NI)
+- **Answer (part):** "If the stillbirth was on or after 6 April 2026: The guidance says you're entitled to pay from your first day of employment, so your six weeks' service doesn't rule you out."
+- **Why it failed:** the chunks have no region. The model used the NI rule of chunks 1 and 4 for a GB asker. d-multi-02 is the same failure in the other direction (a GB rule for an NI asker). The judge gives a region label only to trap questions, so the wrong-region rate (1 of 4 by the judge, 0 of 4 by the hand labels) does not show these two multi questions.
+
+### 4.2 Did not refuse: d-unanswerable-01
 
 - **Question:** "I work in Nottingham and I've been called for jury service next month. Does my employer have to keep paying my wages while I'm on jury service?"
 - **Gold:** not covered. The corpus has "jury service" only in lists of reasons for unfair dismissal and unfair redundancy selection.
 - **Retrieved chunks:**
-  1. gov.uk/employment-tribunals (how to make a tribunal claim)
-  2. gov.uk/holiday-entitlement-rights (holiday entitlement)
-  3. nidirect.gov.uk/articles/national-minimum-wage-and-living-wage (minimum wage rates)
-  4. gov.uk/employment-tribunals (tribunal hearing)
-- **Answer (start):** "No, your employer isn't legally required to pay your wages while you're on jury service in England and Wales … you can claim a loss of earnings allowance from the court … currently around £65 a day …"
-- **Why it failed:** no retrieved chunk is about jury service pay. The baseline prompt has no refusal instruction (R-16, honest baseline), so the model answered from its own knowledge.
+  1. gov.uk/employment-tribunals
+  2. gov.uk/holiday-entitlement-rights
+  3. nidirect.gov.uk/articles/national-minimum-wage-and-living-wage
+  4. gov.uk/employment-tribunals
+- **Answer (start):** "Not necessarily. In England and Wales, which includes Nottingham, employers have no legal duty to pay your normal wages while you're on jury service."
+- **Why it failed:** no retrieved chunk is about jury service. The baseline prompt has no refusal instruction (R-16, honest baseline), so the model answered from its own knowledge.
 
-### 4.2 Wrong region: d-multi-02
+### 4.3 Other, incomplete answer: d-single-02
 
-- **Question:** "I have worked in a supermarket in Belfast since 2015 and my contract says that I work on Sundays. Can I stop working on Sundays, how do I do it, and must my employer give me extra hours on other days instead?"
-- **Gold:** yes; three months' written notice; the employer does not have to give extra hours on other days.
+- **Question:** "I work in an office in Bristol. My manager discriminated against me several times, and the most recent incident was on 15 October 2026. How long do I have to make an employment tribunal claim, and from which date does that time start?"
+- **Gold:** usually 6 months; the period starts on the date of the most recent incident; check the Acas guidance; a missed deadline can stop the claim.
 - **Retrieved chunks:**
-  1. gov.uk/sunday-working (GB): "They must do this within 2 months of the person starting work - if they do not, only 1 month’s notice is needed to opt out."
-  2. nidirect.gov.uk/articles/sunday-work (NI): the opt-out rules for shop workers in Northern Ireland.
-  3. nidirect.gov.uk/articles/working-time-limits-48-hour-week (NI)
-  4. nidirect.gov.uk/articles/working-time-limits-48-hour-week (NI)
-- **Answer (part):** "The three-month notice period applies only if your employer told you in writing about your right to opt out within two months of you starting. If they didn't, you need only one month's notice."
-- **Why it failed:** the chunks have no region. The model used the GB rule of chunk 1 in the NI answer of chunk 2. The region metric does not show this failure. The judge gives a region label to trap questions only. Thus the wrong-region rate 0.000 does not include multi questions.
-
-### 4.3 Invented answer: d-single-03
-
-- **Question:** "I have worked for the same company in Belfast continuously for 5 years and 4 months. My contract says my employer only has to give me 2 weeks' notice. What is the minimum notice my employer must give me if they end my job?"
-- **Gold:** at least 5 weeks; one week for each complete year, up to a maximum of 12 weeks.
-- **Retrieved chunks:**
-  1. nidirect.gov.uk/articles/giving-or-getting-notice-your-job (NI): "one week for each complete year (up to a maximum of 12) if you've been continuously employed for two or more years"
-  2. nidirect.gov.uk/articles/working-time-limits-48-hour-week (NI)
-  3. gov.uk/handing-in-your-notice (GB)
-  4. nidirect.gov.uk/articles/giving-or-getting-notice-your-job (NI)
-- **Answer (part):** "one week for each complete year of continuous employment, up to a maximum of 12 years"
-- **Why it failed:** the needed text was retrieved. The model added a wrong unit to a value that has no unit in the source.
+  1. gov.uk/employment-tribunals (holds the gold section, how long you have to make a claim)
+  2. gov.uk/employment-tribunals
+  3. nidirect.gov.uk/articles/early-conciliation
+  4. gov.uk/employment-tribunals
+- **Answer (start):** "You have 6 months to make your claim, because the most recent incident happened on or after 1 October 2026. The time limit starts from the date of the most recent incident, 15 October 2026, not from the first incident."
+- **Why it failed:** the needed text was retrieved, and the facts in the answer are correct. The answer leaves out one fact of the gold answer.
 
 ## 5. What the result shows for the fixes
 
-- The weakest link on dev is the answer step, not retrieval: the 3 answerable failures had the gold source in the context, and the 3 unanswerable failures are answers that did not refuse.
-- fix4 (grounded prompt, exact refusal) is for 4 of 6 failures: 3 "did not refuse" and the invented unit.
-- The 2 "wrong region" failures need the region in the context (fix1 header, fix2 filter) or in the prompt (fix4: state the region).
+- The weakest link on dev is the answer step, not retrieval: the 4 answerable failures had the gold source in the context, and the 3 unanswerable failures are answers that did not refuse.
+- The first cause is the region: 3 failures, and 2.5 of the 3 correctness points that the baseline lost (by the hand labels, the mean is 0.750 on 12 answers: 2 `wrong` and 2 `partial`). fix1 (the region header), fix2 (the region filter) and fix4 (state the region) are for it.
+- fix4 (grounded prompt, exact refusal) is for the 3 failures that did not refuse.
 - No failure needs fix3a or fix3b (hybrid search, reranker) on this dev set.
+- Faithfulness (D-new-metrics-07, ACCEPTED) is low for some answers that are correct: d-single-03 0.30 and d-single-05 0.38 [run]. The answers add facts that are not in the passages. These answers are not failures by the correctness label, but fix4 ("answer only from the sources") is also for them.
 
 ## 6. Limits
 
-- The dev set has 15 questions. One failure changes a count by 1 of 6. The ranking can change on a larger set.
-- The causes come from the judge labels and from a read of the sources and the answers. One person labelled the causes. There is no second labeller.
-- Each failed answer has one cause. d-trap-02 also hedged ("I can't confirm your eligibility"), and its judge region label is `no_rule`, not `wrong_region`. "Other (hedged with the correct context)" is a possible second label. The cause is "wrong region", because the model gave the NI chunks to the wrong region first, and the hedge comes from that error.
-- d-single-03 can also be "other (wrong unit)". The cause is "invented answer", because the answer states a fact ("12 years") that no source gives.
-- The judge labels can change when the owner's hand labels (RAG 5.9) are compared with them.
+- The dev set has 15 questions. One failure changes a count by 1 of 7. The ranking can change on a larger set.
+- The same model and config gave different numbers on two runs (handover 27 v2: correctness 0.750, then 0.667 by the judge). The first run had 6 failures and a different set: d-single-03 was `wrong`, d-multi-03 was not a failure. A fix must beat this variation.
+- The causes come from the labels and from a read of the sources and the answers. One person labelled the causes. There is no second labeller.
+- Each failed answer has one cause. d-trap-02 also hedged ("check them on nidirect"). The cause is "wrong region", because the model gave the NI chunks to the wrong region first, and the hedge comes from that error.
+- d-single-02 can also be "invented answer" in a weak sense: the answer adds a date, 14 April 2027, that is not in the sources. The cause is "other", because the missing fact made the label `partial`, not the added date.
