@@ -90,5 +90,6 @@ table:
 
 # Compare two scored runs on the same set: results/compare/<A>_vs_<B>_<SET>.md and .csv
 # (ARCHITECTURE.md §2.21). Example: make compare A=baseline B=fixed SET=dev
+# On test the only pair is A=baseline B=fixed; it writes results/comparison.md and .csv (R-09).
 compare:
 	uv run --locked python -m ragdemo.eval.table --compare $(A) $(B) $(SET)
