@@ -2,7 +2,7 @@
 
 Card RAG 10.1. The acceptance criteria are in PLAN.md §5 and in the project brief §9. Each row gives the result, the evidence and the date.
 
-Status: 2026-12-05, on `main` `325e8fe` (tag `baseline-v1`) plus the branch `feat/final-cards`. Two criteria are not checked yet, because the test runs (cards RAG 6.2 and RAG 8.1) are not done.
+Status: 2026-12-05, on `main` `325e8fe` (tag `baseline-v1`) plus the branch `feat/final-cards`. Two criteria are not checked yet, because the test run of `fixed` (card RAG 8.1) is not done. The baseline test run (card RAG 6.2) is done.
 
 | # | Criterion | Result | Evidence |
 | - | --------- | ------ | -------- |

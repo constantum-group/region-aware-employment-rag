@@ -2,7 +2,7 @@
 
 Card RAG 8.2. These limits apply to each number in `results/comparison.md`, in the README and in the video.
 
-Status: draft of 2026-12-05. Section 2 needs the two test runs (cards RAG 6.2 and RAG 8.1). It gets each failure of the `fixed` test run, with its cause, after `make compare A=baseline B=fixed SET=test`.
+Status: draft of 2026-12-05. Section 2 needs the test run of `fixed` (card RAG 8.1). The baseline test run (card RAG 6.2) is done. It gets each failure of the `fixed` test run, with its cause, after `make compare A=baseline B=fixed SET=test`.
 
 ## 1. Limits of the measurement
 

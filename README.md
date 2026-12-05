@@ -4,7 +4,7 @@ A document assistant over UK employment guidance, built two times: a realistic b
 
 The documents are public guidance from two regions with different employment law: Great Britain (GOV.UK) and Northern Ireland (nidirect). A question from a worker in one region must get the rule of that region, with links to the passages that support the answer. When the documents do not answer a question, the assistant must say so.
 
-**Status:** in development. The corpus and the test questions are frozen, the baseline and the fix versions are built, and the evaluation runs on the development questions. The test runs and the results come next. No result is published yet.
+**Status:** in development. The corpus and the test questions are frozen, the baseline and the fix versions are built, and the evaluation runs on the development questions. The baseline test run is done; the test run of the fixed version and the results come next. No result is published yet.
 
 Video: not made yet.
 
