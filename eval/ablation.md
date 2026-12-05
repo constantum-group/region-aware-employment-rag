@@ -98,3 +98,54 @@ The rerank test of D-new-libraries-03: run `fix3b` on dev 3 times (`make run VER
 2. Between `fix3b` and `fix3b-top6`, the version with the better correct score on the multi questions stays; at the same score, the version with the lower cost stays.
 3. `config/fixed.yaml` gets the values of the last version that stays. Then the owner freezes it and tags the code `fixed-v1` (ARCHITECTURE.md §7), before the one test run of `fixed`.
 4. The dev set has 15 questions, so one question changes a rate by about 7 percentage points. A change of one question is written as "no clear change".
+
+## 5. Proposal for `fixed` (card RAG 7.6; PROPOSED, the owner decides)
+
+Written by the contributor's agent on 2026-12-05 from the runs of §2. No API call. It answers handover 33 §4 item 2. The decision is D-new-final-02.
+
+| Version      | In `fixed`? | Cause |
+| ------------ | ----------- | ----- |
+| `fix1`       | yes         | Correct 0.667 → 0.708 (no clear change), cost 0.000901 → 0.000484 USD, latency p50 5011 → 3962 ms. The region header is necessary for the region rule of the prompt. Faithfulness goes down (item b); `fix5-top8` tests the cause. |
+| `fix2`       | yes         | Item a. |
+| `fix3a`      | yes         | Wrong answers 3 → 1 at the same cost. |
+| `fix3b`      | removed     | Owner decision D-new-libraries-03: one question better, 2.6 times the cost, 2 times the latency, unstable top 4 (§2.3). |
+| `fix3b-top6` | removed     | It needs the reranker of `fix3b`. Its idea (more chunks) goes to `fix5-top8` (item c). |
+| `fix4`       | the prompt only | Correct refusals 0/3 → 3/3 and citations 12/12; these come only from the prompt (§2.1, `fix3b` → `fix4`). |
+
+**a. fix2.** Recommendation: keep it. The correct score goes down by one answer (0.708 → 0.667, correct → partial), and §4 rule 4 calls that "no clear change". `fix2` is the only step that removes the sources of the other region (trap 1.000 → 0.000), and the wrong region is the first failure cause of the baseline (`eval/error-analysis.md` §1). Proposed change of §4 rule 1: "worse" means worse by two answers or more, so that rule 1 and rule 4 agree.
+
+**b. Faithfulness drop at fix1.** Cause (most probable): the source text that the answer model gets is about 5 times shorter. The fix1 chunks have a mean of 149 tokens (median 128); the baseline chunks have a mean of 742 (median 887) [run, `data/index/<v>/chunks.jsonl`, tiktoken `cl100k_base`]. With `top_k` 4, the answer model gets about 600 tokens of sources in place of about 3,000. The baseline prompt does not tell the model to use only the sources, so it adds facts from its own knowledge, and Ragas counts those statements as not supported. Evidence:
+- The 4 largest drops: d-trap-04 0.93 → 0.42 (gold section not retrieved), d-single-04 0.79 → 0.30, d-multi-03 0.60 → 0.33 and d-trap-02 0.96 → 0.71 (not all gold sections retrieved) [run, `results/<v>/dev/scores.jsonl`]. 9 of 12 answerable questions go down.
+- All gold sections of the multi questions: 3/3 → 0/3 at fix1 (§2.1).
+- The grounded prompt (fix4) brings faithfulness back to 0.670 because it tells the model to use only the sources.
+- Not the judge: the judge model and prompt are the same for each version. Not the header alone: the header is about 10 tokens of each chunk.
+The test is `fix5-top8` (item c): if more chunks raise faithfulness, the cause is confirmed.
+
+**c. top_k.** Proposal: a dev run with `top_k` 8 (`config/fix5-top8.yaml`), not 6. 8 chunks of fix1 give about 1,200 tokens, still less than half the baseline source text; 6 give about 900. The fusion gives 20 candidates, so 8 is possible with no other change.
+
+**d. The new dev runs (owner, paid, about USD 0.12 each).** `config/fix5.yaml` = `fix3a` + `prompt: grounded` (the `fixed` candidate of handover 33). `config/fix5-top8.yaml` = `fix5` + `top_k: 8`. Commands:
+
+```bash
+make chunk VERSION=fix5 && make index VERSION=fix5 && make eval VERSION=fix5 SET=dev
+make chunk VERSION=fix5-top8 && make index VERSION=fix5-top8 && make eval VERSION=fix5-top8 SET=dev
+make compare A=fix3a B=fix5 SET=dev
+make compare A=fix5 B=fix5-top8 SET=dev
+```
+
+The chunks of fix5 are the chunks of fix1, so the embedding cache makes the index free. After the runs, `config/fixed.yaml` gets the values of the selected version (D-new-final-02), and the owner tags `fixed-v1`.
+
+## 6. Unsupported citations of `fix4` (handover 32, item 5)
+
+Source: the 21 citation pairs with the label `not_supported` in `results/fix4/dev/scores.jsonl` (commit `4b11b43`), read with the reason of the judge. No API call. Each pair has one cause; the cause is a judgement of one person from the claim and the reason [run, 2026-12-05].
+
+| Cause | Pairs | Questions | Fault of the answer? | Change that is necessary |
+| ----- | ----- | --------- | -------------------- | ------------------------ |
+| A. The claim includes a fact of the asker (shift length, a date, a country, the length of employment) that is in the question, not in the passage | 5 | d-single-01, d-single-02, d-single-04, d-single-05, d-multi-03 | No. The citation judge gets the passage, not the question (ARCHITECTURE.md §2.20 Part B) | Owner decision: give the question to the citation judge. This changes the metric, so the baseline and each fix must be scored again (judge cache: no new answer call) |
+| B. One sentence has facts from two or more sources; each marker is checked against its own passage only | 9 | d-single-04, d-trap-04, d-multi-01, d-multi-03 | Partly. The sentence can be true, but no one passage supports all of it | Prompt: one fact in each sentence, with the marker of the source that states that fact |
+| C. The answer gives the rule with a different scope from the source: it leaves out a condition or an exception (shop and betting workers only; Sunday-only contracts; political violence in NI; before 24 weeks), or adds one that the passage does not give ("spontaneous", "or discovered") | 7 | d-trap-01, d-trap-02, d-trap-03, d-multi-02 | Yes | Prompt: keep each condition and exception that the source gives for a rule |
+
+- Cause C is only in the trap and multi questions. This agrees with the trap faithfulness change 0.772 → 0.648 (section 2).
+- Cause A and cause B are 14 of 21 pairs. The supported share 28 of 49 (0.571) is therefore not only a fault of the answers.
+- The step runs of `fix1` to `fix3b` show if the chunk borders also cause B or C (a condition in a different chunk from its rule).
+
+Proposal (PROPOSED, the owner decides with the step runs): if the step runs do not show a different cause, `prompts/fixed.txt` gets the two rules of causes B and C before the freeze of `config/fixed.yaml`, and `fix4` runs again on dev to measure them. The citation judge change of cause A is a separate decision of the owner.
