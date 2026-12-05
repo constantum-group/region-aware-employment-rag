@@ -339,6 +339,11 @@ def test_changed_commit_or_config_is_refused(tmp_path, caplog):
     def other_commit(arguments, root):
         return b"" if arguments[0] == "status" else b"beef\n"
 
+    # The forced run is complete; a complete dev run of another commit is reused
+    # (D-new-metrics-09, T-runner-13), so make it incomplete again.
+    record = json.loads((run_dir / "run.json").read_text(encoding="utf-8"))
+    record["finished_at"] = None
+    (run_dir / "run.json").write_text(json.dumps(record), encoding="utf-8")
     with pytest.raises(RunnerError, match="different version, set, commit"):
         run_fake(root, git_function=other_commit)
 
@@ -442,3 +447,38 @@ def test_real_dev_set_runs_end_to_end(tmp_path):
     assert len({line["id"] for line in parsed}) == 15
     for line in parsed:
         check_result(line["result"])
+
+
+def test_complete_dev_run_of_an_older_commit_is_reused(tmp_path, caplog):
+    """T-runner-13: Owner choice of 2026-12-04 (card RAG 5.8 "Done when": make eval
+    on the saved dev run): a complete dev run that differs only in the commit is
+    reused with no answer() call and the old run.json; a changed config still
+    stops; an incomplete run of another commit still stops."""
+    root = make_root(tmp_path)
+    assert run_fake(root).answered_now == 3
+    before = read_record(root)
+
+    def other_commit(arguments, root):
+        return b"" if arguments[0] == "status" else b"beef\n"
+
+    caplog.set_level("INFO")
+    summary = run_fake(root, answer=no_call, git_function=other_commit)
+    assert (summary.answered_now, summary.done_before) == (0, 3)
+    assert read_record(root) == before
+    assert (
+        "runner: results/baseline/dev: a complete run of commit c0ffee exists; no "
+        "answer() call (use --force for a new run at this commit)"
+    ) in caplog.text
+
+    (root / "config" / "baseline.yaml").write_text("top_k: 6\n", encoding="utf-8")
+    with pytest.raises(RunnerError, match="different version, set, commit, config"):
+        run_fake(root, answer=no_call, git_function=other_commit)
+
+    (root / "config" / "baseline.yaml").write_text("top_k: 4\n", encoding="utf-8")
+    record = read_record(root)
+    record["finished_at"] = None
+    (root / "results" / "baseline" / "dev" / "run.json").write_text(
+        json.dumps(record), encoding="utf-8"
+    )
+    with pytest.raises(RunnerError, match="different version, set, commit"):
+        run_fake(root, answer=no_call, git_function=other_commit)

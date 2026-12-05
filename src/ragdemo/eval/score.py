@@ -5,8 +5,9 @@ Usage: uv run --locked python -m ragdemo.eval.score VERSION SET
 It reads `results/<version>/<set>/outputs.jsonl` of the eval runner (ARCHITECTURE.md
 §2.12) and writes `results/<version>/<set>/scores.jsonl`, one line for each
 question. It does not call `answer()` again (D-new-eval-05). The judge metrics call
-the judge model (§2.19); a reply in `cache/judge/` costs no call. The contract is in
-ARCHITECTURE.md §2.18.
+the judge model (§2.19); a reply in `cache/judge/` costs no call. Faithfulness (Ragas,
+card RAG 5.3) and citation correctness (card RAG 5.5) are in §2.20; a faithfulness
+reply in `cache/faithfulness/` costs no call. The contract is in ARCHITECTURE.md §2.18.
 """
 
 from __future__ import annotations
@@ -24,6 +25,9 @@ from pydantic import BaseModel, ConfigDict, Field, ValidationError
 from ragdemo.command import USAGE_EXIT_CODE, run_command
 from ragdemo.contract import ContractError, check_result
 from ragdemo.costs import CallLog, CostsError, Prices
+from ragdemo.eval.citations import CitationError, parse_citations
+from ragdemo.eval.faithfulness import Faithfulness, FaithfulnessError, faithfulness
+from ragdemo.eval.faithfulness_client import FaithfulnessClient, FaithfulnessClientError
 from ragdemo.eval.hit import GoldSection, HitError, Source, on_page
 from ragdemo.eval.hit import score as hit_score
 from ragdemo.eval.judge import (
@@ -31,6 +35,7 @@ from ragdemo.eval.judge import (
     LABELS,
     Complete,
     JudgeError,
+    judge_citation,
     judge_correctness,
     judge_refusal,
     judge_region,
@@ -83,24 +88,32 @@ class EvalConfig(BaseModel):
     judge_max_tokens: int = Field(gt=0)
     judge_reason_max_chars: int = Field(gt=0)
     judge_timeout_seconds: int = Field(gt=0)
+    faithfulness_model: str = Field(min_length=1)
+    faithfulness_max_tokens: int = Field(gt=0)
 
 
 JudgeConnector = Callable[[EvalConfig], Complete]
+# faithfulness(question, answer, contexts) with the settings of the score (§2.20).
+FaithfulnessScorer = Callable[[str, str, list[str]], Faithfulness]
+FaithfulnessConnector = Callable[[EvalConfig], FaithfulnessScorer]
 
 
 class JudgePrompts(NamedTuple):
     """The text of each judge prompt file (`prompts/judge_<metric>.txt`)."""
 
+    citation: str
     correctness: str
     refusal: str
     region: str
 
 
 class Judge(NamedTuple):
-    """The judge of one score: the model call and the prompt texts (§2.19)."""
+    """The judge of one score: the model call, the prompt texts (§2.19) and the
+    faithfulness scorer (§2.20)."""
 
     complete: Complete
     prompts: JudgePrompts
+    faithfulness: FaithfulnessScorer
 
 
 class ScoreSummary(NamedTuple):
@@ -116,6 +129,15 @@ class ScoreSummary(NamedTuple):
     refusal_answerable: dict[str, int]
     region: dict[str, int]
     other_region_sources: int
+    # Faithfulness (§2.20): the answers with a value, the sum of the values, and the
+    # answers with no value by cause ("no statements", "no sources").
+    faithfulness_scored: int
+    faithfulness_sum: float
+    faithfulness_none: dict[str, int]
+    # Citation correctness (§2.20).
+    cited_answers: int
+    citations: int
+    supported_citations: int
 
 
 def load_eval_config(root: Path = REPO_ROOT) -> EvalConfig:
@@ -129,7 +151,7 @@ def load_eval_config(root: Path = REPO_ROOT) -> EvalConfig:
 
 
 def load_judge_prompts(root: Path = REPO_ROOT) -> JudgePrompts:
-    """The three judge prompt files. A missing file stops the score."""
+    """The judge prompt files. A missing file stops the score."""
     texts = {}
     for metric in JudgePrompts._fields:
         path = root / PROMPTS_FOLDER / f"judge_{metric}.txt"
@@ -145,6 +167,26 @@ def connect_judge(config: EvalConfig) -> Complete:
     """The `complete` function of the real judge client (§2.19)."""
     call_log = CallLog(Prices.load())
     return JudgeClient.connect(config, api_key("OPENAI_API_KEY"), call_log).complete
+
+
+def connect_faithfulness(config: EvalConfig) -> FaithfulnessScorer:
+    """The faithfulness scorer with the real faithfulness client (§2.20): the judge
+    effort, `faithfulness_model` (D-new-metrics-07) and `faithfulness_max_tokens`."""
+    call_log = CallLog(Prices.load())
+    client = FaithfulnessClient.connect(config, api_key("OPENAI_API_KEY"), call_log)
+
+    def scorer(question: str, answer: str, contexts: list[str]) -> Faithfulness:
+        return faithfulness(
+            client.create,
+            model=config.faithfulness_model,
+            effort=config.judge_effort,
+            max_tokens=config.faithfulness_max_tokens,
+            question=question,
+            answer=answer,
+            contexts=contexts,
+        )
+
+    return scorer
 
 
 def _questions(set_name: str, root: Path) -> list[Question]:
@@ -290,6 +332,80 @@ def judge_question(
     }
 
 
+NO_STATEMENTS = "no statements"
+NO_SOURCES = "no sources"
+
+
+def faithfulness_score(
+    result: dict[str, Any], question: Question, scorer: FaithfulnessScorer
+) -> dict[str, Any]:
+    """The faithfulness of one answer (card RAG 5.3, §2.20). The value is `None`
+    with a cause when the answer has no statement or no source."""
+    contexts = [source["text"] for source in result["sources"]]
+    if not contexts:
+        return {"value": None, "cause": NO_SOURCES}
+    value = scorer(question.question, result["answer"], contexts).value
+    return {"value": value, "cause": NO_STATEMENTS if value is None else None}
+
+
+def citation_score(
+    result: dict[str, Any], complete: Complete, prompt: str, config: EvalConfig
+) -> dict[str, Any]:
+    """The citations of one answer and the judge label of each (card RAG 5.5,
+    §2.20). A citation of a number that is not in the source list, or of a cited
+    URL that is not in the sources, is `not_supported` with no judge call."""
+    sources = result["sources"]
+    found = parse_citations(
+        result["answer"], [source["url"] for source in sources], result["cited"]
+    )
+    pairs = []
+    for citation in found:
+        if citation.number == 0:
+            label, reason = "not_supported", "the cited URL is not in the sources"
+        elif citation.url is None:
+            label = "not_supported"
+            reason = f"the number is not in the source list ({len(sources)} sources)"
+        else:
+            judgement = judge_citation(
+                complete,
+                prompt,
+                claim=citation.claim,
+                passage=sources[citation.number - 1]["text"],
+                judge_reason_max_chars=config.judge_reason_max_chars,
+            )
+            label, reason = judgement.label, judgement.reason
+        pairs.append({**citation._asdict(), "label": label, "reason": reason})
+    return {
+        "citations": len(pairs),
+        "supported": sum(pair["label"] == "supported" for pair in pairs),
+        "pairs": pairs,
+    }
+
+
+def grounding_question(
+    question: Question, result: dict[str, Any], judge: Judge, config: EvalConfig
+) -> dict[str, Any]:
+    """Faithfulness and citation correctness of one saved answer (§2.20), for an
+    answerable question only; `None` for an unanswerable question."""
+    if not question.answerable:
+        return {"faithfulness": None, "citations": None}
+    try:
+        return {
+            "faithfulness": faithfulness_score(result, question, judge.faithfulness),
+            "citations": citation_score(
+                result, judge.complete, judge.prompts.citation, config
+            ),
+        }
+    except (
+        FaithfulnessError,
+        FaithfulnessClientError,
+        CitationError,
+        JudgeError,
+        JudgeClientError,
+    ) as cause:
+        raise ScoreError(f"score: {question.id}: {cause}") from cause
+
+
 def score_question(
     question: Question,
     result: dict[str, Any],
@@ -318,6 +434,7 @@ def score_question(
             if question.kind == "trap"
             else None
         ),
+        **grounding_question(question, result, judge, config),
     }
 
 
@@ -344,7 +461,29 @@ def summarize(lines: list[dict[str, Any]]) -> ScoreSummary:
         refusal_answerable=_labels("refusal", answerable_lines),
         region=_labels("region", lines),
         other_region_sources=sum(line["other_region_sources"] or 0 for line in lines),
+        **_grounding_counts(lines),
     )
+
+
+def _grounding_counts(lines: list[dict[str, Any]]) -> dict[str, Any]:
+    faith = [line["faithfulness"] for line in lines if line["faithfulness"] is not None]
+    values = [item["value"] for item in faith if item["value"] is not None]
+    causes = [item["cause"] for item in faith if item["value"] is None]
+    cited = [line["citations"] for line in lines if line["citations"] is not None]
+    return {
+        "faithfulness_scored": len(values),
+        "faithfulness_sum": sum(values),
+        "faithfulness_none": {
+            cause: causes.count(cause) for cause in (NO_STATEMENTS, NO_SOURCES)
+        },
+        # An answer with a citation has one marker or more (number 1 or more); a
+        # cited URL that is not in the sources (number 0) is not a marker.
+        "cited_answers": sum(
+            any(pair["number"] > 0 for pair in item["pairs"]) for item in cited
+        ),
+        "citations": sum(item["citations"] for item in cited),
+        "supported_citations": sum(item["supported"] for item in cited),
+    }
 
 
 def _log_summary(label: str, summary: ScoreSummary) -> None:
@@ -374,6 +513,24 @@ def _log_summary(label: str, summary: ScoreSummary) -> None:
         _rate(summary.region["wrong_region"], sum(summary.region.values())),
         summary.other_region_sources,
     )
+    logger.info(
+        "score: %s: grounding: faithfulness mean %s of %d answers (no value: %s); "
+        "answers with a citation %d of %d; supported citations %s (%d of %d)",
+        label,
+        _mean(summary.faithfulness_sum, summary.faithfulness_scored),
+        summary.faithfulness_scored,
+        summary.faithfulness_none,
+        summary.cited_answers,
+        summary.answerable,
+        _rate(summary.supported_citations, summary.citations),
+        summary.supported_citations,
+        summary.citations,
+    )
+
+
+def _mean(total: float, count: int) -> str:
+    """`total` divided by `count` with 3 decimals, or `none judged`."""
+    return f"{total / count:.3f}" if count else "none judged"
 
 
 def _mean_correctness(counts: dict[str, int]) -> str:
@@ -398,6 +555,7 @@ def run(
     questions: QuestionLoader = _questions,
     corpus: CorpusLoader = load_corpus,
     judge_connector: JudgeConnector = connect_judge,
+    faithfulness_connector: FaithfulnessConnector = connect_faithfulness,
 ) -> ScoreSummary:
     """Score the complete run `results/<version>/<set_name>/` and write
     `scores.jsonl` next to `outputs.jsonl`."""
@@ -411,7 +569,7 @@ def run(
     except QuestionsError as cause:
         raise ScoreError(f"score: {cause}") from cause
     outputs = _read_outputs(folder, label, question_list)
-    judge = Judge(judge_connector(config), prompts)
+    judge = Judge(judge_connector(config), prompts, faithfulness_connector(config))
 
     lines = [
         score_question(question, line.result, corpus_index, config, judge)

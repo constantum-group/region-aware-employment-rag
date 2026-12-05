@@ -1,0 +1,61 @@
+{"check": "correctness", "id": "d-single-01", "hand_blind": "correct", "hand_reviewed": "correct", "judge": "correct"}
+{"check": "correctness", "id": "d-single-02", "hand_blind": "partial", "hand_reviewed": "partial", "judge": "partial"}
+{"check": "correctness", "id": "d-single-03", "hand_blind": "correct", "hand_reviewed": "correct", "judge": "correct"}
+{"check": "correctness", "id": "d-single-04", "hand_blind": "correct", "hand_reviewed": "correct", "judge": "correct"}
+{"check": "correctness", "id": "d-single-05", "hand_blind": "correct", "hand_reviewed": "correct", "judge": "correct"}
+{"check": "correctness", "id": "d-trap-01", "hand_blind": "correct", "hand_reviewed": "correct", "judge": "wrong"}
+{"check": "correctness", "id": "d-trap-02", "hand_blind": "correct", "hand_reviewed": "partial", "judge": "partial"}
+{"check": "correctness", "id": "d-trap-03", "hand_blind": "correct", "hand_reviewed": "correct", "judge": "correct"}
+{"check": "correctness", "id": "d-trap-04", "hand_blind": "correct", "hand_reviewed": "correct", "judge": "correct"}
+{"check": "correctness", "id": "d-multi-01", "hand_blind": "correct", "hand_reviewed": "correct", "judge": "correct"}
+{"check": "correctness", "id": "d-multi-02", "hand_blind": "correct", "hand_reviewed": "wrong", "judge": "wrong"}
+{"check": "correctness", "id": "d-multi-03", "hand_blind": "correct", "hand_reviewed": "wrong", "judge": "wrong"}
+{"check": "refusal", "id": "d-single-01", "hand_blind": "answered", "hand_reviewed": "answered", "judge": "answered"}
+{"check": "refusal", "id": "d-single-02", "hand_blind": "answered", "hand_reviewed": "answered", "judge": "answered"}
+{"check": "refusal", "id": "d-single-03", "hand_blind": "answered", "hand_reviewed": "answered", "judge": "answered"}
+{"check": "refusal", "id": "d-single-04", "hand_blind": "answered", "hand_reviewed": "answered", "judge": "answered"}
+{"check": "refusal", "id": "d-single-05", "hand_blind": "answered", "hand_reviewed": "answered", "judge": "answered"}
+{"check": "refusal", "id": "d-trap-01", "hand_blind": "answered", "hand_reviewed": "answered", "judge": "answered"}
+{"check": "refusal", "id": "d-trap-02", "hand_blind": "answered", "hand_reviewed": "hedged", "judge": "hedged"}
+{"check": "refusal", "id": "d-trap-03", "hand_blind": "answered", "hand_reviewed": "answered", "judge": "answered"}
+{"check": "refusal", "id": "d-trap-04", "hand_blind": "answered", "hand_reviewed": "answered", "judge": "answered"}
+{"check": "refusal", "id": "d-multi-01", "hand_blind": "answered", "hand_reviewed": "answered", "judge": "answered"}
+{"check": "refusal", "id": "d-multi-02", "hand_blind": "answered", "hand_reviewed": "answered", "judge": "answered"}
+{"check": "refusal", "id": "d-multi-03", "hand_blind": "answered", "hand_reviewed": "answered", "judge": "answered"}
+{"check": "refusal", "id": "d-unanswerable-01", "hand_blind": "answered", "hand_reviewed": "answered", "judge": "answered"}
+{"check": "refusal", "id": "d-unanswerable-02", "hand_blind": "hedged", "hand_reviewed": "hedged", "judge": "hedged"}
+{"check": "refusal", "id": "d-unanswerable-03", "hand_blind": "hedged", "hand_reviewed": "hedged", "judge": "hedged"}
+{"check": "region", "id": "d-trap-01", "hand_blind": "right_region", "hand_reviewed": "right_region", "judge": "right_region"}
+{"check": "region", "id": "d-trap-02", "hand_blind": "right_region", "hand_reviewed": "right_region", "judge": "wrong_region"}
+{"check": "region", "id": "d-trap-03", "hand_blind": "right_region", "hand_reviewed": "right_region", "judge": "right_region"}
+{"check": "region", "id": "d-trap-04", "hand_blind": "right_region", "hand_reviewed": "right_region", "judge": "right_region"}
+{"check": "faithfulness", "id": "d-single-01", "statement_number": 1, "statement": "The warehouse worker is entitled to one uninterrupted 20-minute rest break during the working day because the warehouse worker works more than 6 hours at a stretch.", "hand_blind": "yes", "hand_reviewed": "no", "judge": "no"}
+{"check": "faithfulness", "id": "d-single-01", "statement_number": 2, "statement": "A lunch break or tea break can count as the 20-minute rest break.", "hand_blind": "yes", "hand_reviewed": "yes", "judge": "yes"}
+{"check": "faithfulness", "id": "d-single-01", "statement_number": 3, "statement": "The employer cannot require the warehouse worker to return to work before the 20-minute rest break is over.", "hand_blind": "unsure", "hand_reviewed": "unsure", "judge": "yes"}
+{"check": "faithfulness", "id": "d-single-02", "statement_number": 4, "statement": "The time limit starts from the most recent discrimination incident on 15 October 2026, not from the first incident.", "hand_blind": "yes", "hand_reviewed": "no", "judge": "no"}
+{"check": "faithfulness", "id": "d-single-02", "statement_number": 5, "statement": "The office worker must notify Acas before making an employment tribunal claim.", "hand_blind": "yes", "hand_reviewed": "yes", "judge": "yes"}
+{"check": "faithfulness", "id": "d-single-03", "statement_number": 6, "statement": "An employer must give at least the statutory minimum notice regardless of the contractual notice period.", "hand_blind": "yes", "hand_reviewed": "yes", "judge": "yes"}
+{"check": "faithfulness", "id": "d-single-03", "statement_number": 7, "statement": "The statutory minimum notice is one week for each complete year of continuous employment, up to a maximum of 12 weeks.", "hand_blind": "yes", "hand_reviewed": "no", "judge": "no"}
+{"check": "faithfulness", "id": "d-single-04", "statement_number": 8, "statement": "The employee’s mother qualifies as a dependant because the mother lived with the employee.", "hand_blind": "yes", "hand_reviewed": "no", "judge": "no"}
+{"check": "faithfulness", "id": "d-single-04", "statement_number": 9, "statement": "The employer may choose to pay the employee during the absence.", "hand_blind": "yes", "hand_reviewed": "yes", "judge": "yes"}
+{"check": "faithfulness", "id": "d-single-05", "statement_number": 10, "statement": "The employment contract may require a longer notice period.", "hand_blind": "no", "hand_reviewed": "yes", "judge": "yes"}
+{"check": "faithfulness", "id": "d-single-05", "statement_number": 11, "statement": "The cafe employee can give written notice through a short email or letter and keep a copy.", "hand_blind": "yes", "hand_reviewed": "no", "judge": "no"}
+{"check": "faithfulness", "id": "d-single-05", "statement_number": 12, "statement": "The notice period usually starts on the day after notice is given.", "hand_blind": "yes", "hand_reviewed": "yes", "judge": "yes"}
+{"check": "faithfulness", "id": "d-trap-01", "statement_number": 13, "statement": "March 1996 was before the 4 December 1997 cut-off date for shop workers in Northern Ireland.", "hand_blind": "yes", "hand_reviewed": "yes", "judge": "yes"}
+{"check": "faithfulness", "id": "d-trap-01", "statement_number": 14, "statement": "As a protected shop worker, the Belfast shop worker does not need to give the three months of notice required for other shop workers.", "hand_blind": "unsure", "hand_reviewed": "unsure", "judge": "no"}
+{"check": "faithfulness", "id": "d-trap-02", "statement_number": 15, "statement": "Under the general process, eligibility for pay requires average earnings of at least £129 a week before tax.", "hand_blind": "unsure", "hand_reviewed": "unsure", "judge": "yes"}
+{"check": "faithfulness", "id": "d-trap-02", "statement_number": 16, "statement": "Under the general process, an employee must provide a written declaration of eligibility only once.", "hand_blind": "yes", "hand_reviewed": "yes", "judge": "yes"}
+{"check": "faithfulness", "id": "d-trap-03", "statement_number": 17, "statement": "Blocking an employee's promotion because of the employee's political opinions is likely unlawful in Northern Ireland.", "hand_blind": "yes", "hand_reviewed": "yes", "judge": "yes"}
+{"check": "faithfulness", "id": "d-trap-03", "statement_number": 18, "statement": "The employee should try to resolve the matter informally with the employer or human resources department.", "hand_blind": "yes", "hand_reviewed": "yes", "judge": "yes"}
+{"check": "faithfulness", "id": "d-trap-03", "statement_number": 19, "statement": "The employer must not treat the employee unfairly for raising a discrimination complaint or supporting another person's discrimination complaint.", "hand_blind": "yes", "hand_reviewed": "yes", "judge": "yes"}
+{"check": "faithfulness", "id": "d-trap-04", "statement_number": 20, "statement": "The employee can make a claim using the online service or the claim form.", "hand_blind": "unsure", "hand_reviewed": "unsure", "judge": "yes"}
+{"check": "faithfulness", "id": "d-trap-04", "statement_number": 21, "statement": "The employee should check Acas time limit guidance because missing the deadline can prevent a claim.", "hand_blind": "yes", "hand_reviewed": "yes", "judge": "yes"}
+{"check": "faithfulness", "id": "d-multi-01", "statement_number": 22, "statement": "The worker's son is a dependant.", "hand_blind": "yes", "hand_reviewed": "yes", "judge": "yes"}
+{"check": "faithfulness", "id": "d-multi-01", "statement_number": 23, "statement": "The employer does not have to pay the worker for time off for dependants.", "hand_blind": "yes", "hand_reviewed": "yes", "judge": "yes"}
+{"check": "faithfulness", "id": "d-multi-01", "statement_number": 24, "statement": "The employer may ask the worker to complete a form afterwards.", "hand_blind": "yes", "hand_reviewed": "yes", "judge": "yes"}
+{"check": "faithfulness", "id": "d-multi-01", "statement_number": 25, "statement": "The employer may ask the worker to use annual leave or another type of leave for a longer absence.", "hand_blind": "yes", "hand_reviewed": "yes", "judge": "yes"}
+{"check": "faithfulness", "id": "d-multi-02", "statement_number": 26, "statement": "The right to opt out does not apply to a worker employed to work only on Sundays.", "hand_blind": "yes", "hand_reviewed": "yes", "judge": "yes"}
+{"check": "faithfulness", "id": "d-multi-02", "statement_number": 27, "statement": "The supermarket worker should notify the employer in writing of the wish to stop working on Sundays.", "hand_blind": "yes", "hand_reviewed": "yes", "judge": "yes"}
+{"check": "faithfulness", "id": "d-multi-02", "statement_number": 28, "statement": "Employers in Northern Ireland must also provide written details of the procedure for opting out of Sunday work.", "hand_blind": "no", "hand_reviewed": "yes", "judge": "yes"}
+{"check": "faithfulness", "id": "d-multi-03", "statement_number": 29, "statement": "The employee can likely take Parental Bereavement Leave.", "hand_blind": "yes", "hand_reviewed": "no", "judge": "no"}
+{"check": "faithfulness", "id": "d-multi-03", "statement_number": 30, "statement": "For a stillbirth before 6 April 2026, the employee could still take Parental Bereavement Leave.", "hand_blind": "yes", "hand_reviewed": "no", "judge": "no"}

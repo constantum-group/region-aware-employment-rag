@@ -26,5 +26,8 @@ handovers/
 # Personal Claude Code settings
 .claude/settings.local.json
 
+# Personal Obsidian settings
+.obsidian/
+
 # Chunks and index files: made again from corpus-v1 with make chunk (D-new-chunker-01)
 data/index/

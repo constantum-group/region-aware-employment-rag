@@ -288,8 +288,7 @@ def _start_record(
         logger.log(level, "runner: %s: forced new run; %s", label, moved_text)
     elif record_path.is_file():
         old = _read_record(record_path, label)
-        keys = ("version", "set", "git_commit", "config_sha256", "questions_sha256")
-        same = all(getattr(old, key) == getattr(current, key) for key in keys)
+        differing = _differing_keys(old, current)
         if old.finished_at is not None and current.set == "test":
             raise RunnerError(
                 f"runner: {label}: a complete test run exists (commit "
@@ -297,7 +296,19 @@ def _start_record(
                 "the test set runs one time for each version (R-08); "
                 "a second run needs --force"
             )
-        if not same:
+        # A complete test run stopped above, so this is a dev run.
+        if differing == {"git_commit"} and old.finished_at is not None:
+            # A complete dev run gets no new answer, so answers of two commits
+            # cannot mix. Committed results (D-new-metrics-04) move HEAD after
+            # each run; without this, `make eval` stops on each saved run.
+            logger.info(
+                "runner: %s: a complete run of commit %s exists; no answer() call "
+                "(use --force for a new run at this commit)",
+                label,
+                old.git_commit[:7],
+            )
+            return old
+        if differing:
             raise RunnerError(
                 f"runner: {label}: the saved results come from a different version, "
                 "set, commit, config or question file; use --force to start again"
@@ -311,6 +322,13 @@ def _start_record(
     run_dir.mkdir(parents=True, exist_ok=True)
     write_atomic(record_path, (current.model_dump_json(indent=2) + "\n").encode())
     return current
+
+
+def _differing_keys(old: RunRecord, current: RunRecord) -> set[str]:
+    """The keys of the run that differ between two records. `changed_files` and
+    the times are not keys of the run."""
+    keys = ("version", "set", "git_commit", "config_sha256", "questions_sha256")
+    return {key for key in keys if getattr(old, key) != getattr(current, key)}
 
 
 def _read_record(path: Path, label: str) -> RunRecord:
