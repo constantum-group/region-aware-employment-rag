@@ -257,6 +257,19 @@ def test_fix4_config(tmp_path, fake_keys, no_env_file):
         load("baseline", config_dir=tmp_path, env_file=no_env_file)
 
 
+def test_fix5_config(fake_keys, no_env_file):
+    """T-fix5-01: card RAG 7.6, D-new-libraries-03 and D-new-final-02: fix5 = fix3a + prompt "grounded" (no reranker); fix5-top8 = fix5 + top_k 8."""
+    fix3a = load("fix3a", env_file=no_env_file).config.model_dump()
+    fix5 = load("fix5", env_file=no_env_file).config.model_dump()
+    top8 = load("fix5-top8", env_file=no_env_file).config.model_dump()
+    assert {key: value for key, value in fix5.items() if fix3a[key] != value} == {
+        "prompt": "grounded"
+    }
+    assert {key: value for key, value in top8.items() if fix5[key] != value} == {
+        "top_k": 8
+    }
+
+
 @pytest.mark.parametrize("missing", ENV_KEYS)
 def test_missing_api_key_fails(monkeypatch, fake_keys, no_env_file, missing):
     """T-settings-07: an unset API key stops with an error naming the variable."""
