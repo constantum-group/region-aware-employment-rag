@@ -2,7 +2,8 @@
 
 The version name selects the file `config/<version>.yaml`. The API keys come from the
 environment (or a `.env` file). Every problem stops the program with a `SettingsError`
-that names the cause; there are no defaults for missing values.
+that names the cause. A missing value is an error, except the 8 fix keys, which
+default to "off" (ARCHITECTURE.md §5.5, D-new-fixes-05).
 """
 
 from __future__ import annotations
@@ -38,6 +39,18 @@ class PipelineConfig(BaseModel):
 
     chunk_size_tokens: int = Field(gt=0)
     chunk_overlap_tokens: int = Field(ge=0)
+    # The fix keys default to "off", so that config/baseline.yaml and
+    # config/fixed.yaml keep the bytes of their committed runs (the runner compares
+    # the sha256 of the config file, D-new-fixes-05). The fix configs write each
+    # key out (T-fix1-12).
+    chunker: Literal["fixed", "sections"] = "fixed"
+    chunk_min_tokens: int | None = Field(default=None, gt=0)
+    region_filter: bool = False
+    fusion_candidates: int | None = Field(default=None, gt=0)
+    fusion_k: int | None = Field(default=None, gt=0)
+    rerank_model: str | None = Field(default=None, min_length=1)
+    rerank_candidates: int | None = Field(default=None, gt=0)
+    prompt: Literal["baseline", "grounded"] = "baseline"
     top_k: int = Field(gt=0)
     embedding_model: str = Field(min_length=1)
     answer_model: str = Field(min_length=1)
@@ -53,6 +66,45 @@ class PipelineConfig(BaseModel):
             raise ValueError(
                 "chunk_overlap_tokens must be smaller than chunk_size_tokens"
             )
+        return self
+
+    @model_validator(mode="after")
+    def _minimum_only_for_sections(self) -> PipelineConfig:
+        if (self.chunker == "sections") != (self.chunk_min_tokens is not None):
+            raise ValueError(
+                "chunk_min_tokens must be a number for chunker 'sections' and null "
+                "for chunker 'fixed'"
+            )
+        return self
+
+    @model_validator(mode="after")
+    def _region_filter_needs_sections(self) -> PipelineConfig:
+        if self.region_filter and self.chunker != "sections":
+            raise ValueError(
+                "region_filter needs chunker 'sections' (only its chunks have a region)"
+            )
+        return self
+
+    @model_validator(mode="after")
+    def _fusion_values_together(self) -> PipelineConfig:
+        if (self.fusion_candidates is None) != (self.fusion_k is None):
+            raise ValueError(
+                "fusion_candidates and fusion_k must both be numbers (hybrid search) "
+                "or both be null"
+            )
+        if self.fusion_candidates is not None and self.fusion_candidates < self.top_k:
+            raise ValueError("fusion_candidates must not be smaller than top_k")
+        return self
+
+    @model_validator(mode="after")
+    def _rerank_values_together(self) -> PipelineConfig:
+        if (self.rerank_model is None) != (self.rerank_candidates is None):
+            raise ValueError(
+                "rerank_model and rerank_candidates must both be set (rerank) or "
+                "both be null"
+            )
+        if self.rerank_candidates is not None and self.rerank_candidates < self.top_k:
+            raise ValueError("rerank_candidates must not be smaller than top_k")
         return self
 
 

@@ -14,6 +14,14 @@ FAKE_ANTHROPIC_KEY = "sk-ant-test-not-a-real-key"
 BASELINE = {
     "chunk_size_tokens": 1000,
     "chunk_overlap_tokens": 100,
+    "chunker": "fixed",
+    "chunk_min_tokens": None,
+    "region_filter": False,
+    "fusion_candidates": None,
+    "fusion_k": None,
+    "rerank_model": None,
+    "rerank_candidates": None,
+    "prompt": "baseline",
     "top_k": 4,
     "embedding_model": "text-embedding-3-small",
     "answer_model": "claude-haiku-5-5",
@@ -100,6 +108,152 @@ def test_wrong_value_fails(tmp_path, fake_keys, no_env_file, key, value):
     """T-settings-06: a wrong type or range stops with an error naming the key."""
     write_config(tmp_path, "baseline", {**BASELINE, key: value})
     with pytest.raises(SettingsError, match=key):
+        load("baseline", config_dir=tmp_path, env_file=no_env_file)
+
+
+@pytest.mark.parametrize(
+    "changes",
+    [
+        {"chunker": "sections"},
+        {"chunk_min_tokens": 50},
+        {"chunker": "words"},
+        {"chunker": "sections", "chunk_min_tokens": 0},
+    ],
+)
+def test_chunker_values_fail(tmp_path, fake_keys, no_env_file, changes):
+    """T-fix1-01: card RAG 7.1, chunker "sections" needs chunk_min_tokens > 0, and chunker "fixed" needs chunk_min_tokens null."""
+    write_config(tmp_path, "baseline", {**BASELINE, **changes})
+    with pytest.raises(SettingsError, match="chunk"):
+        load("baseline", config_dir=tmp_path, env_file=no_env_file)
+
+
+FIX_KEYS = (
+    "chunker",
+    "chunk_min_tokens",
+    "region_filter",
+    "fusion_candidates",
+    "fusion_k",
+    "rerank_model",
+    "rerank_candidates",
+    "prompt",
+)
+
+
+def test_fix_keys_default_off(tmp_path, fake_keys, no_env_file):
+    """T-fix1-12: D-new-fixes-05: the baseline and fixed configs have none of the 8 fix keys (their bytes stay those of the committed runs) and load them as "off"; each fix config writes out every key of the config."""
+    for version in ("baseline", "fixed"):
+        text = (REPO_ROOT / "config" / f"{version}.yaml").read_text(encoding="utf-8")
+        assert not any(line.startswith(FIX_KEYS) for line in text.splitlines())
+        config = load(version, env_file=no_env_file).config
+        assert (config.chunker, config.region_filter, config.prompt) == (
+            "fixed",
+            False,
+            "baseline",
+        )
+        assert config.chunk_min_tokens is None and config.fusion_k is None
+        assert config.rerank_model is None
+    names = set(BASELINE)
+    for path in sorted((REPO_ROOT / "config").glob("fix[0-9]*.yaml")):
+        written = set(yaml.safe_load(path.read_text(encoding="utf-8")))
+        assert written == names, path.name
+
+
+def test_fix1_config(fake_keys, no_env_file):
+    """T-fix1-02: card RAG 7.1, fix1 changes only the chunk values of the baseline (ARCHITECTURE.md §5.5)."""
+    changed = {
+        key: value
+        for key, value in load("fix1", env_file=no_env_file).config.model_dump().items()
+        if BASELINE[key] != value
+    }
+    assert changed == {
+        "chunk_size_tokens": 500,
+        "chunk_overlap_tokens": 0,
+        "chunker": "sections",
+        "chunk_min_tokens": 50,
+    }
+
+
+def test_fix2_config(fake_keys, no_env_file):
+    """T-fix2-07: card RAG 7.2 and D-new-fixes-01: fix2 = fix1 + region_filter true."""
+    fix1 = load("fix1", env_file=no_env_file).config.model_dump()
+    fix2 = load("fix2", env_file=no_env_file).config.model_dump()
+    assert {key: value for key, value in fix2.items() if fix1[key] != value} == {
+        "region_filter": True
+    }
+
+
+def test_region_filter_needs_sections(tmp_path, fake_keys, no_env_file):
+    """T-fix2-08: §5.5: region_filter true with the chunker "fixed" stops with an error that names the key."""
+    write_config(tmp_path, "baseline", {**BASELINE, "region_filter": True})
+    with pytest.raises(SettingsError, match="region_filter"):
+        load("baseline", config_dir=tmp_path, env_file=no_env_file)
+
+
+def test_fix3a_config(fake_keys, no_env_file):
+    """T-fix3a-07: card RAG 7.3 and D-new-fixes-01: fix3a = fix2 + the top 20 of each search and fusion k 60."""
+    fix2 = load("fix2", env_file=no_env_file).config.model_dump()
+    fix3a = load("fix3a", env_file=no_env_file).config.model_dump()
+    assert {key: value for key, value in fix3a.items() if fix2[key] != value} == {
+        "fusion_candidates": 20,
+        "fusion_k": 60,
+    }
+
+
+@pytest.mark.parametrize(
+    "changes",
+    [
+        {"fusion_candidates": 20},
+        {"fusion_k": 60},
+        {"fusion_candidates": 3, "fusion_k": 60},
+        {"fusion_candidates": 20, "fusion_k": 0},
+    ],
+)
+def test_fusion_values_fail(tmp_path, fake_keys, no_env_file, changes):
+    """T-fix3a-08: §5.5: fusion_candidates and fusion_k are both numbers or both null; the candidates are at least top_k; k is above 0."""
+    write_config(tmp_path, "baseline", {**BASELINE, **changes})
+    with pytest.raises(SettingsError, match="fusion"):
+        load("baseline", config_dir=tmp_path, env_file=no_env_file)
+
+
+def test_fix3b_configs(fake_keys, no_env_file):
+    """T-fix3b-07: card RAG 7.4 and D-new-fixes-01: fix3b = fix3a + rerank of the top 20 with claude-haiku-5-5; fix3b-top6 = fix3b + top_k 6."""
+    fix3a = load("fix3a", env_file=no_env_file).config.model_dump()
+    fix3b = load("fix3b", env_file=no_env_file).config.model_dump()
+    top6 = load("fix3b-top6", env_file=no_env_file).config.model_dump()
+    assert {key: value for key, value in fix3b.items() if fix3a[key] != value} == {
+        "rerank_model": "claude-haiku-5-5",
+        "rerank_candidates": 20,
+    }
+    assert {key: value for key, value in top6.items() if fix3b[key] != value} == {
+        "top_k": 6
+    }
+
+
+@pytest.mark.parametrize(
+    "changes",
+    [
+        {"rerank_model": "claude-haiku-5-5"},
+        {"rerank_candidates": 20},
+        {"rerank_model": "claude-haiku-5-5", "rerank_candidates": 3},
+        {"rerank_model": "", "rerank_candidates": 20},
+    ],
+)
+def test_rerank_values_fail(tmp_path, fake_keys, no_env_file, changes):
+    """T-fix3b-08: §5.5: rerank_model and rerank_candidates are both set or both null; the candidates are at least top_k; the model name is not empty."""
+    write_config(tmp_path, "baseline", {**BASELINE, **changes})
+    with pytest.raises(SettingsError, match="rerank"):
+        load("baseline", config_dir=tmp_path, env_file=no_env_file)
+
+
+def test_fix4_config(tmp_path, fake_keys, no_env_file):
+    """T-fix4-07: card RAG 7.5 and D-new-fixes-01: fix4 = fix3b + prompt "grounded"; a prompt name that is not "baseline" or "grounded" stops with an error that names the key."""
+    fix3b = load("fix3b", env_file=no_env_file).config.model_dump()
+    fix4 = load("fix4", env_file=no_env_file).config.model_dump()
+    assert {key: value for key, value in fix4.items() if fix3b[key] != value} == {
+        "prompt": "grounded"
+    }
+    write_config(tmp_path, "baseline", {**BASELINE, "prompt": "fixed"})
+    with pytest.raises(SettingsError, match="prompt"):
         load("baseline", config_dir=tmp_path, env_file=no_env_file)
 
 

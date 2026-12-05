@@ -677,6 +677,91 @@ Cards RAG 9.2 and 9.3. One static HTML file with plain JavaScript and no build s
 - **Footer:** exactly "Contains public sector information licensed under the Open Government Licence v3.0." (PLAN.md R-11). No logo and no image (PLAN.md §7).
 - **Limits:** the baseline prompt does not ask for `[n]` citations, so a baseline answer has no citation links. The version "fixed" has the baseline code until milestone 7, so the two columns show two answers of the same pipeline until then.
 
+### 2.30 Section chunker, fix1 (`src/ragdemo/index/chunk.py`, `config/fix1.yaml`)
+Card RAG 7.1. The fixes are cumulative: fix2 = fix1 + fix 2, and so on to fix4 (cards RAG 7.2 and 7.6). Section numbers from §2.30 keep away from the evaluation sections (§2.18 to §2.24).
+- **Selection:** `chunker: sections` in the config (§5.5). `chunker: fixed` is the baseline chunker of §2.11, with no change.
+- **Input:** `load_corpus()` (§2.8). Each `CorpusSection` also has `title` (the page title), `heading`, `level` (1 to 3) and `url` (the section URL, that is the guide part) from `data/processed/`. A level outside 1 to 3 stops the load with `QuestionsError`.
+- **Code:** `SectionChunker(encoding, size, minimum).chunk(page_url, sections)`, with `size` = `chunk_size_tokens` and `minimum` = `chunk_min_tokens`.
+- **Steps for each page, in section order:**
+  1. The heading path of each section: the page title, the last h2 heading, the h3 heading. A level 1 section has only the title.
+  2. A section with no text is not used.
+  3. A section with fewer than `chunk_min_tokens` tokens joins the next section. A small last section joins the group before it.
+  4. Each section of a group is split alone: its text (a section after the first of its group starts with its heading and a new line), cut at paragraph borders (an empty line) when it has more than `chunk_size_tokens` tokens. A paragraph that is too long is cut at line borders. A line that is too long is cut in token windows with no overlap (§2.11).
+  5. The pieces of a group are packed in order into parts of at most `chunk_size_tokens` tokens, with an empty line between two pieces.
+  6. The text of each chunk is the header `[<region>] <title> › <h2> › <h3>` of the section that its part starts with, an empty line and the part.
+- **Output:** `data/index/fix1/chunks.jsonl`. Each line: `chunk_id` (`<page url>#chunk-NNN`), `url` (the section URL), `text`, `title`, `section` (the gold-source form `<section url>#<anchor>` of the section that the part starts with, D-new-parser-11) and `region`. A baseline chunk has no `title`, `section` or `region` key, so the baseline file does not change.
+- **Use:** `VectorIndex.search` gives the `section` of each hit, and `answer()` puts it in `sources[].section` (§2.2). A baseline hit gives `""`.
+- **Errors:** `ChunkError` `chunk: <page url>: the page has no text`; `ChunkError` `chunk: <page url>: a section has no title or heading` and `chunk: <page url>: <section> has no section URL` (only for a `CorpusSection` made without `load_corpus`); `ChunkError` `chunk: the chunker 'sections' needs chunk_min_tokens`.
+- **Limits:**
+  - On `corpus-v1`, fix1 gives 437 chunks from 602 sections: 232 GB, 205 NI. The body of each chunk is 500 tokens or fewer (at most 498); with its header, a chunk is at most 526 tokens [run, 2026-12-04]. D-new-libraries-01 expected more than 602 vectors; the join of small sections gives fewer.
+  - A part that holds the end of one section and the start of the next has the header and the `section` of the first one. The section hit metric (§2.17) compares texts, not this key, so it is not changed.
+  - A part cut from a long paragraph keeps the paragraph separator of the outer level. A line of a cut list can then follow an empty line in place of a line break. No text is lost.
+
+### 2.31 Region filter, fix2 (`src/ragdemo/retrieve/region.py`, `config/fix2.yaml`)
+Card RAG 7.2. fix2 = fix1 + this (D-new-fixes-01).
+- **Selection:** `region_filter: true` (§5.5). The config refuses it with the chunker `fixed`, because only section chunks have a region.
+- **Asker region:** `RegionRules.asker(question, asker_region)`:
+  1. the `asker_region` parameter of `answer()` (§2.2), when it is `GB` or `NI`;
+  2. else the one region whose place names are in the question (`RegionRules.detect`);
+  3. else no region, and the retrieval has no filter.
+- **Rules of `detect`:** whole words. The place names of each region (`RegionRules.PLACES`: the region names and the main towns) are matched in any case. The codes `NI` and `GB` are matched only in upper case. `NI number` and `NI contributions` (National Insurance) are not a region. A question with places of both regions, or with no place, has no region. "Bangor" and "Newcastle" are not in the list, because there is a Bangor in Northern Ireland and in Wales, and a Newcastle in Northern Ireland (County Down) and in England.
+- **Filter:** `VectorIndex.search(vector, count, region)` keeps only the chunks of `region` (a boolean mask, D-new-libraries-01), then takes the `count` best. With no region, each chunk.
+- **Errors:** `EmbedError` `embed: a region filter needs chunks with a region (chunker 'sections')`; `SettingsError` for `region_filter` with the chunker `fixed`.
+- **Limits:**
+  - The place list is short. A question that names a smaller town only has no region, so it gets no filter (the same as the baseline).
+  - The questions of the dev set give `asker_region`, so the dev run tests the parameter path, and the unit tests (T-fix2-03) test the rules. The test set is not used to make the list (R-08, test-set discipline).
+  - The filter cannot help an asker in one region whose answer is on a page of the other region. In `corpus-v1`, each page is GB or NI.
+
+### 2.32 Hybrid search, fix3a (`src/ragdemo/retrieve/keyword.py`, `src/ragdemo/retrieve/hybrid.py`, `config/fix3a.yaml`)
+Card RAG 7.3. fix3a = fix2 + this (D-new-fixes-01). Keyword search: SQLite FTS5 of the Python standard library (D-new-libraries-02, PROPOSED; the test result is in the decision).
+- **Selection:** `fusion_candidates` and `fusion_k` are numbers (§5.5). `pipeline.assemble(config, vector, generator)` makes the parts that the config selects; `build(version)` and the unit tests both use it.
+- **Keyword index:** `KeywordIndex(chunks)` makes an FTS5 table in memory (`text`, `region UNINDEXED`), one row for each chunk, in the order of `chunks.jsonl`. It is made again for each `answer()` call, from the chunks of the vector index (no second file).
+- **Query:** each word of the question (`\w+`, lower case, each word one time) in double quotes, joined with `OR`. So quotes, hyphens and the words `AND`, `OR`, `NEAR` are plain words, and a full question matches the chunks that hold any of its words. A question with no word gives no keyword result.
+- **Keyword search:** `search(question, count, region)`: the `count` rows with the best `bm25()` (FTS5 `k1` 1.2, `b` 0.75), then the row order; only the rows of `region` when it is given.
+- **Fusion:** `HybridRetriever.retrieve(question, count, region)`: the top `fusion_candidates` of the vector search and of the keyword search, both with the region filter of fix2. Each chunk gets the sum of `1 / (fusion_k + rank)` over the lists that hold it (rank 1 is the best). The result is the `count` (`top_k`) chunks with the highest sum, then the chunk order. The `score` of each hit is the fused score. The API calls are the calls of the vector search (the question embedding); the keyword search makes no call.
+- **Errors:** `KeywordError` `keyword: a region filter needs chunks with a region (chunker 'sections')`; `SettingsError` when only one of the two values is a number, or when `fusion_candidates` is smaller than `top_k`.
+- **Limits:** `bm25()` has fixed `k1` and `b`. The SQLite version comes from the Python build (3.53.1 with Python 3.15.2 on the contributor's laptop). The fused score has no meaning across questions; only its order is used.
+
+### 2.33 Rerank, fix3b (`src/ragdemo/retrieve/rerank.py`, `prompts/rerank.txt`, `config/fix3b.yaml`, `config/fix3b-top6.yaml`)
+Card RAG 7.4. fix3b = fix3a + this (D-new-fixes-01). The reranker is the answer model (D-new-libraries-03, PROPOSED; its test is a model test for the owner, T-fix3b-09).
+- **Selection:** `rerank_model` and `rerank_candidates` are set (§5.5). `Pipeline` makes the `Reranker` with the Anthropic client and the call log of the generator, so the rerank call has the same client settings (no retry, `api_timeout_seconds`) and the same call log.
+- **Steps of `Pipeline.retrieve`:** the retriever (§2.32) gives `rerank_candidates` chunks; `Reranker.rerank(question, hits, top_k)` sends one request and keeps the first `top_k` in its order. With no rerank model, the retriever gives `top_k` chunks.
+- **Request:** `model=rerank_model`, `max_tokens=answer_max_tokens`, `output_config={"effort": answer_effort, "format": {"type": "json_schema", "schema": {"ranking": [int]}}}` (structured output [reported, Anthropic API skill, 2026-12-04]), the system paragraph of `prompts/rerank.txt` and one user message: the passages as `[1] <text>` … `[n] <text>` in fused order, then the question. The prompt asks for every passage number, best first, and says that a passage of the wrong region helps less. No `temperature` (D-new-setup-10).
+- **Output:** the hits in the order of `ranking`, the first `top_k`, and the `rerank` call (§2.7). `answer()` adds its tokens and cost to `tokens` and `cost_usd` (§2.2).
+- **Errors** (`RerankError`, `rerank: <cause>`; the paid call is in the call log before the error; no fallback, RULES.md §7, D-new-fixes-04):
+  - `rerank: the ranking stopped with '<stop_reason>', not 'end_turn'`;
+  - `rerank: the reply is not a JSON ranking (<error class>)`;
+  - `rerank: the ranking <ranking> does not give each passage number 1 to <n> exactly one time` (a missing, repeated, out-of-range or non-integer number);
+  - `rerank: the config has no rerank_model`.
+  With no candidate, there is no call and no hit.
+- **fix3b-top6:** the same pipeline with `top_k` 6 (card RAG 7.4: "try top-6 for multi-page questions and record both"). It is its own version, so the runner, the cache and the results keep the two runs apart. It needs its own index folder (`make chunk VERSION=fix3b-top6`, `make index VERSION=fix3b-top6`; the embedding cache makes the second index free).
+- **Limits:** the model can give a different order on each run (D-new-setup-10, D-new-libraries-03 weak points). One call holds the 20 candidates: about 3,000 input tokens for fix1 chunks (mean 149 tokens, §2.30) [run, 2026-12-04], at USD 0.10 for each 1M input tokens. The rerank cost and latency are in the call log with the purpose `rerank`.
+
+### 2.34 Grounded answer, fix4 (`src/ragdemo/generate/grounded.py`, `prompts/fixed.txt`, `config/fix4.yaml`)
+Card RAG 7.5. fix4 = fix3b + this (D-new-fixes-01). The reply has no fallback parser (D-new-fix4-01, PROPOSED).
+- **Selection:** `prompt: grounded` (§5.5). `pipeline.generator_type(config)` gives `GroundedGenerator` for it and `BaselineGenerator` (§2.15) for `baseline`. `GroundedGenerator` is a `BaselineGenerator` with its own prompt file and reply parser; it uses the same client settings, request code and call log line (`BaselineGenerator.request`).
+- **Prompt** (`prompts/fixed.txt`): the system paragraph says to use only the numbered sources. The user message has the chunks as `[1] <text>` … `[n] <text>` (each fix1 chunk starts with its region header `[GB]` or `[NI]`), the question, and the rules:
+  - use only the facts in the sources;
+  - a citation after each claim: `[n]`, or `[n, m]` for two sources, before the full stop of the sentence or at the end of the line of a list item, never after the full stop (the citation form of the score, §2.20 Part B);
+  - say which region the answer applies to; for a place in the question, use the sources of its region;
+  - when the sources do not hold the answer, `refused` true and exactly `This isn't covered by these documents.` (`REFUSAL_TEXT`, §2.2);
+  - else `refused` false.
+- **Request:** as §2.15, with `output_config={"effort": answer_effort, "format": {"type": "json_schema", "schema": {"answer": string, "refused": boolean}}}` (structured output, D-new-fix4-01).
+- **Reply:** the JSON of the text block. `answer` is a text that is not empty (white space at the start and the end removed); `refused` is `true` or `false`.
+- **Markers:** each `[n]` or `[n, m, …]` (digits only, so `[GB]` is not a marker). The source numbers in the order of their first use, each one time.
+- **Result of `answer()`** (§2.2): `answer` is the reply text with its markers; `cited` is the `url` of the source of each marker number, in that order, each URL one time (two chunks of one URL give one entry); `refused` is true only for the exact refusal text, and then `cited` is `[]`.
+- **Errors** (`GenerateError`, `generate: <cause>`; the paid call is in the call log before the error; no fallback, RULES.md §7):
+  - `generate: the answer stopped with '<stop_reason>', not 'end_turn' (…)`;
+  - `generate: the reply is not the JSON answer (<error class>)` (no JSON, or no `answer` or `refused` key);
+  - `generate: the reply needs a text 'answer' and a true or false 'refused'`;
+  - `generate: the answer has no text`;
+  - `generate: 'refused' is True, but the answer is not the refusal text` (and the opposite case);
+  - `generate: the answer cites source <n>, but there are <count> sources`.
+- **Limits:**
+  - The code does not check that each claim has a citation, that a citation is before the full stop, or that the answer names the region. The prompt asks for these; the citation score (card RAG 5.5) and the judge (§2.19) measure them.
+  - A refusal in other words with `refused` false is a normal answer for the code; the refusal metric gives it the judge label (D-new-eval-04).
+  - Structured output for `claude-haiku-5-5` is not tested yet [unknown]; the model test T-fix4-08 tests it.
+
 ## 3. Data formats
 
 **Processed page** (`data/processed/{region}/{slug}.json`):
@@ -729,6 +814,14 @@ Each parameter is in `config/*.yaml`, in this table, and in the startup log.
 |---|---|---|
 | `chunk_size_tokens` | 1000 | Common default for a first RAG build. |
 | `chunk_overlap_tokens` | 100 | Common default for a first RAG build. |
+| `chunker` | `fixed` | Card RAG 4.2: fixed token windows. fix1 uses `sections` (§5.5). |
+| `chunk_min_tokens` | `null` | Used only by the chunker `sections` (§5.5). |
+| `region_filter` | `false` | The baseline does not use the asker region. fix2 filters by it (§5.5). |
+| `fusion_candidates` | `null` | No hybrid search. fix3a uses it (§5.5). |
+| `fusion_k` | `null` | No hybrid search. fix3a uses it (§5.5). |
+| `rerank_model` | `null` | No rerank. fix3b uses it (§5.5). |
+| `rerank_candidates` | `null` | No rerank. fix3b uses it (§5.5). |
+| `prompt` | `baseline` | `prompts/baseline.txt`: no citation and no refusal instruction (R-16). fix4 uses `grounded` (§5.5). |
 | `top_k` | 4 | Common default for a first RAG build. |
 | `embedding_model` | `text-embedding-3-small` | D-new-setup-06: low cost, no shutdown announced, common first-build choice. |
 | `answer_model` | `claude-haiku-5-5` | D-new-setup-06: pinned snapshot, lowest cost. |
@@ -788,6 +881,26 @@ The values are the same for each pipeline version, so that the versions are meas
 | `judge_timeout_seconds` | 120 | RULES.md §7: no hidden timeout (the SDK default is 600 s). The same value as `api_timeout_seconds` (§5). |
 | `faithfulness_model` | `gpt-6.1-terra` | D-new-metrics-07: the model of both Ragas calls (statements and verdicts). The owner's blind labels of 20 disputed dev statements agreed with `gpt-6.1-terra` 14 times and with `gpt-6-luna` 9 times. The same for each version. |
 | `faithfulness_max_tokens` | 4096 | §2.20: the verdict reply gives a reason for each statement (an answer of 2,000 characters gives about 15 statements), and the reasoning tokens of the model use the same limit. A reply that stops at the limit is an error, so a low value stops the score. |
+
+### 5.5 Fix parameters (`config/fix1.yaml` to `config/fix4.yaml`)
+
+Each fix version has the values of the version before it, plus the changes in this table (cumulative, §2.30). The other values are the baseline values, so that the comparison is fair.
+
+The 8 fix keys of §5 (`chunker` to `prompt`) default to their baseline value ("off") when a config file does not give them. `config/baseline.yaml` and `config/fixed.yaml` do not give them, so these files keep the bytes of their committed runs, and the runner can reuse those runs (§2.12, D-new-fixes-05). Each `config/fix<n>*.yaml` gives every key (T-fix1-12).
+
+| Version | Name | Value | Reason |
+|---|---|---|---|
+| fix1 | `chunker` | `sections` | Card RAG 7.1: one chunk for each h2 or h3 section, with a header (§2.30). |
+| fix1 | `chunk_size_tokens` | 500 | Card RAG 7.1: a section is cut at paragraph borders above about 500 tokens. |
+| fix1 | `chunk_overlap_tokens` | 0 | The chunker `sections` cuts at paragraph borders, so it uses no overlap. |
+| fix1 | `chunk_min_tokens` | 50 | Card RAG 7.1 "merge tiny ones": about 2 short sentences. A shorter section gives too little text for a good vector. |
+| fix2 | `region_filter` | `true` | Card RAG 7.2: retrieval only from the pages of the asker region (§2.31). |
+| fix3a | `fusion_candidates` | 20 | Card RAG 7.3: the top 20 of the vector search and the top 20 of the keyword search (§2.32). |
+| fix3a | `fusion_k` | 60 | Card RAG 7.3: the constant of reciprocal rank fusion that its paper uses (Cormack, Clarke and Büttcher, SIGIR 2009). |
+| fix3b | `rerank_model` | `claude-haiku-5-5` | D-new-libraries-03 (PROPOSED): the answer model as reranker; no new provider or key (§2.33). |
+| fix3b | `rerank_candidates` | 20 | Card RAG 7.4: rerank the fused top 20. |
+| fix3b-top6 | `top_k` | 6 | Card RAG 7.4: the second variant, for multi-page questions. |
+| fix4 | `prompt` | `grounded` | Card RAG 7.5: `prompts/fixed.txt`, numbered sources, a citation for each claim, the exact refusal, the region, a JSON reply (§2.34). |
 
 ## 6. Commands (`tools/check.py` and `make` targets)
 `install`, `test`, `lint`, `ingest` (fetch, then parse, then manifest), `chunk VERSION=` (§2.11), `index VERSION=`, `ask`, `validate-questions SETS= COMPLETE=` (§2.8), `spot-check` (§2.9), `check-frozen` (§2.10), `run VERSION= SET=`, `score VERSION= SET=` (§2.18), `eval VERSION= SET=`, `compare A= B= SET=`, `costs`, `app`.

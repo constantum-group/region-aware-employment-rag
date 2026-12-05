@@ -24,10 +24,12 @@ class GenerateError(Exception):
 
 
 class Generated(NamedTuple):
-    """The answer text and the API call that made it."""
+    """The answer text, the API call that made it, and the source numbers of the
+    citation markers in the order of their first use (none for the baseline)."""
 
     text: str
     calls: list[Call]
+    markers: tuple[int, ...] = ()
 
 
 class Prompt(NamedTuple):
@@ -78,6 +80,20 @@ class BaselineGenerator:
     def generate(self, question: str, chunks: Sequence[str]) -> Generated:
         """The answer to `question` from `chunks`. One API call, one call log line.
         An answer that is not complete raises `GenerateError` (D-new-setup-10)."""
+        response, call = self.request(
+            question, chunks, {"effort": self.config.answer_effort}
+        )
+        text = self.text_of(response)
+        if not text:
+            raise GenerateError("generate: the answer has no text")
+        return Generated(text, [call])
+
+    def request(
+        self, question: str, chunks: Sequence[str], output: dict[str, Any]
+    ) -> tuple[Any, Call]:
+        """One request with the prompt of this generator and `output` as
+        `output_config`, logged in the call log. A stop that is not `end_turn`
+        raises `GenerateError` after the log line."""
         model = self.config.answer_model
         start = time.perf_counter()
         response = self.client.messages.create(
@@ -87,7 +103,7 @@ class BaselineGenerator:
             messages=[
                 {"role": "user", "content": self.prompt.message(question, chunks)}
             ],
-            output_config={"effort": self.config.answer_effort},
+            output_config=output,
         )
         latency = round((time.perf_counter() - start) * 1000)
         usage = response.usage
@@ -99,9 +115,12 @@ class BaselineGenerator:
                 f"generate: the answer stopped with {response.stop_reason!r}, "
                 f"not 'end_turn' (answer_max_tokens={self.config.answer_max_tokens})"
             )
-        text = "".join(
+        return response, call
+
+    @staticmethod
+    def text_of(response: Any) -> str:
+        """The text blocks of a response, joined, with the white space at the start
+        and the end removed; a thinking block is not used."""
+        return "".join(
             block.text for block in response.content if block.type == "text"
         ).strip()
-        if not text:
-            raise GenerateError("generate: the answer has no text")
-        return Generated(text, [call])
