@@ -2,7 +2,7 @@
 
 Card RAG 7.6. Each fix version is the version before it plus one fix (D-new-fixes-01, ARCHITECTURE.md §2.30 to §2.34 and §5.5). Dev set only (R-08): the test set runs one time for `baseline` and one time for `fixed`.
 
-Status: the versions are built and pass the unit tests. No fix version ran on dev yet. The runs need the API keys; the owner runs them with `make eval` and `make compare` (card RAG 5.8, ARCHITECTURE.md §2.21). This file then gets the numbers.
+Status: the versions are built and pass the unit tests. `fix4` ran on dev on 2026-12-05 (card RAG 7.5). The other fix versions did not run on dev yet. The runs need the API keys; the owner runs them with `make eval` and `make compare` (card RAG 5.8, ARCHITECTURE.md §2.21). This file then gets the numbers.
 
 ## 1. Versions
 
@@ -28,9 +28,18 @@ Each value comes from `results/<version>/dev/table.csv` (card RAG 5.8). "Δ" is 
 | `fix3a`      | not run         | not run      | not run    | not run       | not run                 | not run             | not run          | not run        | not run           | not run         | not run                |
 | `fix3b`      | not run         | not run      | not run    | not run       | not run                 | not run             | not run          | not run        | not run           | not run         | not run                |
 | `fix3b-top6` | not run         | not run      | not run    | not run       | not run                 | not run             | not run          | not run        | not run           | not run         | not run                |
-| `fix4`       | not run         | not run      | not run    | not run       | not run                 | not run             | not run          | not run        | not run           | not run         | not run                |
+| `fix4`       | 0.833           | 0.670        | 12/12      | 12/12         | 12/12                   | 28/49               | 3/3              | 0/12           | 0/4               | 0.001167        | 6254 / 8037            |
 
 The `baseline` row is the committed run of `results/baseline/dev/table.md` (commit `cbefa6f`, 2026-12-04) [run]. Its values are the judge labels. The owner's reviewed hand labels give correctness 0.750 and wrong-region 0/4 (`eval/judge-check.md`). The same config gave correctness 0.750 and wrong-region 0/4 on its first run (handover 27 v2), so a fix must beat this variation. Compare each fix with this committed run, not with a new baseline run.
+
+The `fix4` row is the run of commit `af7e8bc` (2026-12-05) [run, `results/fix4/dev/table.md`]. Its Δ to `fix3b` is not known yet, because `fix3b` did not run. The comparison with `baseline` is in `results/compare/baseline_vs_fix4_dev.md` [run]. That delta holds all four fixes, not the grounded prompt alone (D-new-fixes-01):
+- correctness 0.667 → 0.833 (wrong answers 3 → 0; multi 0.333 → 0.833);
+- correct refusals 0/3 → 3/3, with no false refusal (0/12);
+- wrong-region answers 1/4 → 0/4, and other-region sources 1.000 → 0.000 on the trap questions. The baseline 1/4 is a judge error (`eval/judge-check.md`), so this change is not clear;
+- answers with a citation 0/12 → 12/12, but only 28 of 49 citations are supported (0.571). Faithfulness has no clear change (0.660 → 0.670; trap 0.772 → 0.648);
+- mean cost 0.000901 → 0.001167 USD, latency p50 5011 → 6254 ms.
+
+Test T-fix4-08 (D-new-fix4-01): pass. All 15 replies are valid structured output, with no reply error and no stop.
 
 ## 3. Commands (owner, with the API keys)
 

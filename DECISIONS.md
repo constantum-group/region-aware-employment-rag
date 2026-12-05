@@ -330,7 +330,7 @@ IDs: "D-new-<feature>-NN". The ID is permanent; there is no renumbering (owner, 
 - Reason (owner): chose (a), 2026-12-04.
 
 ### D-new-fix4-01: The reply of fix4 — structured output and no fallback parser
-- Status: PROPOSED 2026-12-04 (card RAG 7.5, handover 27 §4). The owner decides.
+- Status: ACCEPTED 2026-12-05 (owner, option (a)). PROPOSED 2026-12-04 (card RAG 7.5, handover 27 §4).
 - Facts: card RAG 7.5 asks for "Structured output (JSON: answer, citations, refused) and a parser with a fallback". RULES.md §7 does not permit a silent fallback. The Anthropic API constrains a reply to a JSON schema with `output_config.format` (`json_schema`), and then the text block is valid JSON of that schema [reported, Anthropic API skill `python/claude-api/tool-use.md`, 2026-12-04]; that this works for `claude-haiku-5-5` is not tested [unknown] (model test T-fix4-08). The citation score (RAG 5.5, ARCHITECTURE.md §2.20 Part B) reads the `[n]` markers of the answer, and a `cited` list that does not agree with the markers stops the score (handover 27 §3).
 - Decision (preferred, option A): the schema is `{"answer": string, "refused": boolean}`, with no `citations` field. `cited` comes from the `[n]` markers of the answer (ARCHITECTURE.md §2.34), so `cited` and the markers cannot disagree. There is no fallback parser: a reply that is not this JSON, a `refused` value that does not agree with the exact refusal text, or a marker of a source that does not exist raises `GenerateError` (`generate: <cause>`), and the run stops (the runner keeps the answers that were done; a new run continues from them).
 - Options:
@@ -339,7 +339,7 @@ IDs: "D-new-<feature>-NN". The ID is permanent; there is no renumbering (owner, 
   - (c) a `citations` field in the schema (the card text), checked against the markers.
 - Weak points of (a): one bad reply stops the dev run and needs a new run (the cost of the questions that are done is not paid again, because the runner keeps them). A model that writes a marker of a source number that does not exist stops the run, also when the rest of the answer is good.
 - Test that can show it is wrong: run fix4 on dev (T-fix4-08). If the run stops on a reply error, or if the structured output is not supported for `claude-haiku-5-5`, use (b).
-- Reason (owner): ______
+- Reason (owner): the test (T-fix4-08, fix4 dev run of `af7e8bc`, 2026-12-05) did not show that (a) is wrong. All 15 replies of `claude-haiku-5-5` were valid structured output, with no reply error and no stop [run, `results/fix4/dev/`]. A fallback would hide reply errors (RULES.md §7). If a run stops, the runner keeps the answers that are done.
 
 ## Easy to reverse
 - D-new-setup-08: `make` is the command entry point. `check.sh` (from the CI setup) calls the `make` targets. Replaced 2026-11-28 by D-new-ci-09.
