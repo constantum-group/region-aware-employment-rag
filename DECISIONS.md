@@ -221,14 +221,16 @@ IDs: "D-new-<feature>-NN". The ID is permanent; there is no renumbering (owner, 
 - Reason (owner): ______
 
 ### D-new-libraries-03: Reranker — `claude-haiku-5-5` as the reranker
-- Status: PROPOSED 2026-12-02 (card RAG 4.1). Research: `docs/research/libraries.md`, slot 3.
+- Status: ACCEPTED 2026-12-05 (owner): no reranker in `fixed` (see "Owner decision" below). PROPOSED 2026-12-02 (card RAG 4.1). Research: `docs/research/libraries.md`, slot 3.
 - Owner, 2026-12-02: the decision is made in card RAG 7.4 (fix3b) with the dev-set test below, not before.
 - Facts: D-new-setup-02 (brief, decision 0032) permits no local language model, so a local cross-encoder (sentence-transformers, flashrank, bge-reranker) needs an owner exception. The `cross-encoder/ms-marco-*` weights are trained on MS MARCO, which is "intended for non-commercial research purposes only" [verified, microsoft.github.io/msmarco, 2026-12-02]. Voyage `rerank-3-lite` costs USD 0.02 for each 1M tokens, and the first 200M tokens are free [verified, Voyage pricing, 2026-12-02]. A hard spend limit for Voyage or Cohere was not found [unknown]; this fact is not a reason for the decision.
 - Decision: fix3b sends the question and the fused top 20 chunks to `claude-haiku-5-5` in one call and keeps the 4 chunks that it ranks first. The call goes through the same cache and the same token and cost log as the answer calls (brief rule 7). No new provider and no new key.
 - Options: (a) `claude-haiku-5-5` as the reranker (this decision); (b) Voyage `rerank-3-lite` API (SDK `voyageai`, MIT): a trained reranker, but a third provider, key and cost source; (c) Cohere Rerank (SDK MIT; price not shown); (d) a local cross-encoder (needs an owner exception to decision 0032).
 - Weak points: it is not a trained reranker, so its quality is not known until we measure it. `claude-haiku-5-5` has no temperature setting, so the order can change between runs. One call holds about 21,000 input tokens: at USD 0.10 for each 1M input tokens, this is about USD 0.002 for each question, plus the output tokens. The prompt that asks for a ranked list is our own code.
 - Test that can show it is wrong: run fix3b on the 15 dev questions 3 times. If the kept top 4 changes for 2 or more questions between runs, or if Voyage `rerank-3-lite` puts the gold section in the top 4 for 2 or more questions more than (a), use (b).
-- Reason (owner): ______
+- Test result (cards RAG 7.1 to 7.4, 2026-12-05) [run, commit `4b11b43`, `logs/commands/191-ablation-start.txt`, `eval/ablation.md` §2.3]: the kept top 4 changes for 11 of 15 questions between the 3 runs. The test shows that (a) is wrong. The gold page is in the top 4 of each run for 12 of 12 answerable questions. The Voyage part of the test did not run (a third provider and key). The mean rerank call has 4,985 input tokens and costs USD 0.000751, not the estimate of about 21,000 tokens. `fix3a` → `fix3b`: correct score 0.750 → 0.833 (one question, no clear change), mean cost 0.000486 → 0.001279 USD, latency p50 3580 → 7261 ms.
+- Owner decision, 2026-12-05: a new option (e): no reranker in `fixed`. Options (a) and (b) are not used. `fixed` = `fix3a` + the grounded prompt of fix4. The code of fix3b and fix3b-top6 and their results stay as the record of the ablation.
+- Reason (owner): chose the agent's recommendation, 2026-12-05: the gain is one question, the cost is 2.6 times and the latency 2 times, and the kept chunks change between runs. Option (b) adds a provider, a key and new card work for a gain that is not shown.
 
 ### D-new-questions-01: Development and test sets have no topic in common
 - Status: ACCEPTED 2026-12-02 (owner, chat of RAG 3.1).
