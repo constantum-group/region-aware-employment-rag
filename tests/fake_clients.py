@@ -5,6 +5,9 @@ uses, and they record each request.
 
 from __future__ import annotations
 
+import json
+import re
+from collections.abc import Callable
 from types import SimpleNamespace
 
 from ragdemo.files import sha256
@@ -38,23 +41,59 @@ class FakeOpenAI:
         )
 
 
+def reversed_ranking(request: dict) -> str:
+    """The reply of a rerank request: the passage numbers `[n]` of the message,
+    last first."""
+    numbers = re.findall(
+        r"^\[(\d+)\] ", request["messages"][0]["content"], re.MULTILINE
+    )
+    return json.dumps({"ranking": [int(number) for number in reversed(numbers)]})
+
+
+def structured_reply(answer: str, refused: bool = False) -> Callable[[dict], str]:
+    """The replies of a structured request: a rerank request gets
+    `reversed_ranking`, a grounded answer request gets `answer` and `refused`."""
+
+    def reply(request: dict) -> str:
+        schema = request["output_config"]["format"]["schema"]
+        if "ranking" in schema["properties"]:
+            return reversed_ranking(request)
+        return json.dumps({"answer": answer, "refused": refused})
+
+    return reply
+
+
 class FakeAnthropic:
     """`client.messages.create(**request)`. It answers with `text` and
-    `stop_reason`, with 1,000 input tokens and 50 output tokens."""
+    `stop_reason`, with 1,000 input tokens and 50 output tokens. A request with a
+    JSON schema (`output_config.format`) gets `structured(request)` when it is
+    given."""
 
     def __init__(
-        self, text: str = "You get a 20-minute break.", stop_reason: str = "end_turn"
+        self,
+        text: str = "You get a 20-minute break.",
+        stop_reason: str = "end_turn",
+        structured: Callable[[dict], str] | None = None,
     ) -> None:
         self.text = text
         self.stop_reason = stop_reason
+        self.structured = structured
         self.requests: list[dict] = []
         self.messages = SimpleNamespace(create=self._create)
 
     def _create(self, **request: object) -> SimpleNamespace:
         self.requests.append(request)
+        output = request.get("output_config")
+        text = (
+            self.structured(request)
+            if self.structured is not None
+            and isinstance(output, dict)
+            and "format" in output
+            else self.text
+        )
         content = [
             SimpleNamespace(type="thinking", thinking=""),
-            SimpleNamespace(type="text", text=self.text),
+            SimpleNamespace(type="text", text=text),
         ]
         return SimpleNamespace(
             content=content,
