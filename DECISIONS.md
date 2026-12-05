@@ -343,6 +343,29 @@ IDs: "D-new-<feature>-NN". The ID is permanent; there is no renumbering (owner, 
 - Test that can show it is wrong: run fix4 on dev (T-fix4-08). If the run stops on a reply error, or if the structured output is not supported for `claude-haiku-5-5`, use (b).
 - Reason (owner): the test (T-fix4-08, fix4 dev run of `af7e8bc`, 2026-12-05) did not show that (a) is wrong. All 15 replies of `claude-haiku-5-5` were valid structured output, with no reply error and no stop [run, `results/fix4/dev/`]. A fallback would hide reply errors (RULES.md §7). If a run stops, the runner keeps the answers that are done.
 
+### D-new-baselineruns-01: Card RAG 6.1 makes a new baseline dev run on the code of `baseline-v1`
+- Status: ACCEPTED 2026-12-05 (decided by the agent at the owner's request, 2026-12-05). Cards RAG 6.1 and RAG 6.2. Handover 32 §4 item 1, handover 33 §4 item 1.
+- Facts:
+  - The earlier baseline dev run is of commit `cbefa6f`. At the start of that run, `src/ragdemo/eval/runner.py` and `src/ragdemo/eval/table.py` had uncommitted changes [run, `results/baseline/dev/superseded/20261205T145654780466Z/run.json`, 2026-12-04].
+  - From `cbefa6f` to `ca598d3`, 14 files in `src/` changed (793 lines added, 57 removed). The baseline path is in these files: `index/chunk.py`, `index/embed.py`, `retrieve/vector.py`, `generate/baseline.py`, `pipeline.py`, `settings.py`. `config/baseline.yaml` and `prompts/baseline.txt` did not change (D-new-fixes-05) [run, `logs/commands/193-start.txt`, 2026-12-05].
+  - The current chunker gives the same baseline chunks as the saved index: sha256 `e3ad8c74…`, 44 pages, 82 chunks [run, `logs/commands/193-start.txt`, 2026-12-05].
+  - The baseline dev numbers change between runs. The first two runs gave correctness 0.750 and 0.667 [reported, STATE.md, 2026-12-04].
+- Decision: card RAG 6.1 does a new dev run of the current code with `FORCE=1`, then scores it and makes its table. The runner moves the old answers and the old `run.json` to `superseded/`. The agent moves the old `scores.jsonl`, `table.md` and `table.csv` to the same folder. The owner makes the tag `baseline-v1` on the merge commit of this run on `main`. The test run (card RAG 6.2) uses the code of that tag.
+- Options:
+  - (a) a new dev run on the current code (this decision);
+  - (b) use the dev run of `cbefa6f` again (D-new-metrics-09), and make the tag on the current code.
+- Weak points of (a):
+  - It costs money: USD 0.184571 for 70 calls (answers and scores) [run, `make costs` before and after, `logs/commands/194-dev-run.txt`, 2026-12-05].
+  - The dev numbers of the baseline move a little. The comparisons in `results/compare/` and `eval/ablation.md` §2 keep the run of `cbefa6f`.
+  - The old scores and the old table are only in `superseded/` and in the git history.
+- Weak points of (b): the code of the test run has no dev check (card RAG 6.1: fix the bugs of the pipeline or the metrics before the test run). A change in the baseline path after `cbefa6f` shows first on the test set, and the test set runs one time only (R-08).
+- Test that can show (a) is wrong: compare the parts of the run that do not change with the sampling of the model. These parts are the chunks and the retrieved sources (URLs and texts) of each question. If they are the same as in the run of `cbefa6f`, and the new run has no error, the new run gave no information that (b) did not give. Result [run, `results/baseline/dev/`, 2026-12-05]:
+  - The chunks are the same.
+  - The sources of each of the 15 questions are the same.
+  - The run had no error.
+  - So for the retrieval, (b) was sufficient. The answer step of the current code (`generate/baseline.py`, `pipeline.py`) ran without an error for the first time in this run. The decision stays: the test did not show that (a) is wrong for the answer step.
+- Reason (agent, at the owner's request): card RAG 6.1 is the check of the code that runs on the test set, and the test set runs one time. The cost is small against the risk of a test run on code with no dev check.
+
 ## Easy to reverse
 - D-new-setup-08: `make` is the command entry point. `check.sh` (from the CI setup) calls the `make` targets. Replaced 2026-11-28 by D-new-ci-09.
 - D-new-setup-09: Fact labels are [verified], [reported], [run], [unknown], with a source and a date.
