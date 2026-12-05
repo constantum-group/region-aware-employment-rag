@@ -645,6 +645,7 @@ def render_compare_csv(comparison) -> str
 **Command:**
 - `uv run --locked python -m ragdemo.eval.table <version> <set>` (`make table`): reads `results/<version>/<set>/run.json`, `scores.jsonl`, `outputs.jsonl`; writes `table.md` (title `Results: <version> on the <set> set`) and `table.csv` next to them (each with `write_atomic`).
 - `uv run --locked python -m ragdemo.eval.table --compare <A> <B> <set>` (`make compare A=… B=… SET=…`): writes `results/compare/<A>_vs_<B>_<set>.md` and `.csv`. The two runs must have the same `set` and `questions_sha256`, else `TableError` `table: compare: <A> and <B> have a different <key> (…)`.
+- On the test set (card RAG 8.2, PLAN.md R-09, D-new-final-01): `make compare A=baseline B=fixed SET=test` writes the published comparison `results/comparison.md` and `results/comparison.csv`, not a file in `results/compare/`. Only `baseline` and `fixed` run on test (R-08, `TEST_VERSIONS` of §2.12), so each other pair on test is a `TableError` `table: compare: the test set compares only baseline and fixed, in this order (R-08); not <A> and <B>`, before a file is read.
 - `make eval VERSION=… SET=…`: `make run`, then `make score`, then `make table`. Saved answers and cached judge replies cost no call.
 - Errors of the command (`TableError`, exit code 1): `table: <file label>: file not found`; `table: <file label>: line <n> is not JSON (…)`; `table: <file label>: line <n> is empty`; `table: results/<version>/<set>/run.json: not a correct run record: …` (the `RunRecord` of §2.12); `table: results/<version>/<set>: the run is not complete` (`finished_at` null). Wrong arguments print the usage and give exit code 2 (§2.5).
 - `results/compare/` goes into git (D-new-metrics-04).
@@ -901,6 +902,8 @@ The 8 fix keys of §5 (`chunker` to `prompt`) default to their baseline value ("
 | fix3b | `rerank_candidates` | 20 | Card RAG 7.4: rerank the fused top 20. |
 | fix3b-top6 | `top_k` | 6 | Card RAG 7.4: the second variant, for multi-page questions. |
 | fix4 | `prompt` | `grounded` | Card RAG 7.5: `prompts/fixed.txt`, numbered sources, a citation for each claim, the exact refusal, the region, a JSON reply (§2.34). |
+| fix5 | `prompt` | `grounded` | Card RAG 7.6: fix5 = fix3a + the grounded prompt, no reranker (D-new-libraries-03 ACCEPTED, D-new-final-02 PROPOSED). The candidate for `config/fixed.yaml`. |
+| fix5-top8 | `top_k` | 8 | Card RAG 7.6: the fix1 chunks have a mean of 149 tokens (baseline 742), so the top 4 gives about 600 tokens of source text (baseline about 3,000). 8 chunks give about 1,200 tokens (`eval/ablation.md` §5). |
 
 ## 6. Commands (`tools/check.py` and `make` targets)
 `install`, `test`, `lint`, `ingest` (fetch, then parse, then manifest), `chunk VERSION=` (§2.11), `index VERSION=`, `ask`, `validate-questions SETS= COMPLETE=` (§2.8), `spot-check` (§2.9), `check-frozen` (§2.10), `run VERSION= SET=`, `score VERSION= SET=` (§2.18), `eval VERSION= SET=`, `compare A= B= SET=`, `costs`, `app`.

@@ -35,11 +35,12 @@ RUN = {
 }
 
 
-def write_run(root, version="baseline", **record):
-    folder = root / "results" / version / "dev"
+def write_run(root, version="baseline", set_name="dev", **record):
+    folder = root / "results" / version / set_name
     folder.mkdir(parents=True)
     (folder / "run.json").write_text(
-        json.dumps({**RUN, "version": version, **record}), encoding="utf-8"
+        json.dumps({**RUN, "version": version, "set": set_name, **record}),
+        encoding="utf-8",
     )
     shutil.copy(DATA / "sample-scores.jsonl", folder / "scores.jsonl")
     shutil.copy(DATA / "sample-outputs.jsonl", folder / "outputs.jsonl")
@@ -132,6 +133,38 @@ def test_compare_refuses_different_question_sets(tmp_path, key, value):
     write_run(tmp_path, version="fixed", **{key: value})
     with pytest.raises(TableError, match=f"different {key}"):
         write_compare("baseline", "fixed", "dev", root=tmp_path)
+    assert not (tmp_path / "results" / "compare").exists()
+
+
+def test_compare_on_test_writes_the_published_comparison(tmp_path):
+    """T-table-26: PLAN.md R-09, card RAG 8.2: `compare baseline fixed test`
+    writes results/comparison.md and results/comparison.csv (one command), with
+    the rows of render_compare_markdown; no file in results/compare/."""
+    write_run(tmp_path, set_name="test")
+    write_run(tmp_path, version="fixed", set_name="test")
+    path = write_compare("baseline", "fixed", "test", root=tmp_path)
+    assert path == tmp_path / "results" / "comparison.md"
+    assert path.with_suffix(".csv").exists()
+    text = path.read_text(encoding="utf-8")
+    assert "Comparison: baseline and fixed on the test set" in text
+    assert "A: baseline" in text and "B: fixed" in text
+    assert not (tmp_path / "results" / "compare").exists()
+
+
+@pytest.mark.parametrize(
+    ("version_a", "version_b"),
+    [("fixed", "baseline"), ("baseline", "baseline"), ("fixed", "fixed")],
+)
+def test_compare_on_test_accepts_only_baseline_then_fixed(
+    tmp_path, version_a, version_b
+):
+    """T-table-27: PLAN.md R-08, R-09: on the test set, a comparison other than
+    A=baseline, B=fixed is a TableError that names R-08; no comparison file."""
+    write_run(tmp_path, set_name="test")
+    write_run(tmp_path, version="fixed", set_name="test")
+    with pytest.raises(TableError, match="only baseline and fixed"):
+        write_compare(version_a, version_b, "test", root=tmp_path)
+    assert not (tmp_path / "results" / "comparison.md").exists()
     assert not (tmp_path / "results" / "compare").exists()
 
 

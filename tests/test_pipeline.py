@@ -215,3 +215,15 @@ def test_fix4_cites_and_refuses(fake_build):
     fake_build.text = REFUSAL_TEXT
     refused = check_result(pipeline.answer("Minimum wage in France?", None, "fix4"))
     assert (refused.answer, refused.refused, refused.cited) == (REFUSAL_TEXT, True, [])
+
+
+@pytest.mark.parametrize("version", ["fix5", "fix5-top8"])
+def test_fix5_cites_with_no_rerank(fake_build, version):
+    """T-fix5-02: card RAG 7.6, D-new-libraries-03 and D-new-final-02: fix5 = fix3a + grounded prompt; the sources are in the fused order of fix3a (no rerank call), the answer cites them, and both variants pass the contract check."""
+    assert check_answer_function(pipeline.answer, version) == 5
+    plain = check_result(pipeline.answer("How long is my break?", None, "fix3a"))
+    result = check_result(pipeline.answer("How long is my break?", None, version))
+    assert [source.url for source in result.sources] == [
+        source.url for source in plain.sources
+    ]
+    assert result.cited == [result.sources[0].url]

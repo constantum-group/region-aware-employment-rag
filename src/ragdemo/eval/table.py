@@ -21,7 +21,13 @@ from pydantic import ValidationError
 
 from ragdemo.command import USAGE_EXIT_CODE, run_command
 from ragdemo.eval.questions import SETS
-from ragdemo.eval.runner import OUTPUTS_FILE, RESULTS_FOLDER, RUN_FILE, RunRecord
+from ragdemo.eval.runner import (
+    OUTPUTS_FILE,
+    RESULTS_FOLDER,
+    RUN_FILE,
+    TEST_VERSIONS,
+    RunRecord,
+)
 from ragdemo.eval.score import SCORES_FILE
 from ragdemo.files import REPO_ROOT, problems, write_atomic
 
@@ -741,7 +747,14 @@ def write_compare(
     version_a: str, version_b: str, set_name: str, *, root: Path = REPO_ROOT
 ) -> Path:
     """Write the comparison of two runs on the same question set to
-    `results/compare/<A>_vs_<B>_<set>.md` and `.csv`."""
+    `results/compare/<A>_vs_<B>_<set>.md` and `.csv`. On the test set, the only
+    comparison is A=baseline, B=fixed (R-08), and it goes to the published
+    `results/comparison.md` and `.csv` (R-09)."""
+    if set_name == "test" and (version_a, version_b) != TEST_VERSIONS:
+        raise TableError(
+            f"compare: the test set compares only {' and '.join(TEST_VERSIONS)}, "
+            f"in this order (R-08); not {version_a} and {version_b}"
+        )
     run_a = read_run(root, version_a, set_name)
     run_b = read_run(root, version_b, set_name)
     for key in ("set", "questions_sha256"):
@@ -754,9 +767,12 @@ def write_compare(
         build_table(run_a.scores, run_a.outputs),
         build_table(run_b.scores, run_b.outputs),
     )
-    folder = root / RESULTS_FOLDER / COMPARE_FOLDER
+    if set_name == "test":
+        folder, name = root / RESULTS_FOLDER, "comparison"
+    else:
+        folder = root / RESULTS_FOLDER / COMPARE_FOLDER
+        name = f"{version_a}_vs_{version_b}_{set_name}"
     folder.mkdir(parents=True, exist_ok=True)
-    name = f"{version_a}_vs_{version_b}_{set_name}"
     title = f"Comparison: {version_a} and {version_b} on the {set_name} set"
     markdown = render_compare_markdown(
         comparison, title=title, run_a=run_a.record, run_b=run_b.record
@@ -764,7 +780,8 @@ def write_compare(
     write_atomic(folder / f"{name}.md", markdown.encode("utf-8"))
     write_atomic(folder / f"{name}.csv", render_compare_csv(comparison).encode("utf-8"))
     logger.info(
-        "table: %s/%s/%s.md and .csv written", RESULTS_FOLDER, COMPARE_FOLDER, name
+        "table: %s and .csv written",
+        (folder / f"{name}.md").relative_to(root).as_posix(),
     )
     return folder / f"{name}.md"
 
