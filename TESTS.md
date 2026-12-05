@@ -167,6 +167,7 @@ The contributor approves each test list before Claude writes the entries. Approv
 | T-runner-10 | Runner command: wrong arguments | No argument; one argument; set `train`; three names; `--force` two times; a root that does not exist | Exit code 2 and the usage on stderr | unit |
 | T-runner-11 | Runner command: errors | Version `fix9`; no pipeline module; a correct run | Exit code 1 with `runner: no config for version 'fix9'`; exit code 1 with "pipeline.py does not exist yet (card RAG 4.6)"; exit code 0 | unit |
 | T-runner-12 | Card RAG 5.1 "Done when: dev runs end to end" | The real `questions/dev.jsonl` of `corpus-v1`, the fake pipeline, results in a temporary folder | 15 answered; 15 lines with unique ids that pass the contract | unit |
+| T-runner-13 | D-new-metrics-09: a complete dev run of an older commit is reused (card RAG 5.8 "Done when" with `make eval`) | A complete dev run at commit `c0ffee`; a run at commit `beef`; then a changed config; then the run made incomplete | 0 answered, 3 done before, no `answer()` call, the same `run.json`, the full INFO line of §2.12; `RunnerError` "different version, set, commit, config"; `RunnerError` "different version, set, commit" | unit |
 | T-embed-01 | Card RAG 4.3, index contract (§2.13): batches and the call log | 4 texts (one repeated), batch size 2, a fake OpenAI client | 2 requests (`one, two` and `three`); 2 call log lines with purpose `embed`, the model and 20 and 10 tokens; 4 vectors in the order of the texts | unit |
 | T-embed-02 | Card RAG 4.3 "Done when": a second run costs about 0 | The same texts again; the same text two times; then the same text with a different model | No request and no log line, 2 cache hits; 2 hits (each input counts); the other model makes a request (a different cache key) | unit |
 | T-embed-03 | Index contract: write and load | 3 chunks in `chunks.jsonl` | `vectors.npy` and `index.json` next to `chunks.jsonl`; `load` gives the same chunk ids and vectors | unit |
@@ -205,7 +206,7 @@ The contributor approves each test list before Claude writes the entries. Approv
 | T-score-01 | Card RAG 5.4 "Done when": hit@4 and all-sources@4 in `scores.jsonl` (§2.18) | A complete run of 4 questions (single, multi, unanswerable, trap), fake questions, corpus and judge | One line for each question in set order; the hit object of each answerable question; `hit` null for the unanswerable question; hit summary 4, 3, 3, 3, 1, 0 | unit |
 | T-score-02 | Score contract (§2.18): only a complete run | `run.json` with `finished_at` null | `ScoreError` `not complete` | unit |
 | T-score-03 | Score contract (§2.18): the ids of the set | `outputs.jsonl` without `d-multi-01` and `d-trap-01` | `ScoreError` that names `d-multi-01` and `d-trap-01` as missing | unit |
-| T-score-04 | RULES.md §7, §5.4: a wrong `config/eval.yaml` | `section_hit_min_chars` 0; an extra key; a text value; `judge_effort` "none"; `judge_reason_max_chars` 0; `judge_timeout_seconds` 0; no `judge_model` | `ScoreError` `score: config/eval.yaml: <cause>` | unit |
+| T-score-04 | RULES.md §7, §5.4: a wrong `config/eval.yaml` | `section_hit_min_chars` 0; an extra key; a text value; `judge_effort` "none"; `judge_reason_max_chars` 0; `judge_timeout_seconds` 0; no `judge_model`; `faithfulness_max_tokens` 0; `faithfulness_model` empty | `ScoreError` `score: config/eval.yaml: <cause>` | unit |
 | T-score-05 | Score contract (§2.18): gold sources in the corpus | A corpus without the gold section of `d-single-01` | `ScoreError` `score: d-single-01: gold source …` | unit |
 | T-score-06 | Score contract (§2.18): arguments | No argument; one argument; set `train` | Exit code 2 and the usage on stderr | unit |
 | T-score-07 | RULES.md §7, score contract (§2.18): no outputs file | A complete `run.json` and no `outputs.jsonl` | `ScoreError` `score: <folder>/outputs.jsonl: file not found` | unit |
@@ -219,6 +220,14 @@ The contributor approves each test list before Claude writes the entries. Approv
 | T-score-15 | Score contract (§2.18): the cause of a judge error | A judge that replies `[]` | The `ScoreError` has the `JudgeError` as its cause | unit |
 | T-score-16 | Cards RAG 5.2, 5.7, §2.18: the judge log line | A fake judge that gives `partial` and `wrong_region` | The log has `(mean 0.500)` and `(wrong-region rate 1.000)` | unit |
 | T-score-17 | RULES.md §7, §2.18: no judged answer | A run of only the unanswerable question | The log has `(mean none judged)` and `(wrong-region rate none judged)` | unit |
+| T-score-18 | Cards RAG 5.3, 5.5, §2.20: the grounding keys | A complete run (single, multi, unanswerable, trap), a fake scorer (0.5), baseline answers with no marker | Answerable: `faithfulness` `{"value": 0.5, "cause": null}`, `citations` with 0 citations; unanswerable: `null` for both; the scorer gets the question, the answer and the source texts in order; no citation judge call | unit |
+| T-score-19 | Card RAG 5.5, §2.20: citations parsed and judged | A trap answer with `[1]`, `[2]`, a line `Sources: [1] [5]`, and `cited` in the marker order | 4 citations in answer order; number 5 (not in the sources) `not_supported` with no call; 3 judge calls, each with the passage of its source; summary 1 answer with a citation, 4 citations, 0 supported | unit |
+| T-score-20 | RULES.md §7, §2.20: markers that differ from `cited` | `cited` in a different order | `ScoreError` `score: d-trap-01: citations: …`; no `scores.jsonl` | unit |
+| T-score-21 | RULES.md §7, §2.20: no value has a cause | A scorer that gives `None`; one answer with no source | `{"value": null, "cause": "no statements"}`; `{"value": null, "cause": "no sources"}` with no scorer call; the summary counts each cause | unit |
+| T-score-22 | RULES.md §7: a faithfulness error | A scorer that raises `FaithfulnessError` | `ScoreError` `score: d-single-01: faithfulness: …`, the error as the cause | unit |
+| T-score-23 | Cards RAG 5.3, 5.5, §2.18: the grounding log line | A complete run, a fake scorer (0.5) | The log has `faithfulness mean 0.500 of 3 answers`, `answers with a citation 0 of 3`, `supported citations none judged (0 of 0)` | unit |
+| T-score-24 | Integration contract test (RULES.md §6 step 4, §2.20) | Each question of `questions/dev.jsonl`, `config/eval.yaml`, the four prompt files, a fake judge and a fake scorer, an answer with one marker | Answerable: both metrics, one citation judge call; unanswerable: `null` for both and no call | unit |
+| T-score-25 | Card RAG 5.5 "share of answers with ≥ 1 citation", §2.20 | An answer with no marker and a `cited` URL that is not in the sources | One citation (number 0, `not_supported`, no judge call); 0 answers with a citation | unit |
 | T-judge-01 | Judge core (§2.19): each label | Each label of each metric from a fake `complete` | `Judgement(label, reason)` | unit |
 | T-judge-02 | Judge core (§2.19): correctness score | `CORRECTNESS_SCORE` | correct 1.0, partial 0.5, wrong 0.0 | unit |
 | T-judge-03 | Judge core (§2.19): correctness prompt | A test prompt and the correctness inputs | The system text is the first paragraph; the user text has each field filled | unit |
@@ -248,6 +257,80 @@ The contributor approves each test list before Claude writes the entries. Approv
 | T-judgeclient-06 | RULES.md §7: a reply with no text | Reply text of white space only | `JudgeClientError` `judge_client: the reply has no text`; no cache file | unit |
 | T-judgeclient-07 | RULES.md §7: an API error | A request that raises | The same error object; no call log line; no cache file | unit |
 | T-judgeclient-08 | Card RAG 5.6, §2.19: one real judge call | `judge_refusal` with `prompts/judge_refusal.txt` and the exact refusal text as the answer | The label `refused`; one API call or one cache hit | model |
+| T-faith-01 | Card RAG 5.3, §2.20 Part A: the score | Verdicts (1, 1), (1, 0), (0, 0) from a fake `create` | 1.0, 0.5, 0.0 | unit |
+| T-faith-02 | §2.20 rule 7: no statement | A statement reply with no statement (Ragas NaN) | `Faithfulness(None)` after one call | unit |
+| T-faith-03 | §2.20 rule 5: two calls | One answer | Exactly 2 calls in order: the first has the answer, the second has each context | unit |
+| T-faith-04 | §2.20 rule 2, D-new-setup-10 | `gpt-6-luna` and `gpt-4o` | No request has `temperature` or `top_p` | unit |
+| T-faith-05 | §2.20 rule 3 | One answer | Each request has the model, `reasoning_effort` and `max_completion_tokens` = `max_tokens` | unit |
+| T-faith-06 | §2.20 rule 3: a model that is not a reasoning model | `gpt-4o` | The token limit is `max_tokens` | unit |
+| T-faith-07 | §2.20: the request keys | One Ragas request for `gpt-6-luna` | Exactly `model`, `messages`, `response_format`, `max_completion_tokens`, `reasoning_effort` | unit |
+| T-faith-08 | RULES.md §7, §2.20 rule 1: no retry | A statement reply that does not parse | `FaithfulnessError` after exactly one call | unit |
+| T-faith-09 | RULES.md §7, §2.20 rule 1 | A verdict reply that does not parse | `FaithfulnessError`; no third call | unit |
+| T-faith-10 | §2.20 rule 6: a reply that is not complete | Finish reason `length` | `FaithfulnessError` after one call | unit |
+| T-faith-11 | RULES.md §7: an error of `create` | `create` raises in the statement call | The same error object | unit |
+| T-faith-12 | RULES.md §7: an error of `create` | `create` raises in the verdict call | The same error object | unit |
+| T-faith-13 | §2.20 rule 4: no usage data | Import of `faithfulness.py` | `RAGAS_DO_NOT_TRACK` is `"true"` | unit |
+| T-faith-14 | §2.20: input errors | Empty or white-space `question` or `answer`; empty `contexts`; an empty context; `contexts` as one string; `max_tokens` 0, -1, 1.5, `True`, `"4096"` | `FaithfulnessError` for each; no call | unit |
+| T-cite-01 | Card RAG 5.5, §2.20 Part B | One marker | One citation with its URL and its sentence | unit |
+| T-cite-02 | §2.20 Part B | Two markers in one sentence | Two citations of that sentence | unit |
+| T-cite-03 | §2.20 Part B: marker lists | `[1, 2]`, `[1,2]`, `[1][2]`, `[1] [2]` | Two citations each | unit |
+| T-cite-04 | §2.20 Part B: no repeat | The same (claim, number) pair two times | One citation | unit |
+| T-cite-05 | §2.20 Part B | The same number in two sentences | Two citations | unit |
+| T-cite-06 | §2.20 Part B: a sentence with no other words | A marker on its own line, after the period, or in a line `Sources: [1]` | It belongs to the sentence before it | unit |
+| T-cite-07 | §2.20 Part B | A line `Sources: [1] [2]` | Both numbers belong to the last sentence before it | unit |
+| T-cite-08 | RULES.md §7, §2.20 Part B | A marker with no other words and no sentence before it | `CitationError` | unit |
+| T-cite-09 | RULES.md §7, §2.20 Part B | `[0]`, `[1, 0]`, `[00]` | `CitationError` | unit |
+| T-cite-10 | §2.20 Part B | A number that is not in the source list | `url` `None` | unit |
+| T-cite-11 | §2.20 Part B: the check against `cited` | `cited` in a different order | `CitationError` that gives both lists | unit |
+| T-cite-12 | §2.20 Part B: the check against `cited` | A `cited` list with a missing, an extra or a repeated URL | `CitationError` | unit |
+| T-cite-13 | §2.20 Part B | A `cited` URL that is not in the sources | `Citation(0, url, "")` after the marker citations | unit |
+| T-cite-14 | Card RAG 5.5: the baseline | No marker and `cited` `[]` | `[]` | unit |
+| T-cite-15 | §2.20 Part B: list prefixes | Markers in a bullet list and a numbered list | The list prefix is not part of the claim | unit |
+| T-cite-16 | §2.20 Part B: not a citation | `[note]`, `[1-3]`, `[1.]`, `[a]`, `[ 1 ]`, `[see 1]`, `[1,]` | No citation | unit |
+| T-cite-17 | §2.20 Part B | A text in square brackets that is not a citation | It stays in the claim | unit |
+| T-cite-18 | §2.20 Part B: the sentence split | Sentences that end with `.`, `!` or `?` and white space | One claim for each sentence | unit |
+| T-cite-19 | §2.20 Part B: the check against `cited` | Two sources with the same URL | One URL in the check | unit |
+| T-cite-20 | §2.20 Part B | A marker at the start of a sentence with other words | It belongs to that sentence | unit |
+| T-judge-22 | Card RAG 5.5, §2.20: the metric `citation` | Each label from a fake `complete` | `Judgement(label, reason)` with exactly one call | unit |
+| T-judge-23 | §2.19 prompt form | `judge_citation` with a claim and a passage | The system text is the first paragraph; the user text has `claim` and `passage` filled, braces kept | unit |
+| T-judge-24 | RULES.md §7 | An empty or white-space `claim` or `passage` | `JudgeError` `judge: citation: …`; no call | unit |
+| T-judge-25 | RULES.md §7, §2.19 | A label of a different metric; a different case; an unknown label; a reply that is not JSON; a missing key; a reason of 301 characters | `JudgeError` for each | unit |
+| T-judge-26 | §2.19: prompt fields | A prompt without `passage`; a prompt with an extra field | `JudgeError`; no call | unit |
+| T-judge-27 | §2.20: the prompt file | `prompts/judge_citation.txt` | The prompt form, each label named, the JSON reply with no code fence, each input filled | unit |
+| T-faithclient-01 | §2.20: the request goes unchanged | A Ragas request with a fake OpenAI client | The same request to Chat Completions; one call log line `judge` with the token counts | unit |
+| T-faithclient-02 | RULES.md §7, D-new-libraries-06 | `FaithfulnessClient.connect` | `max_retries` 0 and `timeout` `judge_timeout_seconds` (120) | unit |
+| T-faithclient-03 | R-14, §2.20: the cache | The same request two times | The same reply; one API call and one call log line | unit |
+| T-faithclient-04 | §2.20: the cache key | A different token limit; a different model, effort, messages or response format | The same cache file for the limit; a different file for each other key | unit |
+| T-faithclient-05 | RULES.md §7, §2.20 | A reply with the finish reason `length` | The reply is returned; one call log line; no cache file | unit |
+| T-faithclient-06 | RULES.md §7 | An API error | The same error object; no call log line; no cache file | unit |
+| T-faithclient-07 | Card RAG 5.3, §2.20, D-new-metrics-07: one real call pair | One answer and one passage with `faithfulness_model` | A value in [0, 1]; 2 API calls or cache hits | model |
+| T-faithclient-08 | RULES.md §7, §2.20 | A cache file that is not a reply | `FaithfulnessClientError` that names the file; no API call | unit |
+| T-faithclient-09 | RULES.md §7, §2.20 | A reply with no token usage | `FaithfulnessClientError`; no cache file | unit |
+| T-table-01 | Card RAG 5.8, §2.21: each metric | A fake set (one line for each kind) | The exact cell text of each metric in each group, in the order of §2.21, with `—` and `none judged` | unit |
+| T-table-02 | §2.21: the `Cell` fields | A rate, a mean, the questions count, a labels row, a percentile, `—`, `none judged` | `value`, `part`, `whole`, `counts`, `text` of each | unit |
+| T-table-03 | §2.21: the sample run | `tests/data/table/` (baseline, dev) | The overall numbers of the score log: 15 questions; hit@4 12/12; correctness 0.750, 9 / 0 / 3; unanswerable 0 / 2 / 1; wrong-region 0/4; faithfulness 0.643 (12); citations 0/12 and `none judged` | unit |
+| T-table-04 | §2.21: percentiles | 1 value, 2 values, the 15 sample latencies | Linear interpolation, rounded: p50 5625, p95 7460 for the sample | unit |
+| T-table-05 | §2.21 | A group with no line | 0 questions and `none judged` for each metric defined for it | unit |
+| T-table-06 | §2.21: the no-value row; RFC 4180 | Two lines with no faithfulness value | `1 no statements, 1 no sources`; the CSV puts the text in quotes | unit |
+| T-table-07 | §2.21: the table CSV | The fake set | The header, one row for each metric and group, `\n` line ends, numbers as `repr`, empty field for `None` | unit |
+| T-table-08 | §2.21: the Markdown table | The fake set and a run record | The title, the run header (commit cut to 7 characters), the group columns, one row for each metric | unit |
+| T-table-09 | §2.21: deltas | Two tables | B minus A; 3 signed decimals for a rate or a mean, 6 for the cost, a whole number for a percentile; no change gives `+0.000` | unit |
+| T-table-10 | §2.21: no delta | A labels row; `—` or `none judged` on one side; the questions row | The delta text `—` | unit |
+| T-table-11 | RULES.md §7, §2.21 | Two tables with a different `questions` count | `TableError` | unit |
+| T-table-12 | §2.21: the comparison text | The fake set compared with a changed copy | The two run headers, then one row for each metric and group that is not `—` on both sides; the CSV has the same rows | unit |
+| T-table-13 | Card RAG 5.8 "compare works on dev" | The sample run compared with itself | Delta 0 for each cell with a number on both sides | unit |
+| T-table-14 | RULES.md §7, §2.21: input errors | 31 wrong inputs (ids, kinds, keys, labels, values, costs, latencies, no `result`) | `TableError` `table: <cause>` for each | unit |
+| T-table-15 | §2.21 | Ids of `scores` and `outputs` that differ | The error text gives the ids that differ | unit |
+| T-table-16 | RULES.md §7 | No line in `scores`, in `outputs`, or in both | `TableError` | unit |
+| T-table-17 | §2.21: no side effect | `build_table` on the fake set | The input lines do not change | unit |
+| T-table-18 | Card RAG 5.8, §2.21: the command | A run folder with `run.json` and the sample files | `table.md` and `table.csv` with the text of `render_markdown` and `render_csv`; no `.tmp` file | unit |
+| T-table-19 | RULES.md §7, §2.21: command errors | An incomplete run; no `scores.jsonl`; no `run.json`; a line that is not JSON; an empty line; a `run.json` with no `questions_sha256` | `TableError` with the file and the cause; no `table.md` and no `table.csv` | unit |
+| T-table-20 | Card RAG 5.8 "compare works on dev" | `write_compare("baseline", "baseline", "dev")` | `results/compare/baseline_vs_baseline_dev.md` and `.csv`; each delta 0 or empty, and at least one numeric delta | unit |
+| T-table-21 | §2.21: the same question set | A second run with a different `questions_sha256`; a second run with a different `set` | `TableError` that names the key; no comparison file | unit |
+| T-table-22 | §2.5: usage | No argument; one argument; an unknown set; `--compare` with 3 or a wrong set | The usage on stderr; exit code 2 | unit |
+| T-table-23 | §2.5: exit codes | A table; a comparison; a run that does not exist | Exit codes 0, 0, 1 | unit |
+| T-table-24 | Integration contract test (RULES.md §6 step 4, §2.18, §2.21) | The sample run | The overall cells give the numbers of `score.summarize` (hit page and section with their whole, all sections, correctness labels and mean as `_mean_correctness`, refusal correct and false with their whole, unanswerable labels, wrong region, other-region sources, faithfulness mean and no-value causes, cited answers, supported citations); p50 and p95 equal `round(numpy.percentile(...))` | unit |
+| T-table-25 | Integration contract (§2.12, §2.18, §2.21) | The module constants | The command reads `scores.jsonl`, `outputs.jsonl` and `run.json`, the names of the score and the runner | unit |
 | T-api-01 | Card RAG 9.1, ARCHITECTURE.md §2.25: `POST /ask` for each version | The fake pipeline; `{question, region: NI, version}` for `baseline` and `fixed`; then only `{question}` | HTTP 200 with exactly the 7 keys of §2.2; `answer()` got `(question, NI, baseline)`, `(question, NI, fixed)`, `(question, None, fixed)` | unit |
 | T-api-02 | Card RAG 9.3, PLAN.md R-02: the refusal | A question that the fake pipeline refuses | HTTP 200, `refused` true, the exact refusal text | unit |
 | T-api-03 | Card RAG 9.1, §2.25: a wrong input | An empty question; version `fix9`; region `UK`; no question | HTTP 422; the first two give the `AnswerInputError` text (`pipeline: …`); no call of `answer()` | unit |
@@ -259,7 +342,7 @@ The contributor approves each test list before Claude writes the entries. Approv
 | T-api-09 | RULES.md §7: `/pages` with no manifest | `GET /pages` when `data/manifest.csv` does not exist | HTTP 502 with `app: data/manifest.csv: file not found` | unit |
 | T-app-01 | Card RAG 9.2, PLAN.md R-11 and §7: the page | `GET /` | HTML with the exact OGL attribution line, the region options GB and NI, no image, no logo, no script or style from an other file | unit |
 
-Approved: 2026-11-27 (T-ci-01, T-ci-02, T-ci-03 for `check.sh`, L-ci-01, L-ci-02). Approved: 2026-11-28 (owner; T-ci-01 to T-ci-03 changed for `tools/check.py`, T-ci-04, T-ci-05, L-ci-01 changed, L-ci-03).
+Approved: 2026-12-04 (owner; T-runner-13, D-new-metrics-09). Approved: 2026-12-04 (owner; T-table-01 to 25, card RAG 5.8). Approved: 2026-12-04 (owner; T-faith-01 to 14, T-cite-01 to 20, T-judge-22 to 27, T-faithclient-01 to 09, T-score-18 to 25, T-score-04 changed). Approved: 2026-11-27 (T-ci-01, T-ci-02, T-ci-03 for `check.sh`, L-ci-01, L-ci-02). Approved: 2026-11-28 (owner; T-ci-01 to T-ci-03 changed for `tools/check.py`, T-ci-04, T-ci-05, L-ci-01 changed, L-ci-03).
 
 ## Live checklist
 

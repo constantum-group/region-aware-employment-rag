@@ -1,4 +1,4 @@
-.PHONY: install test lint ingest costs validate-questions spot-check check-frozen chunk run score index ask app eval
+.PHONY: install test lint ingest costs validate-questions spot-check check-frozen chunk run score index ask app eval table compare
 
 # Shortcuts for people who use make. The check for every machine is
 # `uv run --locked python tools/check.py <level>` (D-new-ci-08); make is not needed.
@@ -75,7 +75,20 @@ ask:
 app:
 	uv run --locked uvicorn ragdemo.app:create --factory --host 127.0.0.1
 
-# The targets below are added in later milestones. Until then they stop with an error.
-
+# Run, score and tabulate one version on one set in one command (card RAG 5.8,
+# ARCHITECTURE.md §2.12, §2.18, §2.21). SET is dev or test and has no default. Writes
+# results/<VERSION>/<SET>/table.md and table.csv. Saved answers and judge replies are
+# not paid for again. A run on test runs one time for each version (FORCE=1: see run).
 eval:
-	@echo "make eval: not implemented yet (milestone 5: evaluation)" >&2; exit 1
+	$(MAKE) run
+	$(MAKE) score
+	$(MAKE) table
+
+# Write results/<VERSION>/<SET>/table.md and table.csv from a scored run (no API call).
+table:
+	uv run --locked python -m ragdemo.eval.table $(VERSION) $(SET)
+
+# Compare two scored runs on the same set: results/compare/<A>_vs_<B>_<SET>.md and .csv
+# (ARCHITECTURE.md §2.21). Example: make compare A=baseline B=fixed SET=dev
+compare:
+	uv run --locked python -m ragdemo.eval.table --compare $(A) $(B) $(SET)
