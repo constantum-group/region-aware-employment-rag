@@ -4,9 +4,96 @@ A document assistant over UK employment guidance, built two times: a realistic b
 
 The documents are public guidance from two regions with different employment law: Great Britain (GOV.UK) and Northern Ireland (nidirect). A question from a worker in one region must get the rule of that region, with links to the passages that support the answer. When the documents do not answer a question, the assistant must say so.
 
-**Status:** in development. The corpus is frozen (`corpus-v1`), the test questions are frozen, and the baseline pipeline and its evaluation run on the development questions. The fixed version and the results come next. No result is published yet.
+**Status:** in development. The corpus and the test questions are frozen, the baseline and the fix versions are built, and the evaluation runs on the development questions. The test runs and the results come next. No result is published yet.
 
-## Corpus (`corpus-v1`)
+Video: not made yet.
+
+## Results
+
+Not available yet. This section gets the before-and-after table of `results/comparison.md`, the result of `make compare A=baseline B=fixed SET=test` (PLAN.md R-09). Each number in this README comes from that file and from no other source (R-10). The test set runs one time for `baseline` and one time for `fixed` (R-08).
+
+## What changed and why
+
+The error analysis of the baseline on the development questions (`eval/error-analysis.md`) found three causes of failed answers: the answer gave the rule of the wrong region, the answer did not refuse a question that the documents do not cover, and the answer was incomplete. Retrieval found the correct page for each answerable question. Each fix is one step on the version before it, and each step is measured on the development questions (`eval/ablation.md`). A fix that does not help is removed from the final version, and `eval/ablation.md` says why.
+
+| Version      | Adds to the version before it                                                        |
+| ------------ | ------------------------------------------------------------------------------------ |
+| `baseline`   | Chunks of about 1,000 tokens, vector search top 4, the prompt "answer the question"  |
+| `fix1`       | Chunks at the section borders (500 tokens or fewer), each with the region and the page title |
+| `fix2`       | Region filter: the region of the asker, else the region named in the question        |
+| `fix3a`      | Hybrid search: keyword search (BM25) and vector search, merged by reciprocal rank fusion |
+| `fix3b`      | A reranker model sorts the merged top 20 and keeps the top 4 (`fix3b-top6`: top 6)   |
+| `fix4`       | Grounded prompt: numbered sources, a citation for each claim, the exact refusal sentence, JSON reply |
+| `fixed`      | The final version: the fixes that helped on the development questions                 |
+
+The ablation results are not complete yet: the fix versions run on the development questions with the API keys of the owner.
+
+## How this maps to your stack
+
+This project uses small parts (numpy, SQLite FTS5, the provider SDKs) so that each step is easy to read and to measure. Each fix has a usual part in LangChain and in the common vector stores [reported, 2026-12-05: [EnsembleRetriever](https://reference.langchain.com/python/langchain-classic/retrievers/ensemble/EnsembleRetriever), [LLMListwiseRerank](https://python.langchain.com/api_reference/langchain/retrievers/langchain.retrievers.document_compressors.listwise_rerank.LLMListwiseRerank.html), [contextual compression](https://python.langchain.com/docs/how_to/contextual_compression), [MarkdownHeaderTextSplitter](https://docs.langchain.com/oss/python/integrations/splitters/markdown_header_metadata_splitter), [Qdrant metadata filter](https://reference.langchain.com/python/langchain-qdrant/vectorstores/MetadataFilter)]:
+
+| Fix | This project | LangChain | Vector store |
+| --- | ------------ | --------- | ------------ |
+| `fix1` section chunks with a header | `SectionChunker` (`src/ragdemo/index/chunk.py`) | `MarkdownHeaderTextSplitter`, then a size splitter (`langchain-text-splitters`) | any |
+| `fix2` region filter | a filter on the `region` field of each chunk | a metadata filter in the retriever `search_kwargs` | pgvector (`langchain-postgres` `PGVector`), Pinecone and Qdrant metadata (payload) filters |
+| `fix3a` hybrid search | SQLite FTS5 BM25 and numpy vectors, reciprocal rank fusion (k = 60) | `EnsembleRetriever` with `BM25Retriever` and a vector retriever (reciprocal rank fusion) | PostgreSQL full-text search beside pgvector; Pinecone and Qdrant sparse vectors |
+| `fix3b` rerank | one `claude-haiku-5-5` call that ranks the 20 passages | `ContextualCompressionRetriever` with `LLMListwiseRerank` | any |
+| `fix4` grounded prompt | `prompts/fixed.txt` and the structured output of the API | a chat prompt template and `with_structured_output` | any |
+| Vector store | numpy exact cosine search over a few hundred chunks (fix1: 437) | a `VectorStore` retriever | pgvector, Pinecone or Qdrant for a larger corpus |
+
+## How it is measured
+
+- **Questions.** 15 development questions and 40 test questions, written by the team with a gold answer and a gold source for each one. Each question has a kind: single page, trap (the rule is different in the two regions), multi page, or unanswerable. The test questions were committed and tagged `test-set-frozen` before any pipeline ran on them; `eval/frozen.sha256` holds their hash, and the runner refuses a changed test file. Only the development questions were used to select the fixes.
+- **Metrics.** Answer correctness (an LLM judge against the gold answer: correct 1, partial 0.5, wrong 0), faithfulness (Ragas), Hit@4 of the gold page and section, citations (answers with a citation, citations that support their claim), correct and false refusals, wrong-region answers on trap questions, cost and latency (p50 and p95) for each question.
+- **Judge check.** The judge labels were checked by hand on the baseline development run (card RAG 5.9). The target is 80% agreement or more with the hand labels. `eval/judge-check.md` gives the agreement, the method, the reviewed result and each difference.
+- **Groups.** The table gives each metric for all questions and for each kind of question. The development set has 5 single-page, 4 trap, 3 multi-page and 3 unanswerable questions. A mean of a group of 3 or 4 questions has a large spread.
+
+## Run it yourself
+
+Requirements: [uv](https://docs.astral.sh/uv/) 0.13.9 or newer, and `make`. On Windows, use Git Bash. The answers, the index and the evaluation need an OpenAI and an Anthropic API key.
+
+1. Install the locked dependencies and run the unit tests (no API key, no API call):
+
+   ```bash
+   uv sync --locked
+   uv run --locked python tools/check.py unit     # lint, format check and unit tests
+   make validate-questions                         # check the question sets against corpus-v1
+   ```
+
+2. Copy `.env.example` to `.env` and put in the two keys (`OPENAI_API_KEY`, `ANTHROPIC_API_KEY`). Never commit `.env`.
+3. Make the chunks and the index of a version. The corpus `corpus-v1` is in the repository, so you do not need `make ingest`. The index is not in the repository.
+
+   ```bash
+   make chunk VERSION=baseline
+   make index VERSION=baseline                     # real API calls; cached vectors cost no call
+   ```
+
+4. Ask a question:
+
+   ```bash
+   make ask QUESTION="How long is my rest break?" REGION=NI VERSION=baseline
+   ```
+
+5. Run the evaluation on the development questions, and compare two versions:
+
+   ```bash
+   make eval VERSION=baseline SET=dev               # run, score, and write results/baseline/dev/table.md and table.csv
+   make compare A=baseline B=fix1 SET=dev           # write results/compare/baseline_vs_fix1_dev.md and .csv
+   ```
+
+   Saved answers and cached judge replies are not paid for again. The test set runs one time for `baseline` and one time for `fixed`. `make compare A=baseline B=fixed SET=test` writes `results/comparison.md`.
+
+6. Start the local ask page (`make chunk` and `make index` first for `baseline` and `fixed`):
+
+   ```bash
+   make app                                         # http://127.0.0.1:8000, real API calls
+   ```
+
+`make costs` prints the number of API calls and their cost. `docs/interface.md` gives the `answer()` and HTTP interfaces. `ARCHITECTURE.md` gives the module contracts and the data formats, `DECISIONS.md` the technical decisions and `TESTS.md` the tests.
+
+## Data: UK employment guidance (`corpus-v1`)
+
+The documents are public guidance from GOV.UK and nidirect. They stand in for the policies of a company: the same pipeline works on the documents of a company, where the rules also differ by region, country or team.
 
 The pages were fetched on 2026-11-29. `data/topics.csv` lists the topics and their pages. `data/processed/` has one JSON file for each page, split into sections. `data/manifest.csv` lists each page with its word count and the hashes of its raw and processed files.
 
@@ -43,31 +130,11 @@ Words per topic (a page counts in each topic that lists it). The rules differ be
 
 The corpus files of `corpus-v1` do not change. `make ingest` (fetch, parse, manifest) fetches the pages as they are on that day and writes new corpus files over the files of `corpus-v1`. Use it only to make a new corpus version. The raw pages of `corpus-v1` are not in this repository.
 
-## Development
+### Attribution
 
-Requirements: [uv](https://docs.astral.sh/uv/) 0.13.9 or newer.
+Contains public sector information licensed under the Open Government Licence v3.0.
 
-```bash
-uv sync --locked                                # install the locked dependencies
-uv run --locked python tools/check.py unit     # lint, format check and unit tests
-uv run --locked python -m ragdemo.eval.questions dev   # check the question set (add test when it exists)
-uv run --locked uvicorn ragdemo.app:create --factory --host 127.0.0.1   # the local ask page (make app); real API calls
-```
-
-The local app opens at `http://127.0.0.1:8000`. It needs `.env` and the indexes of `baseline` and `fixed` (`make chunk` and `make index` for each version). `docs/interface.md` gives the HTTP interface.
-
-Evaluation (real API calls; saved answers and cached judge replies are not paid for again):
-
-```bash
-make eval VERSION=baseline SET=dev               # run, score, and write results/baseline/dev/table.md and table.csv
-make compare A=baseline B=fixed SET=dev          # write results/compare/baseline_vs_fixed_dev.md and .csv
-```
-
-The table gives each metric for all questions and for each kind of question. The development set has 15 questions: 5 single-page, 4 trap (the rule differs between the regions), 3 multi-page and 3 unanswerable. A mean of a group of 3 or 4 questions has a large spread.
-
-The judge labels were checked by hand on the baseline dev run (card RAG 5.9). They agree with the hand labels on 25 of 31 labels (81%) in a blind first pass. The target is 80% or more. `eval/judge-check.md` gives the method, the reviewed result and each difference.
-
-`ARCHITECTURE.md` gives the module contracts and the data formats. `DECISIONS.md` gives the technical decisions. `TESTS.md` lists the tests.
+The sources, the licence and the changes that we made to the text are in [ATTRIBUTION.md](ATTRIBUTION.md). This project is not endorsed by GOV.UK, nidirect or any government body.
 
 ## Tools and licences
 
@@ -112,8 +179,6 @@ Each tool and model in this table allows commercial use. No package in this tabl
 | uv_build | build backend | MIT OR Apache-2.0 | https://pypi.org/project/uv-build/ | 2026-11-27 |
 | pytest, ruff, pre-commit | development tools | MIT | https://pypi.org/project/pytest/ , https://pypi.org/project/ruff/ , https://pypi.org/project/pre-commit/ | 2026-11-27 |
 
-## Attribution
+## Known limits
 
-Contains public sector information licensed under the Open Government Licence v3.0.
-
-The sources, the licence and the changes that we made to the text are in [ATTRIBUTION.md](ATTRIBUTION.md). This project is not endorsed by GOV.UK, nidirect or any government body.
+`docs/limits.md` gives the full list. In short: the test set has 40 questions and the development set 15, so one question changes a rate by several points; the same config gives different numbers on two runs; the team wrote the questions; the judge is an LLM, checked by hand on one run by one person; the documents are public guidance (a snapshot of 2026-11-29), not legal advice or a company policy; only Great Britain and Northern Ireland, only English.
