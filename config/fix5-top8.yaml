@@ -1,4 +1,4 @@
-# Fix 5 with the top 8 (card RAG 7.6, D-new-final-02 PROPOSED) = fix5 with top_k 8. The fix1 chunks are about 5 times smaller than the baseline chunks, so 8 chunks give about 2 times the source text of 4. Reasons: ARCHITECTURE.md §5.5.
+# Fix 5 with the top 8 (card RAG 7.6, D-new-final-02 ACCEPTED) = fix5 with top_k 8. The fix1 chunks are about 5 times smaller than the baseline chunks, so 8 chunks give about 2 times the source text of 4. Reasons: ARCHITECTURE.md §5.5.
 chunk_size_tokens: 500  # card RAG 7.1: a section is cut at paragraph borders above about 500 tokens
 chunk_overlap_tokens: 0  # chunker "sections" cuts at paragraph borders, with no overlap
 chunker: sections  # card RAG 7.1: one chunk for each h2 or h3 section, with a header
@@ -8,7 +8,7 @@ fusion_candidates: 20  # card RAG 7.3: the top 20 of the vector search and the t
 fusion_k: 60  # card RAG 7.3: the usual constant of reciprocal rank fusion (Cormack, Clarke and Büttcher, 2009)
 rerank_model: null  # no rerank; fix3b (card RAG 7.4) uses it
 rerank_candidates: null  # no rerank; fix3b (card RAG 7.4) uses it
-prompt: grounded  # card RAG 7.5: prompts/fixed.txt, numbered sources, a citation for each claim, the exact refusal sentence, the region
+prompt: grounded-v2  # D-new-final-02 and D-new-fixedv1-01: prompts/grounded-v2.txt = the grounded prompt of fix4 + one fact for each sentence (cause B) + keep the conditions of a rule (cause C), eval/ablation.md §6
 top_k: 8  # card RAG 7.6: more source text for the small fix1 chunks (mean 149 tokens; baseline 742)
 embedding_model: text-embedding-3-small  # D-new-setup-06: low cost, no shutdown announced
 answer_model: claude-haiku-5-5  # D-new-setup-06: pinned snapshot, lowest cost

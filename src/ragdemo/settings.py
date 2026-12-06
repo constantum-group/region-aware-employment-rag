@@ -39,10 +39,10 @@ class PipelineConfig(BaseModel):
 
     chunk_size_tokens: int = Field(gt=0)
     chunk_overlap_tokens: int = Field(ge=0)
-    # The fix keys default to "off", so that config/baseline.yaml and
-    # config/fixed.yaml keep the bytes of their committed runs (the runner compares
-    # the sha256 of the config file, D-new-fixes-05). The fix configs write each
-    # key out (T-fix1-12).
+    # The fix keys default to "off", so that config/baseline.yaml keeps the bytes
+    # of its committed runs (the runner compares the sha256 of the config file,
+    # D-new-fixes-05). The fix configs and the frozen config/fixed.yaml write each
+    # key out (T-fix1-12, D-new-fixedv1-07).
     chunker: Literal["fixed", "sections"] = "fixed"
     chunk_min_tokens: int | None = Field(default=None, gt=0)
     region_filter: bool = False
@@ -50,7 +50,7 @@ class PipelineConfig(BaseModel):
     fusion_k: int | None = Field(default=None, gt=0)
     rerank_model: str | None = Field(default=None, min_length=1)
     rerank_candidates: int | None = Field(default=None, gt=0)
-    prompt: Literal["baseline", "grounded"] = "baseline"
+    prompt: Literal["baseline", "grounded", "grounded-v2"] = "baseline"
     top_k: int = Field(gt=0)
     embedding_model: str = Field(min_length=1)
     answer_model: str = Field(min_length=1)
