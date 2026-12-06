@@ -9,8 +9,8 @@ region-aware-employment-rag/
 ├── README.md  ATTRIBUTION.md  LICENSE  CLAUDE.md  AGENTS.md
 ├── PLAN.md  DECISIONS.md  ARCHITECTURE.md  TESTS.md
 ├── pyproject.toml  uv.lock  Makefile  .env.example  .gitignore
-├── config/            baseline.yaml, fixed.yaml (+ fix1…fix4 during tuning), ingest.yaml, questions.yaml, eval.yaml
-├── prompts/           baseline.txt (§2.15), fixed.txt, judge_correctness.txt, judge_refusal.txt, judge_region.txt (§2.19)
+├── config/            baseline.yaml, fixed.yaml (= fix5-top8 until plan C ends, then frozen at tag fixed-v1; + fix1…fix5-top8 of the ablation), ingest.yaml, questions.yaml, eval.yaml
+├── prompts/           baseline.txt (§2.15), fixed.txt (§2.34), grounded-v2.txt (§2.35), judge_correctness.txt, judge_refusal.txt, judge_region.txt (§2.19)
 ├── data/
 │   ├── topics.csv     topic, gb_urls, ni_urls, difference
 │   ├── manifest.csv   slug, url, region, title, words, fetched_at, raw_sha256, processed_sha256 (§2.6, §3)
@@ -763,6 +763,15 @@ Card RAG 7.5. fix4 = fix3b + this (D-new-fixes-01). The reply has no fallback pa
   - A refusal in other words with `refused` false is a normal answer for the code; the refusal metric gives it the judge label (D-new-eval-04).
   - Structured output for `claude-haiku-5-5` is not tested yet [unknown]; the model test T-fix4-08 tests it.
 
+### 2.35 Grounded answer v2, fix5 (`src/ragdemo/generate/grounded.py`, `prompts/grounded-v2.txt`, `config/fix5.yaml`, `config/fix5-top8.yaml`)
+Card RAG 7.6, D-new-fixedv1-01. fix5 = fix3a + this (no reranker, D-new-libraries-03).
+- **Selection:** `prompt: grounded-v2` (§5.5). `pipeline.generator_type(config)` reads the table `pipeline.GENERATORS` (`baseline`, `grounded`, `grounded-v2`) and gives `GroundedV2Generator`.
+- **Class:** `GroundedV2Generator` is `GroundedGenerator` (§2.34) with the prompt file `prompts/grounded-v2.txt`. The request, the JSON reply, the markers, the result and the errors are those of §2.34.
+- **Prompt:** each line of `prompts/fixed.txt`, in the same order, plus two rules after the citation rule (`eval/ablation.md` §6):
+  - one fact in each sentence or list item, with the number of the source that states it; no sentence with facts of two different sources; a fact that two sources state cites both (cause B);
+  - a condition, an exception or a limit that a source gives for a rule goes with the rule; no condition, exception or word that the source does not give (cause C).
+- **Limits:** `prompts/fixed.txt` does not change, so the committed fix4 results stay those of their prompt. The run record of the runner (§2.12) holds the sha256 of the config file and the git commit, not the sha256 of the prompt file: a change of `prompts/grounded-v2.txt` after a run is a new commit, and that version runs again from the start (`FORCE=1`).
+
 ## 3. Data formats
 
 **Processed page** (`data/processed/{region}/{slug}.json`):
@@ -822,7 +831,7 @@ Each parameter is in `config/*.yaml`, in this table, and in the startup log.
 | `fusion_k` | `null` | No hybrid search. fix3a uses it (§5.5). |
 | `rerank_model` | `null` | No rerank. fix3b uses it (§5.5). |
 | `rerank_candidates` | `null` | No rerank. fix3b uses it (§5.5). |
-| `prompt` | `baseline` | `prompts/baseline.txt`: no citation and no refusal instruction (R-16). fix4 uses `grounded` (§5.5). |
+| `prompt` | `baseline` | `prompts/baseline.txt`: no citation and no refusal instruction (R-16). fix4 uses `grounded`, fix5 uses `grounded-v2` (§5.5). |
 | `top_k` | 4 | Common default for a first RAG build. |
 | `embedding_model` | `text-embedding-3-small` | D-new-setup-06: low cost, no shutdown announced, common first-build choice. |
 | `answer_model` | `claude-haiku-5-5` | D-new-setup-06: pinned snapshot, lowest cost. |
@@ -887,7 +896,7 @@ The values are the same for each pipeline version, so that the versions are meas
 
 Each fix version has the values of the version before it, plus the changes in this table (cumulative, §2.30). The other values are the baseline values, so that the comparison is fair.
 
-The 8 fix keys of §5 (`chunker` to `prompt`) default to their baseline value ("off") when a config file does not give them. `config/baseline.yaml` and `config/fixed.yaml` do not give them, so these files keep the bytes of their committed runs, and the runner can reuse those runs (§2.12, D-new-fixes-05). Each `config/fix<n>*.yaml` gives every key (T-fix1-12).
+The 8 fix keys of §5 (`chunker` to `prompt`) default to their baseline value ("off") when a config file does not give them. `config/baseline.yaml` does not give them, so it keeps the bytes of its committed runs, and the runner can reuse those runs (§2.12, D-new-fixes-05). Each `config/fix<n>*.yaml` and the frozen `config/fixed.yaml` give every key (T-fix1-12).
 
 | Version | Name | Value | Reason |
 |---|---|---|---|
@@ -902,8 +911,9 @@ The 8 fix keys of §5 (`chunker` to `prompt`) default to their baseline value ("
 | fix3b | `rerank_candidates` | 20 | Card RAG 7.4: rerank the fused top 20. |
 | fix3b-top6 | `top_k` | 6 | Card RAG 7.4: the second variant, for multi-page questions. |
 | fix4 | `prompt` | `grounded` | Card RAG 7.5: `prompts/fixed.txt`, numbered sources, a citation for each claim, the exact refusal, the region, a JSON reply (§2.34). |
-| fix5 | `prompt` | `grounded` | Card RAG 7.6: fix5 = fix3a + the grounded prompt, no reranker (D-new-libraries-03 ACCEPTED, D-new-final-02 PROPOSED). The candidate for `config/fixed.yaml`. |
+| fix5 | `prompt` | `grounded-v2` | Card RAG 7.6: fix5 = fix3a + the grounded prompt `grounded-v2` (§2.35), no reranker (D-new-libraries-03, D-new-final-02 and D-new-fixedv1-01, ACCEPTED). The candidate for `config/fixed.yaml`. |
 | fix5-top8 | `top_k` | 8 | Card RAG 7.6: the fix1 chunks have a mean of 149 tokens (baseline 742), so the top 4 gives about 600 tokens of source text (baseline about 3,000). 8 chunks give about 1,200 tokens (`eval/ablation.md` §5). |
+| fixed | all keys | the values of `fix5-top8` | D-new-fixedv1-07 (owner, 2026-12-05): the higher mean correct score of 3 dev runs (0.819; `fix5` 0.667, baseline 0.750), a gold section for each answerable question in each run; `eval/ablation.md` §2.4. Plan C can change it; the freeze and the tag `fixed-v1` come at its end (D-new-fixedv1-09). |
 
 ## 6. Commands (`tools/check.py` and `make` targets)
 `install`, `test`, `lint`, `ingest` (fetch, then parse, then manifest), `chunk VERSION=` (§2.11), `index VERSION=`, `ask`, `validate-questions SETS= COMPLETE=` (§2.8), `spot-check` (§2.9), `check-frozen` (§2.10), `run VERSION= SET=`, `score VERSION= SET=` (§2.18), `eval VERSION= SET=`, `compare A= B= SET=`, `costs`, `app`.

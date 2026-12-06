@@ -6,6 +6,8 @@ from ragdemo import cli, pipeline
 from ragdemo.contract import REFUSAL_TEXT, check_answer_function, check_result
 from ragdemo.costs import CallLog, Prices
 from ragdemo.files import REPO_ROOT
+from ragdemo.generate.baseline import BaselineGenerator
+from ragdemo.generate.grounded import GroundedGenerator, GroundedV2Generator
 from ragdemo.index.chunk import Chunk
 from ragdemo.index.embed import Embedder, VectorIndex
 from ragdemo.retrieve.vector import VectorRetriever
@@ -219,7 +221,11 @@ def test_fix4_cites_and_refuses(fake_build):
 
 @pytest.mark.parametrize("version", ["fix5", "fix5-top8"])
 def test_fix5_cites_with_no_rerank(fake_build, version):
-    """T-fix5-02: card RAG 7.6, D-new-libraries-03 and D-new-final-02: fix5 = fix3a + grounded prompt; the sources are in the fused order of fix3a (no rerank call), the answer cites them, and both variants pass the contract check."""
+    """T-fix5-02: card RAG 7.6, D-new-libraries-03, D-new-final-02 and D-new-fixedv1-01: fix5 = fix3a + the grounded prompt "grounded-v2" (`GroundedV2Generator`); the sources are in the fused order of fix3a (no rerank call), the answer cites them, and both variants pass the contract check."""
+    config = load_config(version)
+    assert pipeline.generator_type(config) is GroundedV2Generator
+    assert pipeline.generator_type(load_config("fix4")) is GroundedGenerator
+    assert pipeline.generator_type(load_config("baseline")) is BaselineGenerator
     assert check_answer_function(pipeline.answer, version) == 5
     plain = check_result(pipeline.answer("How long is my break?", None, "fix3a"))
     result = check_result(pipeline.answer("How long is my break?", None, version))
