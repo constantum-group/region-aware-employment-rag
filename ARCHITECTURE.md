@@ -9,7 +9,7 @@ region-aware-employment-rag/
 ├── README.md  ATTRIBUTION.md  LICENSE  CLAUDE.md  AGENTS.md
 ├── PLAN.md  DECISIONS.md  ARCHITECTURE.md  TESTS.md
 ├── pyproject.toml  uv.lock  Makefile  .env.example  .gitignore
-├── config/            baseline.yaml, fixed.yaml (= fix5-top8 until plan C ends, then frozen at tag fixed-v1; + fix1…fix5-top8 of the ablation), ingest.yaml, questions.yaml, eval.yaml
+├── config/            baseline.yaml, fixed.yaml (= fix7, frozen at tag fixed-v1; + fix1…fix5-top8 of the ablation), ingest.yaml, questions.yaml, eval.yaml
 ├── prompts/           baseline.txt (§2.15), fixed.txt (§2.34), grounded-v2.txt (§2.35), grounded-v3.txt (§2.36), judge_correctness.txt, judge_refusal.txt, judge_region.txt (§2.19)
 ├── data/
 │   ├── topics.csv     topic, gb_urls, ni_urls, difference
@@ -921,7 +921,7 @@ The 8 fix keys of §5 (`chunker` to `prompt`) default to their baseline value ("
 | fix5-top8 | `top_k` | 8 | Card RAG 7.6: the fix1 chunks have a mean of 149 tokens (baseline 742), so the top 4 gives about 600 tokens of source text (baseline about 3,000). 8 chunks give about 1,200 tokens (`eval/ablation.md` §5). |
 | fix6 | `answer_effort` | `low` | Card RAG 7.7, D-new-fixedv1-09: less thinking for a lower latency (the answer call is 99.6% of the latency, `eval/ablation.md` §2.5). A model setting, not a RAG fix. Dropped: a reply error in run 1, about 1 s faster (D-new-fixedv1-11, `eval/ablation.md` §2.7). |
 | fix7 | `prompt` | `grounded-v3` | Card RAG 7.9, D-new-fixedv1-12: fix5-top8 with the rule for complete answers (§2.36). |
-| fixed | all keys | the values of `fix5-top8` | D-new-fixedv1-07 (owner, 2026-12-05): the higher mean correct score of 3 dev runs (0.819; `fix5` 0.667, baseline 0.750), a gold section for each answerable question in each run; `eval/ablation.md` §2.4. Plan C can change it; the freeze and the tag `fixed-v1` come at its end (D-new-fixedv1-09). |
+| fixed | all keys | the values of `fix7` | D-new-fixedv1-13: selected by the keep rule of D-new-fixedv1-12 on 3 dev runs of 35 questions (`eval/ablation.md` §2.9). Frozen at tag `fixed-v1` (`1c6ed61`) for card RAG 8.1. |
 
 ## 6. Commands (`tools/check.py` and `make` targets)
 `install`, `test`, `lint`, `ingest` (fetch, then parse, then manifest), `chunk VERSION=` (§2.11), `index VERSION=`, `ask`, `validate-questions SETS= COMPLETE=` (§2.8), `spot-check` (§2.9), `check-frozen` (§2.10), `run VERSION= SET=`, `score VERSION= SET=` (§2.18), `eval VERSION= SET=`, `compare A= B= SET=`, `costs`, `app`.
