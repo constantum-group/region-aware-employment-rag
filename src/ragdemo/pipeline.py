@@ -6,11 +6,12 @@ The contract is in ARCHITECTURE.md §2.2 (D-new-eval-01); this module is §2.16.
 from __future__ import annotations
 
 import time
+from collections.abc import Iterator
 from typing import Any
 
 from ragdemo.contract import DEFAULT_VERSION, REFUSAL_TEXT, check_answer_inputs
 from ragdemo.costs import Call, CallLog, Prices
-from ragdemo.generate.baseline import BaselineGenerator
+from ragdemo.generate.baseline import BaselineGenerator, Generated
 from ragdemo.generate.grounded import (
     GroundedGenerator,
     GroundedV2Generator,
@@ -23,6 +24,7 @@ from ragdemo.retrieve.hybrid import HybridRetriever
 from ragdemo.retrieve.region import RegionRules
 from ragdemo.retrieve.rerank import Reranker
 from ragdemo.retrieve.vector import VectorRetriever
+from ragdemo.retry import Retry
 from ragdemo.settings import PipelineConfig, load
 
 
@@ -46,20 +48,44 @@ class Pipeline:
         )
 
     def answer(self, question: str, asker_region: Region | None) -> dict[str, Any]:
-        region = (
-            RegionRules.asker(question, asker_region)
-            if self.config.region_filter
-            else None
-        )
-        hits, calls = self.retrieve(question, region)
+        hits, calls = self.retrieve(question, self.region(question, asker_region))
         generated = self.generator.generate(question, [hit.text for hit in hits])
+        return self.result(hits, calls, generated)
+
+    def stream(
+        self, question: str, asker_region: Region | None
+    ) -> Iterator[dict[str, Any]]:
+        """The events of `answer_stream` (ARCHITECTURE.md §2.37) without
+        `latency_ms`: `sources`, then `text` pieces, then `result`."""
+        hits, calls = self.retrieve(question, self.region(question, asker_region))
+        yield {"type": "sources", "sources": self.sources(hits)}
+        for item in self.generator.stream(question, [hit.text for hit in hits]):
+            if isinstance(item, Generated):
+                yield {"type": "result", "result": self.result(hits, calls, item)}
+            else:
+                yield {"type": "text", "text": item}
+
+    def region(self, question: str, asker_region: Region | None) -> Region | None:
+        """The region of the retrieval filter (§2.31), or None with no filter."""
+        if not self.config.region_filter:
+            return None
+        return RegionRules.asker(question, asker_region)
+
+    @staticmethod
+    def sources(hits: list[Hit]) -> list[dict[str, str]]:
+        return [
+            {"url": hit.url, "section": hit.section or "", "text": hit.text}
+            for hit in hits
+        ]
+
+    def result(
+        self, hits: list[Hit], calls: list[Call], generated: Generated
+    ) -> dict[str, Any]:
+        """The result of §2.2 without `latency_ms`."""
         calls = calls + generated.calls
         return {
             "answer": generated.text,
-            "sources": [
-                {"url": hit.url, "section": hit.section or "", "text": hit.text}
-                for hit in hits
-            ],
+            "sources": self.sources(hits),
             "cited": list(
                 dict.fromkeys(hits[number - 1].url for number in generated.markers)
             ),
@@ -84,17 +110,21 @@ class Pipeline:
         return hits, retrieved.calls + calls
 
 
-def build(version: str) -> Pipeline:
-    """The pipeline of `version`: its settings, its index and the API clients."""
+def build(version: str, retry: Retry | None = None) -> Pipeline:
+    """The pipeline of `version`: its settings, its index and the API clients.
+    With `retry` (the app only, §2.37), each API call of the clients goes through
+    it; without it, there is no retry (RULES.md §7)."""
     settings = load(version)
     call_log = CallLog(Prices.load())
     config = settings.config
     index = VectorIndex.load(Chunk.FOLDER / version, config.embedding_model)
-    return assemble(
-        config,
-        VectorRetriever(index, Embedder.connect(settings, call_log)),
-        generator_type(config).connect(settings, call_log),
-    )
+    embedder = Embedder.connect(settings, call_log)
+    generator = generator_type(config).connect(settings, call_log)
+    if retry is not None:
+        # Before `assemble`, so that the reranker gets the wrapped client too.
+        embedder.client = retry.wrap(embedder.client)
+        generator.client = retry.wrap(generator.client)
+    return assemble(config, VectorRetriever(index, embedder), generator)
 
 
 GENERATORS: dict[str, type[BaselineGenerator]] = {
@@ -135,3 +165,28 @@ def answer(
     result = build(version).answer(question, asker_region)
     result["latency_ms"] = round((time.perf_counter() - start) * 1000)
     return result
+
+
+def answer_stream(
+    question: str,
+    asker_region: str | None = None,
+    version: str = DEFAULT_VERSION,
+    retry: Retry | None = None,
+) -> Iterator[dict[str, Any]]:
+    """The answer of `answer()` for the app, as events (ARCHITECTURE.md §2.37,
+    PLAN.md R-17): `{"type": "sources", "sources": [...]}` after the retrieval;
+    `{"type": "text", "text": <piece>}` for each new piece of the answer text;
+    then `{"type": "result", "result": <the 7 keys of §2.2>}`. A wrong input
+    raises `AnswerInputError` at once, before the first event."""
+    check_answer_inputs(question, asker_region, version)
+    return _stream(question, asker_region, version, retry)
+
+
+def _stream(
+    question: str, asker_region: str | None, version: str, retry: Retry | None
+) -> Iterator[dict[str, Any]]:
+    start = time.perf_counter()
+    for event in build(version, retry).stream(question, asker_region):
+        if event["type"] == "result":
+            event["result"]["latency_ms"] = round((time.perf_counter() - start) * 1000)
+        yield event

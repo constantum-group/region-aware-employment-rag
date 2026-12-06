@@ -1,18 +1,23 @@
 """The local app: the HTTP API around `answer()` and the ask page.
 
 Start: `make app` (uvicorn on 127.0.0.1 only, PLAN.md R-15). The contract is in
-ARCHITECTURE.md §2.25 and §2.26.
+ARCHITECTURE.md §2.25, §2.26 and §2.37 (streaming and retries, card RAG 9.5).
 """
 
 from __future__ import annotations
 
 import csv
-from typing import Literal
+import functools
+import itertools
+import json
+import logging
+from collections.abc import Callable, Iterator
+from typing import Any, Literal
 
 import anthropic
 import openai
 from fastapi import FastAPI, Request
-from fastapi.responses import FileResponse, JSONResponse
+from fastapi.responses import FileResponse, JSONResponse, StreamingResponse
 from pydantic import BaseModel
 
 from ragdemo import pipeline
@@ -29,7 +34,21 @@ from ragdemo.files import REPO_ROOT
 from ragdemo.generate.baseline import GenerateError
 from ragdemo.index.embed import EmbedError
 from ragdemo.ingest.manifest import MANIFEST_CSV
+from ragdemo.retry import Retry
 from ragdemo.settings import SettingsError
+
+logger = logging.getLogger(__name__)
+
+# answer_stream(question, asker_region, version) -> events (ARCHITECTURE.md §2.37)
+StreamFunction = Callable[[str, str | None, str], Iterator[dict[str, Any]]]
+PIPELINE_ERRORS = (
+    SettingsError,
+    CostsError,
+    EmbedError,
+    GenerateError,
+    ContractError,
+)
+PROVIDER_ERRORS = (openai.APIError, anthropic.APIError)
 
 
 class AppError(Exception):
@@ -44,25 +63,40 @@ class Question(BaseModel):
     version: str = DEFAULT_VERSION
 
 
-def create(answer: AnswerFunction = pipeline.answer) -> FastAPI:
-    """The app that serves `answer` (uvicorn: `ragdemo.app:create --factory`)."""
+def create(
+    answer: AnswerFunction | None = None, stream: StreamFunction | None = None
+) -> FastAPI:
+    """The app that serves `answer` and `stream` (uvicorn: `ragdemo.app:create
+    --factory`). With no function: `pipeline.answer` for `/ask` (no retry, as
+    the eval), and `pipeline.answer_stream` with the retry of `config/app.yaml`
+    for `/ask/stream` (§2.37). The tests give fake functions."""
+    if answer is None:
+        answer = pipeline.answer
+    if stream is None:
+        stream = functools.partial(pipeline.answer_stream, retry=Retry.load())
     api = FastAPI(title="ragdemo")
     api.add_exception_handler(AnswerInputError, _input_error)
-    for error in (
-        SettingsError,
-        CostsError,
-        EmbedError,
-        GenerateError,
-        ContractError,
-        AppError,
-    ):
+    for error in (*PIPELINE_ERRORS, AppError):
         api.add_exception_handler(error, _pipeline_error)
-    for error in (openai.APIError, anthropic.APIError):
+    for error in PROVIDER_ERRORS:
         api.add_exception_handler(error, _provider_error)
 
     @api.post("/ask", response_model=AnswerResult)
     def ask(body: Question) -> AnswerResult:
         return check_result(answer(body.question, body.region, body.version))
+
+    @api.post("/ask/stream")
+    def ask_stream(body: Question) -> StreamingResponse:
+        events = stream(body.question, body.region, body.version)
+        # The first event (the sources) comes before the response starts, so an
+        # input, settings, index or embedding error gets its HTTP status.
+        first = next(events, None)
+        if first is None:
+            raise AppError("app: the answer stream gave no event")
+        return StreamingResponse(
+            _lines(itertools.chain([first], events)),
+            media_type="application/x-ndjson",
+        )
 
     @api.get("/health")
     def health() -> dict[str, str]:
@@ -85,6 +119,33 @@ def create(answer: AnswerFunction = pipeline.answer) -> FastAPI:
     return api
 
 
+def _lines(events: Iterator[dict[str, Any]]) -> Iterator[str]:
+    """One JSON line for each event; the result is checked with `check_result`.
+    The HTTP status is already 200, so an error after the first event is the last
+    line, `{"type": "error", "detail": ...}`, and its traceback goes to the log."""
+    try:
+        for event in events:
+            if event["type"] == "result":
+                checked = check_result(event["result"])
+                event = {"type": "result", "result": checked.model_dump()}
+            yield json.dumps(event, ensure_ascii=False) + "\n"
+    except Exception as error:
+        logger.exception("app: the answer stream stopped")
+        line = {"type": "error", "detail": _detail(error)}
+        yield json.dumps(line, ensure_ascii=False) + "\n"
+
+
+def _detail(error: Exception) -> str:
+    """The text of an error for the page: `<module>: <cause>`, or for an SDK
+    error `<sdk>: <error class>: <cause>` (D-new-app-05)."""
+    if isinstance(error, PROVIDER_ERRORS):
+        kind = type(error)
+        return f"{kind.__module__.split('.')[0]}: {kind.__name__}: {error}"
+    if isinstance(error, (*PIPELINE_ERRORS, AnswerInputError)):
+        return str(error)
+    return f"app: {type(error).__name__}: {error}"
+
+
 def _input_error(request: Request, error: Exception) -> JSONResponse:
     return JSONResponse({"detail": str(error)}, status_code=422)
 
@@ -94,6 +155,4 @@ def _pipeline_error(request: Request, error: Exception) -> JSONResponse:
 
 
 def _provider_error(request: Request, error: Exception) -> JSONResponse:
-    kind = type(error)
-    detail = f"{kind.__module__.split('.')[0]}: {kind.__name__}: {error}"
-    return JSONResponse({"detail": detail}, status_code=502)
+    return JSONResponse({"detail": _detail(error)}, status_code=502)

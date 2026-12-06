@@ -118,13 +118,86 @@
 				const buttonAsk = formAsk.querySelector("button");
 				buttonAsk.disabled = true;
 				buttonAsk.textContent = "Answering…";
-				const sections = versions.map(version => AskPage.#column(version, [AskPage.#state("loading", "Answering… An answer takes a few seconds.")]));
+				const sections = versions.map(version => AskPage.#column(version, [AskPage.#state("loading", "Finding the sources…")]));
 				divResults.replaceChildren(...sections);
-				const requests = versions.map(version => AskPage.#read(() => fetch("/ask", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ ...body, version }) })));
-				const outcomes = await Promise.all(requests);
-				outcomes.forEach((outcome, index) => sections[index].replaceWith(AskPage.#render(versions[index], outcome, pages)));
+				await Promise.all(versions.map((version, index) => AskPage.#stream(version, { ...body, version }, sections[index], pages)));
 				buttonAsk.disabled = false;
 				buttonAsk.textContent = "Ask";
+			}
+
+			// POST /ask/stream gives one JSON event on each line: "sources", then "text"
+			// pieces, then "result" (or "error" after the first line). ARCHITECTURE.md §2.37.
+			static async #stream(version, body, section, pages) {
+				let current = section;
+				const show = node => {
+					current.replaceWith(node);
+					current = node;
+				};
+				let response;
+				try {
+					response = await fetch("/ask/stream", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+				} catch (error) {
+					show(AskPage.#render(version, { error: `API not reachable (${error.message}). Is "make app" running?` }, pages));
+					return;
+				}
+				if (!response.ok) {
+					const text = await response.text().catch(error => error.message);
+					show(AskPage.#render(version, { error: `HTTP ${response.status}: ${AskPage.#detail(text)}` }, pages));
+					return;
+				}
+				const live = { pAnswer: null, ended: false };
+				const reader = response.body.getReader();
+				const decoder = new TextDecoder();
+				let buffer = "";
+				try {
+					for (;;) {
+						const { value, done } = await reader.read();
+						buffer += decoder.decode(value, { stream: !done });
+						const lines = buffer.split("\n");
+						buffer = lines.pop();
+						for (const line of lines.filter(line => line.trim())) {
+							AskPage.#event(version, JSON.parse(line), live, show, pages);
+						}
+						if (done) break;
+					}
+				} catch (error) {
+					reader.cancel().catch(() => {});
+					const pError = AskPage.#state("error", `The answer stream stopped: ${error.message}`);
+					if (live.pAnswer) live.pAnswer.replaceWith(pError);
+					else show(AskPage.#column(version, [pError]));
+					return;
+				}
+				if (!live.ended) show(AskPage.#column(version, [AskPage.#state("error", "The answer stream stopped before the result.")]));
+			}
+
+			static #event(version, event, live, show, pages) {
+				if (event.type === "sources") {
+					live.pAnswer = AskPage.#state("loading", "Thinking… The model thinks before it writes, so the first words take a few seconds.");
+					const olSources = AskPage.#element("ol", "sources");
+					olSources.append(...event.sources.map((source, index) => AskPage.#source(version, index + 1, source, pages)));
+					show(AskPage.#column(version, [live.pAnswer, AskPage.#element("h3", "", "Sources"), olSources]));
+				} else if (event.type === "text") {
+					if (live.pAnswer.classList.contains("state")) {
+						const pText = AskPage.#element("p", "answer", "");
+						live.pAnswer.replaceWith(pText);
+						live.pAnswer = pText;
+					}
+					live.pAnswer.append(event.text);
+				} else if (event.type === "result") {
+					live.ended = true;
+					show(AskPage.#render(version, { result: event.result }, pages));
+				} else if (event.type === "error") {
+					live.ended = true;
+					const pError = AskPage.#state("error", event.detail);
+					if (live.pAnswer) {
+						live.pAnswer.replaceWith(pError);
+						live.pAnswer = pError;
+					} else {
+						show(AskPage.#column(version, [pError]));
+					}
+				} else {
+					throw new Error(`unknown event type "${event.type}"`);
+				}
 			}
 
 			static #render(version, outcome, pages) {
