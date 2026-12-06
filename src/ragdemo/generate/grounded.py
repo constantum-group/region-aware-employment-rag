@@ -87,3 +87,12 @@ class GroundedGenerator(BaselineGenerator):
             for number in group.split(",")
         )
         return tuple(dict.fromkeys(numbers))
+
+
+class GroundedV2Generator(GroundedGenerator):
+    """The grounded answer of fix5 (D-new-fixedv1-01): the rules and the reply of
+    `GroundedGenerator`, plus two prompt rules against the unsupported citations of
+    fix4 (eval/ablation.md §6): one fact in each sentence (cause B), and the
+    conditions and exceptions of a rule as the source gives them (cause C)."""
+
+    PROMPT: ClassVar[Path] = REPO_ROOT / "prompts" / "grounded-v2.txt"

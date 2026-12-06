@@ -140,22 +140,29 @@ FIX_KEYS = (
 
 
 def test_fix_keys_default_off(tmp_path, fake_keys, no_env_file):
-    """T-fix1-12: D-new-fixes-05: the baseline and fixed configs have none of the 8 fix keys (their bytes stay those of the committed runs) and load them as "off"; each fix config writes out every key of the config."""
-    for version in ("baseline", "fixed"):
-        text = (REPO_ROOT / "config" / f"{version}.yaml").read_text(encoding="utf-8")
-        assert not any(line.startswith(FIX_KEYS) for line in text.splitlines())
-        config = load(version, env_file=no_env_file).config
-        assert (config.chunker, config.region_filter, config.prompt) == (
-            "fixed",
-            False,
-            "baseline",
-        )
-        assert config.chunk_min_tokens is None and config.fusion_k is None
-        assert config.rerank_model is None
+    """T-fix1-12: D-new-fixes-05: the baseline config has none of the 8 fix keys (its bytes stay those of the committed runs) and loads them as "off"; each fix config and the frozen fixed config (D-new-fixedv1-07) write out every key of the config."""
+    text = (REPO_ROOT / "config" / "baseline.yaml").read_text(encoding="utf-8")
+    assert not any(line.startswith(FIX_KEYS) for line in text.splitlines())
+    config = load("baseline", env_file=no_env_file).config
+    assert (config.chunker, config.region_filter, config.prompt) == (
+        "fixed",
+        False,
+        "baseline",
+    )
+    assert config.chunk_min_tokens is None and config.fusion_k is None
+    assert config.rerank_model is None
     names = set(BASELINE)
-    for path in sorted((REPO_ROOT / "config").glob("fix[0-9]*.yaml")):
+    paths = sorted((REPO_ROOT / "config").glob("fix[0-9]*.yaml"))
+    for path in [*paths, REPO_ROOT / "config" / "fixed.yaml"]:
         written = set(yaml.safe_load(path.read_text(encoding="utf-8")))
         assert written == names, path.name
+
+
+def test_fixed_is_fix5_top8():
+    """T-fixedv1-02: D-new-fixedv1-07: config/fixed.yaml has the values of config/fix5-top8.yaml (the selected version; plan C can change it before the tag fixed-v1, D-new-fixedv1-09)."""
+    fixed = load_config("fixed")
+    assert fixed == load_config("fix5-top8")
+    assert (fixed.prompt, fixed.top_k, fixed.rerank_model) == ("grounded-v2", 8, None)
 
 
 def test_fix1_config(fake_keys, no_env_file):
@@ -246,7 +253,7 @@ def test_rerank_values_fail(tmp_path, fake_keys, no_env_file, changes):
 
 
 def test_fix4_config(tmp_path, fake_keys, no_env_file):
-    """T-fix4-07: card RAG 7.5 and D-new-fixes-01: fix4 = fix3b + prompt "grounded"; a prompt name that is not "baseline" or "grounded" stops with an error that names the key."""
+    """T-fix4-07: card RAG 7.5 and D-new-fixes-01: fix4 = fix3b + prompt "grounded"; a prompt name that is not "baseline", "grounded" or "grounded-v2" stops with an error that names the key."""
     fix3b = load("fix3b", env_file=no_env_file).config.model_dump()
     fix4 = load("fix4", env_file=no_env_file).config.model_dump()
     assert {key: value for key, value in fix4.items() if fix3b[key] != value} == {
@@ -258,12 +265,12 @@ def test_fix4_config(tmp_path, fake_keys, no_env_file):
 
 
 def test_fix5_config(fake_keys, no_env_file):
-    """T-fix5-01: card RAG 7.6, D-new-libraries-03 and D-new-final-02: fix5 = fix3a + prompt "grounded" (no reranker); fix5-top8 = fix5 + top_k 8."""
+    """T-fix5-01: card RAG 7.6, D-new-libraries-03, D-new-final-02 and D-new-fixedv1-01: fix5 = fix3a + prompt "grounded-v2" (no reranker); fix5-top8 = fix5 + top_k 8."""
     fix3a = load("fix3a", env_file=no_env_file).config.model_dump()
     fix5 = load("fix5", env_file=no_env_file).config.model_dump()
     top8 = load("fix5-top8", env_file=no_env_file).config.model_dump()
     assert {key: value for key, value in fix5.items() if fix3a[key] != value} == {
-        "prompt": "grounded"
+        "prompt": "grounded-v2"
     }
     assert {key: value for key, value in top8.items() if fix5[key] != value} == {
         "top_k": 8
