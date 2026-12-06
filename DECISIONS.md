@@ -491,6 +491,52 @@ IDs: "D-new-<feature>-NN". The ID is permanent; there is no renumbering (owner, 
 - Test that can show it is wrong: a 429 of the provider that asks for a wait longer than 3 s (the app fails where the SDK backoff would wait), seen in a WARNING line followed by an error on the page.
 - Reason (owner): no retry of a timeout, so the worst wait stays at `api_timeout_seconds` (120 s), not about 3 × 120 s.
 
+### D-new-fixedv2-01: A second fixed version `fixed-v2` for speed and precision
+- Status: ACCEPTED 2026-12-06 (owner, session 13, card RAG 12.1: "I accept the questions"; "Budget won't be a problem"). The options and the order of the work were proposed by the agent.
+- Problem [run]: on the frozen test set, `fixed` (`fixed-v1`) has a correct score of 0.833 (25 correct, 5 partial, 3 wrong of 33), 2 false refusals (limit 1), faithfulness 0.799 (target 0.85) and a latency p50 / p95 of 5,258 / 9,489 ms (`results/fixed/test/table.md`). In the app, the first words come after about 4.5 s (T-stream-06) and the sources of a new question after 2.7 s (L-app-04).
+- Facts:
+  - The answer call is 99.6% of the time of a question, and about 80% of its output tokens are thinking; a refusal (a short reply) takes about 1.3 s [run, `eval/ablation.md` §2.5]. `answer_effort: low` gave about 1 s and a reply error (`fix6`, §2.7).
+  - Claude Haiku 5.5 accepts `thinking: {type: "disabled"}` at an effort of `high` or lower. Claude Sonnet 5.5 does not accept `disabled`; `thinking: {type: "between_tools"}` turns off the thinking before the reply [verified, platform.claude.com/docs/en/build-with-claude/thinking and …/thinking-troubleshooting, 2026-12-06].
+  - Claude Sonnet 5.5 price: USD 2 input and USD 10 output for 1 million tokens [verified 2026-11-27, `docs/research/api-provider.md`; check it again before the first run]. Estimate: about USD 0.007 for each answer, about 9 times `fixed` [unknown until measured].
+  - The app loads the index again for each request (`docs/production.md` §2, "Load").
+- Decision: `fixed-v2` = `fixed-v1` plus these steps, each one its own row of the ablation table, measured with 3 runs on the 35 dev questions:
+  1. `fix8`: retrieval: a maximum number of chunks from one page in the top 8, and a higher rank for a section title that matches the question (the dev miss `d-single-07`: 5 of 8 sources from one page). New parameters with their values in the config.
+  2. `fix9a`: `fix8` + Claude Haiku 5.5 with no thinking. `fix9b`: `fix8` + Claude Sonnet 5.5 with no thinking before the reply. The model change is its own row, so that it is not shown as a RAG fix.
+  3. The selection of `fixed-v2` from the candidates by the targets of D-new-fixedv2-03, written before the runs.
+  4. Separate, not a change of a measured version: the app loads the index one time at the start.
+- Options: (A) Haiku with no thinking only (lowest cost; quality can go down); (B) Sonnet 5.5 with no thinking only (higher quality expected; about 9 times the cost; Sonnet writes slower than Haiku); (A and B measured, then selected: this decision); (C) a check call after the answer that removes the sentences with no support (dropped: 1 to 2 s more, and it changes text that the app already streamed).
+- Weak points: with no thinking, the grounded JSON reply, the conditions of a rule and the refusals can become worse; a model change makes the difference to the baseline partly a model difference (the ablation row shows its part); the `fix8` values are selected on 35 dev questions only.
+- Test that can show it is wrong: no candidate reaches a correct score of 0.90 and a faithfulness of 0.85 (means of 3 dev runs). Then the thinking stays on, and the owner decides again.
+- Reason (owner): the demo must be acceptable for Upwork clients: fast first words and precise answers. The cost of the runs and of the answers is not a limit.
+
+### D-new-fixedv2-02: A new frozen test set `test-v2` for `fixed-v2`
+- Status: ACCEPTED 2026-12-06 (owner, session 13). PLAN.md R-18.
+- Fact: the test set of PLAN.md R-07 ran for `baseline` and `fixed` (R-08). It does not run again, so a later version has no clean test number on it.
+- Decision:
+  - `questions/test-v2.jsonl`: 40 new questions with the counts of R-07 (15 single, 10 trap, 8 multi, 7 unanswerable). The agent drafts them; the owner checks each question against its page. The validator applies with the rules of the first test set: no shared id, question text or topic with the dev set, and no question text of the first test set.
+  - It is frozen (committed, tagged, hash recorded) before any pipeline runs on it and before the work on `fix8` starts (acceptance criterion 2 of PLAN.md: the test set is committed before any tuning). The chats that tune `fix8` and `fix9` do not read it.
+  - `baseline`, `fixed` (`fixed-v1`) and `fixed-v2` each run exactly one time on `test-v2`. These three runs give the published numbers of `test-v2`. R-08 does not change for the first test set.
+- Options: (a) this decision; (b) dev numbers only (no clean number: the prompts were tuned on dev); (c) a second run on the first test set (not permitted by R-08, and the failures of `fixed` were read).
+- Weak points: the same team writes the questions, and the team read 3 failed answers of the first test set (handover 36 §5); the topics of `test-v2` are the topics of the first test set, with new questions.
+- Test that can show it is wrong: the owner check finds a question that is the same as a dev question or a question of the first test set. Then it is replaced before the freeze.
+
+### D-new-fixedv2-03: Targets for `fixed-v2`, written before the runs
+- Status: ACCEPTED 2026-12-06 (owner, session 13: the agent's proposal).
+- Decision: the selection on dev (3 runs, means) and the result on `test-v2` (one run) use these targets. They do not change after a run.
+
+| Metric | Target |
+| --- | --- |
+| Correct score | 0.90 or more |
+| False refusals (answerable questions) | 1 or fewer |
+| Wrong-region answers (trap) | 0 |
+| Correct refusals (unanswerable) | All |
+| Faithfulness | 0.85 or more |
+| First words in the app, p50 | 1.5 s or less |
+| Full answer, p95 | 4 s or less |
+| Mean cost for each answer | USD 0.01 or less |
+
+- Weak point: the first-words time is measured in the app (one question at a time), not by the eval runner; the card of `fixed-v2` adds the measurement.
+
 ## Easy to reverse
 - D-new-setup-08: `make` is the command entry point. `check.sh` (from the CI setup) calls the `make` targets. Replaced 2026-11-28 by D-new-ci-09.
 - D-new-setup-09: Fact labels are [verified], [reported], [run], [unknown], with a source and a date.

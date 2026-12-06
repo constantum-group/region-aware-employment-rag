@@ -26,6 +26,7 @@ A document assistant over UK employment guidance, built two times: a realistic b
 | R-15 | A local ask page shows the answer, the sources, the states, and a baseline/fixed toggle. There is no public live endpoint. |
 | R-16 | The baseline is a realistic first build. We do not make it weaker to make the fix look better. |
 | R-17 | The app streams the answer: the sources show after the retrieval, and the answer text shows while the model writes it. The stream route of the app retries a failed model API call after a connection error, HTTP 429 or HTTP 5xx; `POST /ask`, the eval and the command line do not retry (RULES.md §7). `answer()` (R-06) does not change; the app uses `answer_stream()` with the same steps and the same result. Added by the owner, 2026-12-06 (card RAG 9.5, D-new-app-07). |
+| R-18 | A second fixed version `fixed-v2` makes the answers faster and more precise (D-new-fixedv2-01), with the targets of D-new-fixedv2-03. It is measured on a second frozen test set `test-v2` of 40 new questions, frozen before any tuning of `fixed-v2`. `baseline`, `fixed` and `fixed-v2` each run exactly one time on `test-v2` (D-new-fixedv2-02). R-08 does not change for the first test set. Added by the owner, 2026-12-06 (card RAG 12.1). |
 
 ## 3. MVP (walking skeleton)
 The thinnest end-to-end path, before the full corpus and the full question sets:
@@ -51,6 +52,7 @@ After the MVP, the full corpus and the question sets come in. Then the fixes. Th
 | 8 | Final run | `results/comparison.md`, `docs/limits.md` |
 | 9 | App | Local ask page; `make app` (can start after milestone 4 writes `docs/interface.md`) |
 | 10 | Testing and README | Acceptance criteria pass; fresh-clone run; README complete |
+| 11 | Fixed version 2 (R-18) | `test-v2` frozen; `fixed-v2` selected on dev; the three `test-v2` runs committed; tag `fixed-v2` |
 
 Order: 3 and 4 can run at the same time. 9 can run at the same time as 5 to 8. No run on the test set before the tag `test-set-frozen`.
 
