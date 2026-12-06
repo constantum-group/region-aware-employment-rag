@@ -15,6 +15,8 @@ Status: each version ran on dev on 2026-12-05: `fix4` in card RAG 7.5 (commit `a
 | `fix3b`      | Rerank of the fused top 20 with `claude-haiku-5-5`, keep the top 4                   | §2.33           |
 | `fix3b-top6` | `fix3b` with the top 6 (multi-page questions)                                        | §2.33           |
 | `fix4`       | Grounded prompt: numbered sources, a citation for each claim, exact refusal, JSON    | §2.34           |
+| `fix5`       | `fix3a` + the grounded prompt `grounded-v2` (fix4 rules + causes B and C of §6); no reranker | §2.35 |
+| `fix5-top8`  | `fix5` with the top 8                                                                | §2.35, §5.5     |
 
 ## 2. Results on dev
 
@@ -29,6 +31,10 @@ Each value comes from `results/<version>/dev/table.csv` (card RAG 5.8). "Δ" is 
 | `fix3b`      | 0.833           | 0.579        | 12/12      | 12/12         | 0/12                    | none judged         | 0/3              | 0/12           | 0/4               | 0.001279        | 7261 / 10378           |
 | `fix3b-top6` | 0.833           | 0.604        | 12/12      | 12/12         | 0/12                    | none judged         | 0/3              | 0/12           | 0/4               | 0.001288        | 6434 / 10614           |
 | `fix4`       | 0.833           | 0.670        | 12/12      | 12/12         | 12/12                   | 28/49               | 3/3              | 0/12           | 0/4               | 0.001167        | 6254 / 8037            |
+| `fix5` (run 3 of 3) | 0.750    | 0.847        | 12/12      | 11/12         | 12/12                   | 69/94               | 3/3              | 0/12           | 0/4               | 0.000696        | 5763 / 7968            |
+| `fix5-top8` (run 3 of 3) = `fixed` | 0.833 | 0.777 | 12/12 | 12/12         | 12/12                   | 65/86               | 3/3              | 0/12           | 0/4               | 0.000804        | 5995 / 8792            |
+
+The rows `fix5` and `fix5-top8` are the third of 3 runs of each version (§2.4) [run, `results/<version>/dev/table.md`; runs 1 and 2 in `results/<version>/dev/superseded/`; logs `logs/commands/201-dev-runs.txt`, `202-noise-runs.txt`, `203-noise-resume.txt`, 2026-12-05]. Their `run.json` gives commit `e45810b` and the list of the files that were not committed yet. Those files are the code of this card: `logs/commands/202-hashes.txt` has their sha256 at the runs, and the merge commit of card RAG 7.6 has the same code, prompt and config bytes, except `config/fixed.yaml` (the freeze, not used by these runs) and one comment in `src/ragdemo/settings.py` (checked before the merge: `logs/commands/204-verify.txt`, with the file of the runs in `logs/commands/204-settings-at-runs.py`).
 
 The `baseline` row is the committed run of `results/baseline/dev/table.md` (commit `cbefa6f`, 2026-12-04) [run]. Its values are the judge labels. The owner's reviewed hand labels give correctness 0.750 and wrong-region 0/4 (`eval/judge-check.md`). The same config gave correctness 0.750 and wrong-region 0/4 on its first run (handover 27 v2), so a fix must beat this variation. Compare each fix with this committed run, not with a new baseline run.
 
@@ -74,6 +80,53 @@ Notes for card RAG 7.6:
 
 Owner decision, 2026-12-05: remove the reranker from `fixed`. Reasons: the gain of `fix3b` over `fix3a` is one question (no clear change); the cost is 2.6 times and the latency p50 is 2 times; the kept chunks change between runs. `fixed` is then `fix3a` + the grounded prompt. The `fix4` row holds the reranker, so card RAG 7.6 needs one new dev run of `fix3a` + the grounded prompt before the freeze of `config/fixed.yaml`.
 
+### 2.4 Three runs of `fix5` and `fix5-top8`, and the selection of `fixed` (D-new-fixedv1-06, D-new-fixedv1-07)
+
+Each version ran 3 times on dev with the same code, chunks and index [run, the tables of §2 and `superseded/`]. "Points" = correct score × 12 answerable questions.
+
+| Version | Correct (score) runs 1, 2, 3 → mean | C / P / W (sum of 3 runs) | Faithfulness runs → mean | Supported citations (3 runs) | Hit@4 section, all gold sections | Mean cost (USD) |
+| --- | --- | --- | --- | --- | --- | --- |
+| `fix5` | 0.667, 0.583, 0.750 → 0.667 (8.0 points) | 21 / 6 / 9 | 0.813, 0.829, 0.847 → 0.830 | 205/261 (0.785) | 11/12 and 2/3 in each run | 0.000664 |
+| `fix5-top8` | 0.792, 0.833, 0.833 → 0.819 (9.8 points) | 25 / 9 / 2 | 0.781, 0.801, 0.777 → 0.786 | 195/251 (0.777) | 12/12 and 3/3 in each run | 0.000778 |
+| `baseline` (3 runs, D-new-fixedv1-02) | 0.750, 0.667, 0.833 → 0.750 | — | 0.660 and 0.658 (the 2 runs with faithfulness) | none judged | 12/12 | 0.000901 |
+
+- Spread (noise, D-new-fixedv1-02): correctness moves by 0.167 in the runs of `fix5` and of `baseline`, and by 0.042 in the runs of `fix5-top8`. Faithfulness moves by 0.034 (`fix5`) and 0.024 (`fix5-top8`).
+- The ranges do not overlap: each `fix5` run has a higher faithfulness than each `fix5-top8` run, and each `fix5-top8` run has a higher correct score than each `fix5` run.
+- The cause of the lower correct score of `fix5`: mostly retrieval [run, `scores.jsonl` of the 6 runs]. In each `fix5` run, `d-trap-04` has no gold section in the top 4 (wrong in each run); `fix5-top8` finds a gold section for it in each run (correct in each run). `d-multi-02` misses one of its gold sections in each `fix5` run (partial, wrong, wrong) and none in the `fix5-top8` runs, but it is wrong in 2 of 3 `fix5-top8` runs too ("the contract means they have to work Sundays"; the right to opt out is in the sources): a model error. `d-trap-02` misses one gold section in each run of both versions (`fix5`: partial, wrong, wrong; `fix5-top8`: partial in each run).
+- The rule of D-new-final-02 selects `fix5`: higher faithfulness, and the correct score is lower by 1.8 points (limit 2). The mean correct score of `fix5` (0.667) is lower than that of `baseline` (0.750).
+- Selection (owner, 2026-12-05, D-new-fixedv1-07): `fixed` = `fix5-top8`. `config/fixed.yaml` has the values of `config/fix5-top8.yaml`. Plan C (D-new-fixedv1-09, 2026-12-06) can replace it with `fix6` or `fix7` before the freeze and the tag `fixed-v1`.
+- From `baseline` to `fixed`, means of the dev runs: correct 0.750 → 0.819; faithfulness 0.659 → 0.786; correct refusals 0/3 → 3/3; answers with a citation 0/12 → 12/12 (supported 0.777); mean cost 0.000901 → 0.000778 USD.
+
+### 2.5 Where the time goes (latency split, no API call)
+
+Each total latency of `outputs.jsonl` against the calls of `logs/calls.jsonl` inside the run window [run, script `logs/commands/205-latency.py`, output `logs/commands/205-latency.txt`, 2026-12-06]:
+
+| Run | Total p50 / p95 (ms) | Answer call p50 / p95 (ms) | Answer call share | All other time (mean per question) | Output tokens of the answer call (mean) |
+| --- | --- | --- | --- | --- | --- |
+| `fix5-top8` run 1 | 5251 / 8614 | 5236 / 8594 | 99.6% | 19 ms | 1016 |
+| `fix5-top8` run 2 | 5267 / 9065 | 5246 / 9046 | 99.6% | 18 ms | 1046 |
+| `fix5-top8` run 3 | 5995 / 8792 | 5980 / 8772 | 99.7% | 17 ms | 1108 |
+| `baseline` (latest run) | 5043 / 7455 | 5038 / 7450 | 99.9% | 7 ms | 919 |
+
+- The Python code (region rules, the SQLite keyword search, the vector search, the fusion, the prompt, the parser) takes less than 20 ms for each question. The answer call to the model takes the rest.
+- The runs have no embedding call for the questions (cached). A new question in the app adds one embedding call, about 0.3 s (`logs/calls.jsonl`, the embed call of 22 tokens: 264 ms).
+- The visible answer of `fix5-top8` has a mean of about 670 characters (about 170 tokens), but the answer call writes about 1,050 output tokens: about 80% are thinking tokens (`answer_effort: medium`, D-new-setup-10). The refused questions (a short reply) take about 1.3 s.
+- So the lever for latency is the thinking effort (or a cap on output tokens), not the code. A change of `answer_effort` makes `fixed` and `baseline` not comparable (D-new-setup-10, the header of `config/fixed.yaml`), so it is not used in `fixed-v1`. Streaming in the app shows the first words earlier but does not change these numbers.
+
+### 2.6 Targets for the test run (D-new-fixedv1-08; written before card RAG 8.1)
+
+The test run of `fixed` (one run, R-08) is compared with the committed test run of `baseline` (`results/baseline/test/`). These targets are fixed before the run and do not change after it.
+
+| Metric (test set) | Pass | Reason |
+| --- | --- | --- |
+| Correct score | `fixed` higher than `baseline`. A difference of 0.10 or more is "clear"; a smaller one is "no clear change" in card RAG 8.2 | Dev spread of 3 runs: `fixed` 0.042, `baseline` 0.167 (§2.4) |
+| Correct refusals (unanswerable) | All | Dev: 3/3 in each run |
+| False refusals (answerable) | 1 or fewer | Dev: 0/12 in each run |
+| Wrong-region answers (trap) | 0 | Dev: 0/4 in each run |
+| Faithfulness | 0.85 or more (the owner's target, card comment of RAG 7.6); below it, RAG 8.2 gives the value as "below target" with the citation limit of `docs/limits.md` (cause A) | Dev mean 0.786 |
+| Latency p95 | 10,000 ms or less | Dev p95 8,614 to 9,065 ms |
+| Mean cost for each question | Not more than `baseline` | Dev: 0.000778 against 0.000901 USD |
+
 ## 3. Commands (owner, with the API keys)
 
 For each version `V` in this order: `fix1`, `fix2`, `fix3a`, `fix3b`, `fix3b-top6`, `fix4`:
@@ -92,14 +145,16 @@ make compare A=<before> B=<after> SET=dev 2>&1 | tee -a logs/commands/ablation-c
 
 The rerank test of D-new-libraries-03: run `fix3b` on dev 3 times (`make run VERSION=fix3b SET=dev FORCE=1` between the runs; the old results move to the `superseded` folder) and count the questions whose kept top 4 changes.
 
-## 4. Decision rules (card RAG 7.6; PROPOSED, the owner decides)
+## 4. Decision rules (card RAG 7.6; ACCEPTED 2026-12-05, decided by the agent at the owner's request; rule 1 changed, D-new-fixedv1-05)
 
-1. A fix that does not make a metric better, or that makes the correct score or the wrong-region rate worse, is removed from `config/fixed.yaml`. This file says so in a row "removed" with the cause.
+1. A fix that does not make a metric better, or that makes the correct score or the wrong-region rate worse by two answers or more, is removed from `config/fixed.yaml`. This file says so in a row "removed" with the cause.
 2. Between `fix3b` and `fix3b-top6`, the version with the better correct score on the multi questions stays; at the same score, the version with the lower cost stays.
 3. `config/fixed.yaml` gets the values of the last version that stays. Then the owner freezes it and tags the code `fixed-v1` (ARCHITECTURE.md §7), before the one test run of `fixed`.
 4. The dev set has 15 questions, so one question changes a rate by about 7 percentage points. A change of one question is written as "no clear change".
 
-## 5. Proposal for `fixed` (card RAG 7.6; PROPOSED, the owner decides)
+## 5. Proposal for `fixed` (card RAG 7.6)
+
+Owner decisions, 2026-12-05 (decided by the agent at the owner's request): items a to d ACCEPTED as D-new-final-02, with two additions. fix5 and fix5-top8 use the prompt `grounded-v2`, which adds the rules of causes B and C of §6 (D-new-fixedv1-01). The selected version runs 2 more times on dev for its spread (D-new-fixedv1-02). Cause A stays a limit of the metric (D-new-fixedv1-03, `docs/limits.md` §1). §6 "Proposal" is replaced by these decisions. Result: both versions ran 3 times (D-new-fixedv1-06), and `fixed` = `fix5-top8` (D-new-fixedv1-07, §2.4).
 
 Written by the contributor's agent on 2026-12-05 from the runs of §2. No API call. It answers handover 33 §4 item 2. The decision is D-new-final-02.
 
@@ -123,7 +178,7 @@ The test is `fix5-top8` (item c): if more chunks raise faithfulness, the cause i
 
 **c. top_k.** Proposal: a dev run with `top_k` 8 (`config/fix5-top8.yaml`), not 6. 8 chunks of fix1 give about 1,200 tokens, still less than half the baseline source text; 6 give about 900. The fusion gives 20 candidates, so 8 is possible with no other change.
 
-**d. The new dev runs (owner, paid, about USD 0.12 each).** `config/fix5.yaml` = `fix3a` + `prompt: grounded` (the `fixed` candidate of handover 33). `config/fix5-top8.yaml` = `fix5` + `top_k: 8`. Commands:
+**d. The new dev runs (owner, paid, about USD 0.12 each).** `config/fix5.yaml` = `fix3a` + `prompt: grounded-v2` (the `fixed` candidate of handover 33, with the prompt of D-new-fixedv1-01). `config/fix5-top8.yaml` = `fix5` + `top_k: 8`. Commands:
 
 ```bash
 make chunk VERSION=fix5 && make index VERSION=fix5 && make eval VERSION=fix5 SET=dev

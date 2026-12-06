@@ -6,8 +6,9 @@ from fake_clients import FakeAnthropic
 from ragdemo.contract import REFUSAL_TEXT
 from ragdemo.costs import CallLog, Prices
 from ragdemo.eval.citations import parse_citations
+from ragdemo.files import REPO_ROOT
 from ragdemo.generate.baseline import GenerateError
-from ragdemo.generate.grounded import GroundedGenerator
+from ragdemo.generate.grounded import GroundedGenerator, GroundedV2Generator
 from ragdemo.settings import load_config
 
 CHUNKS = [
@@ -143,3 +144,30 @@ def test_cited_agrees_with_the_citation_score(answer):
     )
     citations = parse_citations(answer, urls, cited)
     assert [citation.url for citation in citations if citation.number] != []
+
+
+def test_grounded_v2_prompt(call_log):
+    """T-fixedv1-01: D-new-fixedv1-01 and eval/ablation.md §6: the prompt of fix5 ("grounded-v2") has each line of prompts/fixed.txt in the same order, plus the rule "one fact in each sentence" (cause B) and the rule "keep the conditions and exceptions of a rule" (cause C); the request and the reply check are those of fix4."""
+    fixed = (REPO_ROOT / "prompts" / "fixed.txt").read_text("utf-8").splitlines()
+    v2 = (REPO_ROOT / "prompts" / "grounded-v2.txt").read_text("utf-8").splitlines()
+    added = [line for line in v2 if line not in fixed]
+    assert [line for line in v2 if line in fixed] == fixed
+    assert len(added) == 2
+    assert added[0].startswith("- Give one fact in each sentence")
+    assert added[1].startswith("- When a source gives a condition, an exception")
+    client = FakeAnthropic(structured=lambda request: reply("Twenty minutes [2]."))
+    generated = GroundedV2Generator(client, load_config("fix5"), call_log).generate(
+        "How long is my break?", CHUNKS
+    )
+    content = client.requests[0]["messages"][0]["content"]
+    assert "Give one fact in each sentence" in content and REFUSAL_TEXT in content
+    assert client.requests[0]["output_config"]["format"]["schema"] == (
+        GroundedGenerator.SCHEMA
+    )
+    assert generated.markers == (2,)
+    with pytest.raises(GenerateError, match="cites source 4"):
+        GroundedV2Generator(
+            FakeAnthropic(structured=lambda request: reply("Text [4].")),
+            load_config("fix5"),
+            call_log,
+        ).generate("How long is my break?", CHUNKS)
