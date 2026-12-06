@@ -25,6 +25,7 @@ A document assistant over UK employment guidance, built two times: a realistic b
 | R-14 | Each API call is cached and logged (tokens, cost, latency). The API key has a monthly spending limit. |
 | R-15 | A local ask page shows the answer, the sources, the states, and a baseline/fixed toggle. There is no public live endpoint. |
 | R-16 | The baseline is a realistic first build. We do not make it weaker to make the fix look better. |
+| R-17 | The app streams the answer: the sources show after the retrieval, and the answer text shows while the model writes it. The stream route of the app retries a failed model API call after a connection error, HTTP 429 or HTTP 5xx; `POST /ask`, the eval and the command line do not retry (RULES.md §7). `answer()` (R-06) does not change; the app uses `answer_stream()` with the same steps and the same result. Added by the owner, 2026-12-06 (card RAG 9.5, D-new-app-07). |
 
 ## 3. MVP (walking skeleton)
 The thinnest end-to-end path, before the full corpus and the full question sets:
