@@ -1,5 +1,6 @@
-# Fixed pipeline: the values of config/fix5-top8.yaml (D-new-fixedv1-07, owner, 2026-12-05; eval/ablation.md §2.4). Plan C can change it before the freeze and the tag fixed-v1 (D-new-fixedv1-09).
-# = fix1 + fix2 + fix3a + the grounded prompt "grounded-v2", no reranker, top 8. The model, effort and token settings are those of the baseline, so that the comparison is fair.
+# Fixed pipeline, frozen for card RAG 8.1 (tag fixed-v1): the values of config/fix7.yaml, selected by the keep rule
+# of D-new-fixedv1-12 on 3 dev runs of 35 questions (logs/commands/211-selection.json; eval/ablation.md). The model, effort and
+# token settings are those of the baseline, so that the comparison is fair.
 chunk_size_tokens: 500  # card RAG 7.1: a section is cut at paragraph borders above about 500 tokens
 chunk_overlap_tokens: 0  # chunker "sections" cuts at paragraph borders, with no overlap
 chunker: sections  # card RAG 7.1: one chunk for each h2 or h3 section, with a header
@@ -9,7 +10,7 @@ fusion_candidates: 20  # card RAG 7.3: the top 20 of the vector search and the t
 fusion_k: 60  # card RAG 7.3: the usual constant of reciprocal rank fusion (Cormack, Clarke and Büttcher, 2009)
 rerank_model: null  # no rerank; fix3b (card RAG 7.4) uses it
 rerank_candidates: null  # no rerank; fix3b (card RAG 7.4) uses it
-prompt: grounded-v2  # D-new-final-02 and D-new-fixedv1-01: prompts/grounded-v2.txt = the grounded prompt of fix4 + one fact for each sentence (cause B) + keep the conditions of a rule (cause C), eval/ablation.md §6
+prompt: grounded-v3  # D-new-fixedv1-12: prompts/grounded-v3.txt = grounded-v2 + the rule for complete answers
 top_k: 8  # card RAG 7.6: more source text for the small fix1 chunks (mean 149 tokens; baseline 742)
 embedding_model: text-embedding-3-small  # D-new-setup-06: low cost, no shutdown announced
 answer_model: claude-haiku-5-5  # D-new-setup-06: pinned snapshot, lowest cost

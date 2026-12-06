@@ -159,10 +159,10 @@ def test_fix_keys_default_off(tmp_path, fake_keys, no_env_file):
 
 
 def test_fixed_is_fix5_top8():
-    """T-fixedv1-02: D-new-fixedv1-07: config/fixed.yaml has the values of config/fix5-top8.yaml (the selected version; plan C can change it before the tag fixed-v1, D-new-fixedv1-09)."""
+    """T-fixedv1-02: D-new-fixedv1-07: config/fixed.yaml has the values of config/fix7.yaml (frozen at fixed-v1, D-new-fixedv1-12) (the selected version; plan C can change it before the tag fixed-v1, D-new-fixedv1-09)."""
     fixed = load_config("fixed")
-    assert fixed == load_config("fix5-top8")
-    assert (fixed.prompt, fixed.top_k, fixed.rerank_model) == ("grounded-v2", 8, None)
+    assert fixed == load_config("fix7")
+    assert (fixed.prompt, fixed.top_k, fixed.rerank_model) == ("grounded-v3", 8, None)
 
 
 def test_fix1_config(fake_keys, no_env_file):
