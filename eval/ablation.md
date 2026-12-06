@@ -18,6 +18,7 @@ Status: each version ran on dev on 2026-12-05: `fix4` in card RAG 7.5 (commit `a
 | `fix5`       | `fix3a` + the grounded prompt `grounded-v2` (fix4 rules + causes B and C of §6); no reranker | §2.35 |
 | `fix5-top8`  | `fix5` with the top 8                                                                | §2.35, §5.5     |
 | `fix6`       | `fix5-top8` with `answer_effort: low` (a model setting, not a RAG fix; card RAG 7.7). Dropped (§2.7) | §5.5 |
+| `fix7`       | `fix5-top8` with the grounded prompt `grounded-v3` (+ a rule for complete answers; card RAG 7.9) | §2.36 |
 
 ## 2. Results on dev
 
@@ -140,6 +141,28 @@ Run 1 of `fix6` on the 15 dev questions stopped at question 14 of 15 (`d-unanswe
 
 - The keep rule of D-new-fixedv1-09 and T-fix6-02 needs runs with no reply error: `fix6` fails it. The gain is about 1 s at p50, not the 3 to 4 s of the estimate in §2.5: with `answer_effort: low` the model still writes about 850 output tokens for an answered question.
 - `fixed` keeps `answer_effort: medium`. The latency of the app goes to card RAG 9.5 (streaming): the first words show before the answer call ends.
+
+### 2.8 The 35-question dev set: `baseline` and `fix5-top8`, 3 runs each (card RAG 7.8, D-new-fixedv1-10)
+
+Each version ran 3 times on the 35 dev questions (28 answerable: 12 single, 9 trap, 7 multi; 7 unanswerable) [run, `logs/commands/209-dev35.txt`, `results/<version>/dev/` and the 2 newest `superseded/` folders, 2026-12-06]. The 15-question tables of §2 and §2.4 are not comparable with these. "Points" = correct score × 28.
+
+| Mean of 3 runs (spread) | `baseline` | `fix5-top8` |
+| --- | --- | --- |
+| Correct score | 0.786 (0.768 to 0.804), 22.0 points | 0.857 (0.839 to 0.875), 24.0 points |
+| Correct / partial / wrong (sum of 3 runs, 84 answers) | 61 / 10 / 13 | 64 / 16 / 4 |
+| Faithfulness | 0.674 (0.660 to 0.682) | 0.848 (0.836 to 0.861) |
+| Supported citations | none judged | 447/552 (0.810) |
+| Correct refusals (7 unanswerable) | 0/7 in each run (18 of 21 hedged, 3 answered) | 7/7 in each run |
+| False refusals (28 answerable) | 0 | 1 in each run (`d-single-07`) |
+| Wrong-region answers (9 trap) | 8 in 27 | 2 in 27 |
+| Hit@4 section; all gold sections (multi) | 26/28; 6/7 | 27/28; 7/7 |
+| Mean cost for each question (USD) | 0.000902 | 0.000740 |
+| Latency p50 / p95 (ms, mean of runs) | 5,408 / 8,514 | 5,074 / 8,242 |
+
+- The ranges of the runs do not overlap for the correct score and faithfulness: each `fix5-top8` run is higher than each `baseline` run. The difference of the correct score is 2.0 points (0.071).
+- `fix5-top8` reaches the faithfulness target of about 0.85 on dev (0.848; §2.6).
+- The false refusal of `d-single-07` (NI, the rest between shifts) is a retrieval miss in each run: the chunk "Daily rest - a break between working days" is not in the top 8, and 5 of the 8 sources come from the NI 48-hour-week page; with no source, the model refuses as the prompt says.
+- The other answers that are not correct are mostly "partial": the answer leaves out a second option, a document or a first step that the gold answer has (`d-trap-02` the option of one week, `d-trap-06` the LRA certificate, `d-trap-03` try the employer first, `d-single-05` the day the notice starts). These are about 5 of 28 answers in each run, and they are the input of the quality step `fix7` (card RAG 7.9, §2.9).
 
 ## 3. Commands (owner, with the API keys)
 

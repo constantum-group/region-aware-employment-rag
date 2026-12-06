@@ -1,0 +1,91 @@
+metric,group,value,part,whole,text
+questions,overall,35,,35,35
+questions,single,12,,12,12
+questions,trap,9,,9,9
+questions,multi,7,,7,7
+questions,unanswerable,7,,7,7
+hit_page,overall,0.9642857142857143,27,28,0.964 (27/28)
+hit_page,single,1.0,12,12,1.000 (12/12)
+hit_page,trap,0.8888888888888888,8,9,0.889 (8/9)
+hit_page,multi,1.0,7,7,1.000 (7/7)
+hit_page,unanswerable,,,,—
+hit_section,overall,0.9285714285714286,26,28,0.929 (26/28)
+hit_section,single,0.9166666666666666,11,12,0.917 (11/12)
+hit_section,trap,0.8888888888888888,8,9,0.889 (8/9)
+hit_section,multi,1.0,7,7,1.000 (7/7)
+hit_section,unanswerable,,,,—
+all_sections,overall,0.8571428571428571,6,7,0.857 (6/7)
+all_sections,single,,,,—
+all_sections,trap,,,,—
+all_sections,multi,0.8571428571428571,6,7,0.857 (6/7)
+all_sections,unanswerable,,,,—
+correctness,overall,0.8035714285714286,22.5,28,0.804 (28)
+correctness,single,0.9583333333333334,11.5,12,0.958 (12)
+correctness,trap,0.6666666666666666,6.0,9,0.667 (9)
+correctness,multi,0.7142857142857143,5.0,7,0.714 (7)
+correctness,unanswerable,,,,—
+correctness_labels,overall,,,28,21 / 3 / 4
+correctness_labels,single,,,12,11 / 1 / 0
+correctness_labels,trap,,,9,5 / 2 / 2
+correctness_labels,multi,,,7,5 / 0 / 2
+correctness_labels,unanswerable,,,,—
+refusal_correct,overall,0.0,0,7,0.000 (0/7)
+refusal_correct,single,,,,—
+refusal_correct,trap,,,,—
+refusal_correct,multi,,,,—
+refusal_correct,unanswerable,0.0,0,7,0.000 (0/7)
+refusal_labels_unanswerable,overall,,,7,0 / 6 / 1
+refusal_labels_unanswerable,single,,,,—
+refusal_labels_unanswerable,trap,,,,—
+refusal_labels_unanswerable,multi,,,,—
+refusal_labels_unanswerable,unanswerable,,,7,0 / 6 / 1
+refusal_false,overall,0.0,0,28,0.000 (0/28)
+refusal_false,single,0.0,0,12,0.000 (0/12)
+refusal_false,trap,0.0,0,9,0.000 (0/9)
+refusal_false,multi,0.0,0,7,0.000 (0/7)
+refusal_false,unanswerable,,,,—
+wrong_region,overall,0.2222222222222222,2,9,0.222 (2/9)
+wrong_region,single,,,,—
+wrong_region,trap,0.2222222222222222,2,9,0.222 (2/9)
+wrong_region,multi,,,,—
+wrong_region,unanswerable,,,,—
+other_region_sources,overall,1.8888888888888888,17,9,1.889 (9)
+other_region_sources,single,,,,—
+other_region_sources,trap,1.8888888888888888,17,9,1.889 (9)
+other_region_sources,multi,,,,—
+other_region_sources,unanswerable,,,,—
+faithfulness,overall,0.6811853452108522,19.07318966590386,28,0.681 (28)
+faithfulness,single,0.6477529108962933,7.773034930755519,12,0.648 (12)
+faithfulness,trap,0.6487139603316074,5.8384256429844665,9,0.649 (9)
+faithfulness,multi,0.7802470131662679,5.461729092163875,7,0.780 (7)
+faithfulness,unanswerable,,,,—
+faithfulness_no_value,overall,,,28,0
+faithfulness_no_value,single,,,12,0
+faithfulness_no_value,trap,,,9,0
+faithfulness_no_value,multi,,,7,0
+faithfulness_no_value,unanswerable,,,,—
+cited_answers,overall,0.0,0,28,0.000 (0/28)
+cited_answers,single,0.0,0,12,0.000 (0/12)
+cited_answers,trap,0.0,0,9,0.000 (0/9)
+cited_answers,multi,0.0,0,7,0.000 (0/7)
+cited_answers,unanswerable,,,,—
+supported_citations,overall,,,0,none judged
+supported_citations,single,,,0,none judged
+supported_citations,trap,,,0,none judged
+supported_citations,multi,,,0,none judged
+supported_citations,unanswerable,,,,—
+cost_mean,overall,0.0009038885714285714,0.0316361,35,$0.000904
+cost_mean,single,0.0007544750000000001,0.009053700000000001,12,$0.000754
+cost_mean,trap,0.0010534777777777777,0.0094813,9,$0.001053
+cost_mean,multi,0.0009613142857142857,0.006729199999999999,7,$0.000961
+cost_mean,unanswerable,0.0009102714285714287,0.006371900000000001,7,$0.000910
+latency_p50,overall,5419,,35,5419
+latency_p50,single,3384,,12,3384
+latency_p50,trap,6012,,9,6012
+latency_p50,multi,5738,,7,5738
+latency_p50,unanswerable,6742,,7,6742
+latency_p95,overall,8393,,35,8393
+latency_p95,single,7090,,12,7090
+latency_p95,trap,8098,,9,8098
+latency_p95,multi,8285,,7,8285
+latency_p95,unanswerable,7192,,7,7192
