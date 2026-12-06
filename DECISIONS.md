@@ -441,6 +441,22 @@ IDs: "D-new-<feature>-NN". The ID is permanent; there is no renumbering (owner, 
 - Weak points: more tuning on the dev set before the test run (the larger dev set makes this smaller); `answer_effort: low` changes a setting that the baseline keeps at `medium`, so the before-and-after on test holds a model-setting change (the ablation step shows its part); the new dev questions are written by the agent and checked by the owner in one day.
 - Test that can show it is wrong: the 35-question runs (RAG 7.8): if `fix6` or `fix7` is not better than `fix5-top8` by the rules above, `fixed` stays `fix5-top8`.
 
+### D-new-fixedv1-10: The dev set grows from 15 to 35 questions (card RAG 3.9)
+- Status: ACCEPTED 2026-12-06, owner (plan C, D-new-fixedv1-09). The 20 new questions were drafted by the agent and reviewed by the agent at the owner's request (owner, 2026-12-06: "You provide the review of them and choose appropriately"); the owner did not check them. The review of each question is in `logs/commands/208-owner-review.txt` (local): 20 kept, 3 changed while drafting, 2 weak points (d-trap-07, d-multi-06).
+- Facts: the test set uses 13 of the 20 topics of `data/topics.csv`; the other 7 are the dev topics (notice periods, parental bereavement leave, rest breaks, sunday working, time off for dependants, tribunal claims, discrimination at work) [run, agent check of `data/topics.csv` against the gold sources, 2026-12-06]. The check "dev and test share no id, question text or topic" (§2.8) stays.
+- Decision: `PLAN_COUNTS["dev"]` = 12 single, 9 trap, 7 multi, 7 unanswerable (the proportions of the test set: 15, 10, 8, 7). 20 new questions on the 7 dev topics: 7 single, 5 trap, 4 multi, 4 unanswerable; 11 GB and 9 NI askers. 5 of them use a section that an older dev question also uses, with a different question. Each unanswerable question was checked against all 44 corpus pages (no section covers it).
+- Options: (a) 35 on the 7 dev topics (this decision); (b) new topics from new pages: a new corpus version, so all chunks, indexes and runs change; (c) keep 15: a gain smaller than 2 answers stays inside the noise.
+- Weak points: all dev questions come from 7 topics, so a fix that helps only these topics is not seen before the test run. The new questions were written and reviewed in one day by the agent; no person checked them. The earlier dev results (15 questions) are not comparable with the new runs; card RAG 7.8 runs baseline, fix5-top8 and fix6 again on the 35.
+- Test that can show it is wrong: `make validate-questions SETS="dev test" COMPLETE=1` (T-fixedv1-04) and a later owner check of the 20 questions (open item in the handover); if more than 5 of the 20 need a change, the dev runs of card RAG 7.8 are run again.
+
+### D-new-fixedv1-11: `fix6` (`answer_effort: low`) is dropped
+- Status: ACCEPTED 2026-12-06, decided by the agent by the keep rule of D-new-fixedv1-09 (written before the run), under the owner's plan C.
+- Facts: run 1 of `fix6` stopped at `d-unanswerable-02` with a reply error (`refused: true` with an answer that is not the refusal sentence); the 13 saved answers have a latency p50 of 4,851 ms for answered questions (`fix5-top8`: 5,882 to 6,086 ms) and a mean of 848 output tokens (`fix5-top8`: 1,016 to 1,108) [run, `eval/ablation.md` §2.7, 2026-12-06].
+- Decision: `fix6` is not a candidate for `fixed`; it is not in the 35-question runs of card RAG 7.8. `fixed` keeps `answer_effort: medium`. Its 13 answers are committed as the record of the result.
+- Options: (a) drop (this decision); (b) a parser fallback that replaces the answer with the refusal sentence when `refused` is true, then 3 more runs: a change of the reply contract of fix4 to fix5-top8 for a gain of about 1 s; (c) a lower `answer_max_tokens`: thinking counts toward the limit, so long answers can be cut.
+- Weak points: one run of 14 calls; the gain and the error rate are not measured well.
+- Test that can show it is wrong: none planned; the app latency is card RAG 9.5 (streaming).
+
 ## Easy to reverse
 - D-new-setup-08: `make` is the command entry point. `check.sh` (from the CI setup) calls the `make` targets. Replaced 2026-11-28 by D-new-ci-09.
 - D-new-setup-09: Fact labels are [verified], [reported], [run], [unknown], with a source and a date.
