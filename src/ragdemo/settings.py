@@ -50,7 +50,7 @@ class PipelineConfig(BaseModel):
     fusion_k: int | None = Field(default=None, gt=0)
     rerank_model: str | None = Field(default=None, min_length=1)
     rerank_candidates: int | None = Field(default=None, gt=0)
-    prompt: Literal["baseline", "grounded", "grounded-v2"] = "baseline"
+    prompt: Literal["baseline", "grounded", "grounded-v2", "grounded-v3"] = "baseline"
     top_k: int = Field(gt=0)
     embedding_model: str = Field(min_length=1)
     answer_model: str = Field(min_length=1)
