@@ -7,7 +7,11 @@ from ragdemo.contract import REFUSAL_TEXT, check_answer_function, check_result
 from ragdemo.costs import CallLog, Prices
 from ragdemo.files import REPO_ROOT
 from ragdemo.generate.baseline import BaselineGenerator
-from ragdemo.generate.grounded import GroundedGenerator, GroundedV2Generator
+from ragdemo.generate.grounded import (
+    GroundedGenerator,
+    GroundedV2Generator,
+    GroundedV3Generator,
+)
 from ragdemo.index.chunk import Chunk
 from ragdemo.index.embed import Embedder, VectorIndex
 from ragdemo.retrieve.vector import VectorRetriever
@@ -233,3 +237,14 @@ def test_fix5_cites_with_no_rerank(fake_build, version):
         source.url for source in plain.sources
     ]
     assert result.cited == [result.sources[0].url]
+
+
+def test_fix7_generator():
+    """T-fix7-02: card RAG 7.9, D-new-fixedv1-12: fix7 answers with `GroundedV3Generator`; each prompt name of the settings has a generator."""
+    assert pipeline.generator_type(load_config("fix7")) is GroundedV3Generator
+    assert set(pipeline.GENERATORS) == {
+        "baseline",
+        "grounded",
+        "grounded-v2",
+        "grounded-v3",
+    }

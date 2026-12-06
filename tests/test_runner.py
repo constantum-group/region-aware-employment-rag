@@ -15,7 +15,7 @@ from fake_pipeline import FakePipeline
 
 from ragdemo.contract import check_result
 from ragdemo.eval import runner
-from ragdemo.eval.questions import Question
+from ragdemo.eval.questions import PLAN_COUNTS, Question
 from ragdemo.eval.runner import RunnerError, changed_files, main, run
 from ragdemo.files import REPO_ROOT, sha256
 
@@ -428,10 +428,12 @@ def test_command_errors(tmp_path, caplog, monkeypatch):
 
 
 def test_real_dev_set_runs_end_to_end(tmp_path):
-    """T-runner-12: Card RAG 5.1 "Done when: dev runs end to end": the 15 questions
-    of the real questions/dev.jsonl (read with load_questions against corpus-v1)
-    go through the runner and the fake pipeline; outputs.jsonl has 15 lines with
-    unique ids that pass the contract."""
+    """T-runner-12: Card RAG 5.1 "Done when: dev runs end to end": the questions of
+    the real questions/dev.jsonl (read with load_questions against corpus-v1; 35
+    since card RAG 3.9, D-new-fixedv1-10) go through the runner and the fake
+    pipeline; outputs.jsonl has one line for each, with unique ids that pass the
+    contract."""
+    count = sum(PLAN_COUNTS["dev"].values())
     results = tmp_path / "results"
     summary = run(
         "baseline",
@@ -441,10 +443,10 @@ def test_real_dev_set_runs_end_to_end(tmp_path):
         answer=FakePipeline(REPO_ROOT / "config"),
         git=fake_git,
     )
-    assert (summary.questions, summary.answered_now) == (15, 15)
+    assert (summary.questions, summary.answered_now) == (count, count)
     lines = (results / "baseline" / "dev" / "outputs.jsonl").read_text("utf-8")
     parsed = [json.loads(line) for line in lines.splitlines()]
-    assert len({line["id"] for line in parsed}) == 15
+    assert len({line["id"] for line in parsed}) == count
     for line in parsed:
         check_result(line["result"])
 

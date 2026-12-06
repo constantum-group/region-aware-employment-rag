@@ -159,10 +159,10 @@ def test_fix_keys_default_off(tmp_path, fake_keys, no_env_file):
 
 
 def test_fixed_is_fix5_top8():
-    """T-fixedv1-02: D-new-fixedv1-07: config/fixed.yaml has the values of config/fix5-top8.yaml (the selected version; plan C can change it before the tag fixed-v1, D-new-fixedv1-09)."""
+    """T-fixedv1-02: D-new-fixedv1-07: config/fixed.yaml has the values of config/fix7.yaml (frozen at fixed-v1, D-new-fixedv1-12) (the selected version; plan C can change it before the tag fixed-v1, D-new-fixedv1-09)."""
     fixed = load_config("fixed")
-    assert fixed == load_config("fix5-top8")
-    assert (fixed.prompt, fixed.top_k, fixed.rerank_model) == ("grounded-v2", 8, None)
+    assert fixed == load_config("fix7")
+    assert (fixed.prompt, fixed.top_k, fixed.rerank_model) == ("grounded-v3", 8, None)
 
 
 def test_fix1_config(fake_keys, no_env_file):
@@ -349,3 +349,21 @@ def test_api_key_reads_one_key(monkeypatch, fake_keys, no_env_file):
     assert api_key("OPENAI_API_KEY", env_file=no_env_file) == FAKE_OPENAI_KEY
     with pytest.raises(SettingsError, match="not set: ANTHROPIC_API_KEY"):
         api_key("ANTHROPIC_API_KEY", env_file=no_env_file)
+
+
+def test_fix6_is_fix5_top8_with_low_effort():
+    """T-fix6-01: card RAG 7.7, D-new-fixedv1-09: fix6 differs from fix5-top8 only in answer_effort "low"."""
+    top8 = load_config("fix5-top8").model_dump()
+    fix6 = load_config("fix6").model_dump()
+    assert {key: value for key, value in fix6.items() if top8[key] != value} == {
+        "answer_effort": "low"
+    }
+
+
+def test_fix7_is_fix5_top8_with_grounded_v3():
+    """T-fix7-01: card RAG 7.9, D-new-fixedv1-12: fix7 differs from fix5-top8 only in prompt "grounded-v3"."""
+    top8 = load_config("fix5-top8").model_dump()
+    fix7 = load_config("fix7").model_dump()
+    assert {key: value for key, value in fix7.items() if top8[key] != value} == {
+        "prompt": "grounded-v3"
+    }

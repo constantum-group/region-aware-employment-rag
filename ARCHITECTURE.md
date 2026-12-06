@@ -9,8 +9,8 @@ region-aware-employment-rag/
 ├── README.md  ATTRIBUTION.md  LICENSE  CLAUDE.md  AGENTS.md
 ├── PLAN.md  DECISIONS.md  ARCHITECTURE.md  TESTS.md
 ├── pyproject.toml  uv.lock  Makefile  .env.example  .gitignore
-├── config/            baseline.yaml, fixed.yaml (= fix5-top8 until plan C ends, then frozen at tag fixed-v1; + fix1…fix5-top8 of the ablation), ingest.yaml, questions.yaml, eval.yaml
-├── prompts/           baseline.txt (§2.15), fixed.txt (§2.34), grounded-v2.txt (§2.35), judge_correctness.txt, judge_refusal.txt, judge_region.txt (§2.19)
+├── config/            baseline.yaml, fixed.yaml (= fix7, frozen at tag fixed-v1; + fix1…fix5-top8 of the ablation), ingest.yaml, questions.yaml, eval.yaml
+├── prompts/           baseline.txt (§2.15), fixed.txt (§2.34), grounded-v2.txt (§2.35), grounded-v3.txt (§2.36), judge_correctness.txt, judge_refusal.txt, judge_region.txt (§2.19)
 ├── data/
 │   ├── topics.csv     topic, gb_urls, ni_urls, difference
 │   ├── manifest.csv   slug, url, region, title, words, fetched_at, raw_sha256, processed_sha256 (§2.6, §3)
@@ -341,7 +341,7 @@ Card RAG 5.1, D-new-eval-02 (ACCEPTED), D-new-eval-05. It uses only the contract
   - **Test set:** a complete run of the same version stops: `a complete test run exists …; the test set runs one time for each version (R-08); a second run needs --force`.
   - `--force`: the old `outputs.jsonl`, then the old `run.json`, move to `results/<version>/<set>/superseded/<UTC time>/`. A new run starts with `forced` true. The runner logs each forced run, also with no old results: a WARNING on `test`, INFO on `dev`.
 - **Limits:**
-  - With the real pipeline (§2.16), a run makes real API calls (money). The unit tests use only the fake pipeline (T-runner-12 runs the 15 dev questions end to end with it). The first dev run with the real pipeline is card RAG 6.1.
+  - With the real pipeline (§2.16), a run makes real API calls (money). The unit tests use only the fake pipeline (T-runner-12 runs the dev questions end to end with it). The first dev run with the real pipeline is card RAG 6.1.
   - The run record is a local file. A second clone, or a person who deletes `run.json` and `outputs.jsonl`, can run the test set again with no `--force`. Card RAG 6.2 commits `results/<version>/test/` at once after the run; then the git history shows each later run.
   - `git tag -f test-set-frozen` moves the tag and defeats the tag compare. The tag in the remote repository and the git history show it.
   - On `dev`, `changed_files` records uncommitted changes, but the runner does not stop for them. A dev run that continues after a change to uncommitted code mixes two code versions. `changed_files` shows this.
@@ -654,7 +654,7 @@ def render_compare_csv(comparison) -> str
 
 **Limits:**
 - The table shows what `scores.jsonl` holds. It does not check the labels again.
-- A mean of a small group has a large spread (dev: 5 single, 4 trap, 3 multi, 3 unanswerable). The README gives the group sizes.
+- A mean of a small group has a large spread (dev: 12 single, 9 trap, 7 multi, 7 unanswerable since card RAG 3.9; 5, 4, 3 and 3 before). The README gives the group sizes.
 
 ### 2.25 Local API (`src/ragdemo/app.py`)
 Card RAG 9.1 and 9.4. FastAPI with uvicorn (D-new-app-01). Not an isolated component (D-new-app-03).
@@ -771,6 +771,12 @@ Card RAG 7.6, D-new-fixedv1-01. fix5 = fix3a + this (no reranker, D-new-librarie
   - one fact in each sentence or list item, with the number of the source that states it; no sentence with facts of two different sources; a fact that two sources state cites both (cause B);
   - a condition, an exception or a limit that a source gives for a rule goes with the rule; no condition, exception or word that the source does not give (cause C).
 - **Limits:** `prompts/fixed.txt` does not change, so the committed fix4 results stay those of their prompt. The run record of the runner (§2.12) holds the sha256 of the config file and the git commit, not the sha256 of the prompt file: a change of `prompts/grounded-v2.txt` after a run is a new commit, and that version runs again from the start (`FORCE=1`).
+
+### 2.36 Grounded answer v3, fix7 (`src/ragdemo/generate/grounded.py`, `prompts/grounded-v3.txt`, `config/fix7.yaml`)
+Card RAG 7.9, D-new-fixedv1-12. fix7 = fix5-top8 + this.
+- **Selection:** `prompt: grounded-v3` (§5.5); `pipeline.GENERATORS` gives `GroundedV3Generator`.
+- **Class:** `GroundedV3Generator` is `GroundedGenerator` (§2.34) with the prompt file `prompts/grounded-v3.txt`; request, reply, markers and errors as in §2.34.
+- **Prompt:** each line of `prompts/grounded-v2.txt` (§2.35), plus one rule after the rule on conditions: each option, step to take first, time limit and document that the sources give for the question; not only the first rule; no fact that the question does not need (`eval/ablation.md` §2.8, the partial answers).
 
 ## 3. Data formats
 
@@ -913,7 +919,9 @@ The 8 fix keys of §5 (`chunker` to `prompt`) default to their baseline value ("
 | fix4 | `prompt` | `grounded` | Card RAG 7.5: `prompts/fixed.txt`, numbered sources, a citation for each claim, the exact refusal, the region, a JSON reply (§2.34). |
 | fix5 | `prompt` | `grounded-v2` | Card RAG 7.6: fix5 = fix3a + the grounded prompt `grounded-v2` (§2.35), no reranker (D-new-libraries-03, D-new-final-02 and D-new-fixedv1-01, ACCEPTED). The candidate for `config/fixed.yaml`. |
 | fix5-top8 | `top_k` | 8 | Card RAG 7.6: the fix1 chunks have a mean of 149 tokens (baseline 742), so the top 4 gives about 600 tokens of source text (baseline about 3,000). 8 chunks give about 1,200 tokens (`eval/ablation.md` §5). |
-| fixed | all keys | the values of `fix5-top8` | D-new-fixedv1-07 (owner, 2026-12-05): the higher mean correct score of 3 dev runs (0.819; `fix5` 0.667, baseline 0.750), a gold section for each answerable question in each run; `eval/ablation.md` §2.4. Plan C can change it; the freeze and the tag `fixed-v1` come at its end (D-new-fixedv1-09). |
+| fix6 | `answer_effort` | `low` | Card RAG 7.7, D-new-fixedv1-09: less thinking for a lower latency (the answer call is 99.6% of the latency, `eval/ablation.md` §2.5). A model setting, not a RAG fix. Dropped: a reply error in run 1, about 1 s faster (D-new-fixedv1-11, `eval/ablation.md` §2.7). |
+| fix7 | `prompt` | `grounded-v3` | Card RAG 7.9, D-new-fixedv1-12: fix5-top8 with the rule for complete answers (§2.36). |
+| fixed | all keys | the values of `fix7` | D-new-fixedv1-13: selected by the keep rule of D-new-fixedv1-12 on 3 dev runs of 35 questions (`eval/ablation.md` §2.9). Frozen at tag `fixed-v1` (`1c6ed61`) for card RAG 8.1. |
 
 ## 6. Commands (`tools/check.py` and `make` targets)
 `install`, `test`, `lint`, `ingest` (fetch, then parse, then manifest), `chunk VERSION=` (§2.11), `index VERSION=`, `ask`, `validate-questions SETS= COMPLETE=` (§2.8), `spot-check` (§2.9), `check-frozen` (§2.10), `run VERSION= SET=`, `score VERSION= SET=` (§2.18), `eval VERSION= SET=`, `compare A= B= SET=`, `costs`, `app`.
