@@ -1,0 +1,26 @@
+{
+  "version": "fix5-top8",
+  "set": "dev",
+  "git_commit": "e45810b5a70505979c6bace4973a9619aa8368eb",
+  "changed_files": [
+    "ARCHITECTURE.md",
+    "DECISIONS.md",
+    "TESTS.md",
+    "config/fix5-top8.yaml",
+    "config/fix5.yaml",
+    "docs/limits.md",
+    "eval/ablation.md",
+    "src/ragdemo/generate/grounded.py",
+    "src/ragdemo/pipeline.py",
+    "src/ragdemo/settings.py",
+    "tests/test_grounded.py",
+    "tests/test_pipeline.py",
+    "tests/test_settings.py",
+    "prompts/grounded-v2.txt"
+  ],
+  "config_sha256": "e775d41f0ae454c4ba21f83bec4aaf7a5a1568e225e2b52294328d848ef73972",
+  "questions_sha256": "23a4335de991283fca35eb61cf573c6c93b5fc78f53ff26e55d9c73b847c9939",
+  "started_at": "2026-12-05T16:13:59.341484Z",
+  "finished_at": "2026-12-05T16:15:16.525348Z",
+  "forced": false
+}
