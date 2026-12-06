@@ -17,6 +17,7 @@ Status: each version ran on dev on 2026-12-05: `fix4` in card RAG 7.5 (commit `a
 | `fix4`       | Grounded prompt: numbered sources, a citation for each claim, exact refusal, JSON    | §2.34           |
 | `fix5`       | `fix3a` + the grounded prompt `grounded-v2` (fix4 rules + causes B and C of §6); no reranker | §2.35 |
 | `fix5-top8`  | `fix5` with the top 8                                                                | §2.35, §5.5     |
+| `fix6`       | `fix5-top8` with `answer_effort: low` (a model setting, not a RAG fix; card RAG 7.7). Dropped (§2.7) | §5.5 |
 
 ## 2. Results on dev
 
@@ -126,6 +127,19 @@ The test run of `fixed` (one run, R-08) is compared with the committed test run 
 | Faithfulness | 0.85 or more (the owner's target, card comment of RAG 7.6); below it, RAG 8.2 gives the value as "below target" with the citation limit of `docs/limits.md` (cause A) | Dev mean 0.786 |
 | Latency p95 | 10,000 ms or less | Dev p95 8,614 to 9,065 ms |
 | Mean cost for each question | Not more than `baseline` | Dev: 0.000778 against 0.000901 USD |
+
+### 2.7 `fix6`: low thinking effort (card RAG 7.7, D-new-fixedv1-11) — dropped
+
+Run 1 of `fix6` on the 15 dev questions stopped at question 14 of 15 (`d-unanswerable-02`): the model gave `refused: true` with an answer that is not the exact refusal sentence, and the parser stopped the run (`GenerateError`, ARCHITECTURE.md §2.34) [run, `logs/commands/207-fix6.txt`, `results/fix6/dev/outputs.jsonl`, 2026-12-06].
+
+| 13 saved answers of `fix6` against the 3 runs of `fix5-top8` | `fix5-top8` | `fix6` |
+| --- | --- | --- |
+| Latency p50, answered questions (ms) | 5,882 to 6,086 | 4,852 |
+| Output tokens of the answer call, answered questions (mean) | 1,016 to 1,108 (all questions) | 848 |
+| Reply errors | 0 in 45 answers | 1 in 14 calls |
+
+- The keep rule of D-new-fixedv1-09 and T-fix6-02 needs runs with no reply error: `fix6` fails it. The gain is about 1 s at p50, not the 3 to 4 s of the estimate in §2.5: with `answer_effort: low` the model still writes about 850 output tokens for an answered question.
+- `fixed` keeps `answer_effort: medium`. The latency of the app goes to card RAG 9.5 (streaming): the first words show before the answer call ends.
 
 ## 3. Commands (owner, with the API keys)
 

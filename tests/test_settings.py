@@ -349,3 +349,12 @@ def test_api_key_reads_one_key(monkeypatch, fake_keys, no_env_file):
     assert api_key("OPENAI_API_KEY", env_file=no_env_file) == FAKE_OPENAI_KEY
     with pytest.raises(SettingsError, match="not set: ANTHROPIC_API_KEY"):
         api_key("ANTHROPIC_API_KEY", env_file=no_env_file)
+
+
+def test_fix6_is_fix5_top8_with_low_effort():
+    """T-fix6-01: card RAG 7.7, D-new-fixedv1-09: fix6 differs from fix5-top8 only in answer_effort "low"."""
+    top8 = load_config("fix5-top8").model_dump()
+    fix6 = load_config("fix6").model_dump()
+    assert {key: value for key, value in fix6.items() if top8[key] != value} == {
+        "answer_effort": "low"
+    }

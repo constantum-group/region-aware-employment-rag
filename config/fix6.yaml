@@ -1,0 +1,19 @@
+# Fix 6 (card RAG 7.7, D-new-fixedv1-09) = fix5-top8 with answer_effort low: less thinking before the answer (the answer call is 99.6% of the latency; about 80% of its output tokens are thinking, eval/ablation.md §2.5). A model setting, not a RAG fix: it is a separate step of the ablation table. Dropped 2026-12-06 (a reply error in run 1, about 1 s faster; eval/ablation.md §2.7, D-new-fixedv1-11).
+chunk_size_tokens: 500  # card RAG 7.1: a section is cut at paragraph borders above about 500 tokens
+chunk_overlap_tokens: 0  # chunker "sections" cuts at paragraph borders, with no overlap
+chunker: sections  # card RAG 7.1: one chunk for each h2 or h3 section, with a header
+chunk_min_tokens: 50  # card RAG 7.1: a section below about 2 short sentences joins the next section
+region_filter: true  # card RAG 7.2: retrieval only from the pages of the asker region (parameter, else found in the question)
+fusion_candidates: 20  # card RAG 7.3: the top 20 of the vector search and the top 20 of the keyword search
+fusion_k: 60  # card RAG 7.3: the usual constant of reciprocal rank fusion (Cormack, Clarke and Büttcher, 2009)
+rerank_model: null  # no rerank; fix3b (card RAG 7.4) uses it
+rerank_candidates: null  # no rerank; fix3b (card RAG 7.4) uses it
+prompt: grounded-v2  # D-new-final-02 and D-new-fixedv1-01: prompts/grounded-v2.txt = the grounded prompt of fix4 + one fact for each sentence (cause B) + keep the conditions of a rule (cause C), eval/ablation.md §6
+top_k: 8  # card RAG 7.6: more source text for the small fix1 chunks (mean 149 tokens; baseline 742)
+embedding_model: text-embedding-3-small  # D-new-setup-06: low cost, no shutdown announced
+answer_model: claude-haiku-5-5  # D-new-setup-06: pinned snapshot, lowest cost
+answer_effort: low  # card RAG 7.7: less thinking for a lower latency; baseline and fix1 to fix5-top8 use medium (D-new-setup-10)
+answer_max_tokens: 4096  # D-new-setup-10: thinking counts toward the limit
+embedding_batch_size: 100  # below the OpenAI limit of 2,048 inputs for each request; the fix1 chunks need fewer than 15 requests
+api_max_retries: 0  # RULES.md section 7 and D-new-libraries-06: no automatic retry of a model API call
+api_timeout_seconds: 120  # RULES.md section 7: no hidden timeout (the SDK default is 600 s); 1 answer of 4,096 tokens ends well before it
