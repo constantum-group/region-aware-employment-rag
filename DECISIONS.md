@@ -413,7 +413,7 @@ IDs: "D-new-<feature>-NN". The ID is permanent; there is no renumbering (owner, 
 ### D-new-fixedv1-07: `fixed` = `fix5-top8`, against the selection rule of D-new-final-02
 - Status: ACCEPTED 2026-12-05, owner (chat of session 11, answer to the agent's question). It changes the selection rule of D-new-final-02 for this selection.
 - Facts: 3 dev runs of each version [run, `eval/ablation.md` §2.4]: mean correct score `fix5` 0.667 (8.0 points; runs 0.667, 0.583, 0.750), `fix5-top8` 0.819 (9.8 points; runs 0.792, 0.833, 0.833), `baseline` 0.750 (runs 0.750, 0.667, 0.833); mean faithfulness `fix5` 0.830, `fix5-top8` 0.786, `baseline` 0.659. The ranges of the runs do not overlap. `fix5` misses all gold sections of `d-trap-04` in each run (wrong in each run); `fix5-top8` answers it correctly in each run.
-- Decision: `config/fixed.yaml` has the values of `config/fix5-top8.yaml`. The freeze and the tag `fixed-v1` come at the end of plan C (D-new-fixedv1-09, 2026-12-06).
+- Decision: `config/fixed.yaml` has the values of `config/fix5-top8.yaml`. The freeze and the tag `fixed-v1` come at the end of plan C (D-new-fixedv1-09, 2026-12-06). Replaced on 2026-12-06 by D-new-fixedv1-13 (`fixed` = `fix7`).
 - Options: (a) `fix5-top8` (this decision); (b) `fix5`, the rule of D-new-final-02 as written: its correct score is lower by 1.8 points (limit 2), but its mean correct score is lower than the baseline's, so the fixed version would be less often correct than the version it fixes.
 - Reason (agent, accepted by the owner): the 2-point limit of D-new-final-02 was set for one run of each version; with 3 runs, both differences are larger than the spread of each version. A RAG fix that is less often correct than the baseline is not a fix for the audience of the demo. `fix5-top8` keeps most of the faithfulness gain (0.659 → 0.786) and is correct more often than the baseline (0.750 → 0.819).
 - Weak points: the rule changed after the dev results were known (the test set is not used, R-08). Faithfulness is 0.044 lower than `fix5`, and below the target of about 0.85 of the owner's card comment of RAG 7.6. The cost is USD 0.000114 more for each question than `fix5`.
@@ -458,13 +458,20 @@ IDs: "D-new-<feature>-NN". The ID is permanent; there is no renumbering (owner, 
 - Test that can show it is wrong: none planned; the app latency is card RAG 9.5 (streaming).
 
 ### D-new-fixedv1-12: The quality step of plan C: `fix7` = `fix5-top8` with a prompt rule for complete answers (`grounded-v3`)
-- Status: ACCEPTED 2026-12-06, decided by the agent under the owner's plan C (D-new-fixedv1-09, card RAG 7.9).
+- Status: ACCEPTED 2026-12-06, decided by the agent under the owner's plan C (D-new-fixedv1-09, card RAG 7.9). Result: the keep rule selected `fix7` (D-new-fixedv1-13).
 - Facts: on the 35 dev questions, `fix5-top8` has 16 partial and 4 wrong answers in 84 (3 runs); most partial answers leave out a second option, a document or a first step of the gold answer (`d-trap-02`, `d-trap-06`, `d-trap-03`, `d-single-05`); the one false refusal (`d-single-07`) is a retrieval miss [run, `eval/ablation.md` §2.8, 2026-12-06].
 - Decision: `prompts/grounded-v3.txt` = `prompts/grounded-v2.txt` + one rule after the rule on conditions: give each option, step to take first, time limit and document that the sources give for the question; do not stop after the first rule; add no fact that the question does not need. `config/fix7.yaml` = `fix5-top8` with `prompt: grounded-v3`. 3 dev runs on the 35 questions.
 - Keep rule (written before the runs): `fixed` = `fix7` if its mean correct score is higher than that of `fix5-top8` (0.857) by 2 points or more (0.071), or its mean faithfulness is higher than the highest `fix5-top8` run (0.861), and no target of `eval/ablation.md` §2.6 is worse on dev than for `fix5-top8` (correct refusals 7/7, wrong region, latency p95 under 10 s, cost). Else `fixed` stays `fix5-top8`.
 - Options: (a) this rule (general, from the kind of the partial answers); (b) query rewriting for the retrieval miss of `d-single-07`: one more model call for each question (latency) for one question; (c) no quality step: `fix5-top8` already reaches the faithfulness target on dev.
 - Weak points: the rule comes from the dev answers, and the same 35 questions measure it; longer answers can have more unsupported claims (faithfulness) and a higher latency.
 - Test that can show it is wrong: T-fix7-03 (the 3 dev runs) against the keep rule.
+
+### D-new-fixedv1-13: `fixed` = `fix7`, by the keep rule of D-new-fixedv1-12
+- Status: ACCEPTED 2026-12-06, by the keep rule written before the runs (`logs/commands/211-selection.json`, applied by the owner's block `211-auto.sh` while the owner was away, at the owner's request: "so it'll run auto while I am out"). It replaces D-new-fixedv1-07 (`fixed` = `fix5-top8`).
+- Facts: `eval/ablation.md` §2.9: mean faithfulness 0.864 against the limit 0.861; correct score 0.851 against 0.857; partial 9 against 16, wrong 8 against 4 (84 answers); cost 0.000819 against 0.000740 USD; p95 9,147 against 8,242 ms.
+- Decision: `config/fixed.yaml` = `config/fix7.yaml`; tag `fixed-v1` on commit `1c6ed61`; the test run (card RAG 8.1) at that tag.
+- Weak points: the faithfulness gain is 0.003 above the limit, inside the spread of the runs; the rule counts a faithfulness gain and not the number of wrong answers, which doubled; the latency p95 on dev (up to 9,544 ms) is near the 10 s target.
+- Test that can show it is wrong: the test run against `eval/ablation.md` §2.6 (card RAG 8.2).
 
 ## Easy to reverse
 - D-new-setup-08: `make` is the command entry point. `check.sh` (from the CI setup) calls the `make` targets. Replaced 2026-11-28 by D-new-ci-09.

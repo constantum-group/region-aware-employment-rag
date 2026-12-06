@@ -164,6 +164,27 @@ Each version ran 3 times on the 35 dev questions (28 answerable: 12 single, 9 tr
 - The false refusal of `d-single-07` (NI, the rest between shifts) is a retrieval miss in each run: the chunk "Daily rest - a break between working days" is not in the top 8, and 5 of the 8 sources come from the NI 48-hour-week page; with no source, the model refuses as the prompt says.
 - The other answers that are not correct are mostly "partial": the answer leaves out a second option, a document or a first step that the gold answer has (`d-trap-02` the option of one week, `d-trap-06` the LRA certificate, `d-trap-03` try the employer first, `d-single-05` the day the notice starts). These are about 5 of 28 answers in each run, and they are the input of the quality step `fix7` (card RAG 7.9, §2.9).
 
+### 2.9 `fix7` (`grounded-v3`) and the selection of `fixed` (card RAG 7.9, D-new-fixedv1-12, D-new-fixedv1-13)
+
+3 runs of `fix7` on the 35 dev questions [run, `logs/commands/210-fix7.txt`, `results/fix7/dev/` and `superseded/`; selection `logs/commands/211-selection.json`, 2026-12-06].
+
+| Mean of 3 runs (spread) | `fix5-top8` (§2.8) | `fix7` |
+| --- | --- | --- |
+| Correct score | 0.857 (0.839 to 0.875) | 0.851 (0.821 to 0.875) |
+| Correct / partial / wrong (sum of 3 runs, 84 answers) | 64 / 16 / 4 | 67 / 9 / 8 |
+| Faithfulness | 0.848 (0.836 to 0.861) | 0.864 (0.841 to 0.881) |
+| Supported citations | 447/552 (0.810) | 552/681 (0.811) |
+| Correct refusals; false refusals | 7/7 in each run; 3/84 | 7/7 in each run; 3/84 |
+| Wrong-region answers (9 trap) | 2 in 27 | 1 in 27 |
+| Hit@4 section; all gold sections (multi) | 27/28; 7/7 | 27/28; 7/7 |
+| Mean cost for each question (USD) | 0.000740 | 0.000819 |
+| Latency p50 / p95 (ms, mean of runs) | 5,074 / 8,242 | 6,012 / 9,147 |
+
+- The keep rule of D-new-fixedv1-12 (written before the runs) selects `fix7`: its mean faithfulness (0.864) is higher than the highest `fix5-top8` run (0.861), and each target of §2.6 holds on dev (correct refusals 7/7, wrong region 1 against 2, p95 under 10 s in each run, cost under the baseline's 0.000902).
+- The selection is close: the faithfulness gain is 0.003 above the limit, and the ranges of the runs overlap; the correct score is 0.006 lower; there are fewer partial answers (9 against 16) but more wrong answers (8 against 4); the answers are longer (p50 about 0.9 s more, cost 11% more).
+- `config/fixed.yaml` = `config/fix7.yaml`, frozen at the tag `fixed-v1` (commit `1c6ed61`).
+- The test run of `fixed` (card RAG 8.1) ran one time at `fixed-v1` on 2026-12-06 [run, `results/fixed/test/`]. The comparison with `baseline` and the result of each target of §2.6 are card RAG 8.2 (`results/comparison.md`).
+
 ## 3. Commands (owner, with the API keys)
 
 For each version `V` in this order: `fix1`, `fix2`, `fix3a`, `fix3b`, `fix3b-top6`, `fix4`:
