@@ -495,20 +495,22 @@ def test_no_id_or_text_in_both_sets(root):
 
 def test_plan_counts(root):
     """T-questions-13: a count above the plan stops the check; `complete` needs the
-    plan counts and 5 GB and 5 NI test trap askers.
+    plan counts (dev 12/9/7/7 since card RAG 3.9) and 5 GB and 5 NI test trap askers.
 
     Requirement: PLAN.md R-07, cards RAG 3.2 and 3.4, ARCHITECTURE.md §2.8 (counts).
     """
-    six = [question(number=n, question=f"Question {n}?") for n in range(1, 7)]
-    write_set(root, "dev", six)
-    with pytest.raises(QuestionsError, match=r"6 single questions, the plan has 5"):
+    many = [question(number=n, question=f"Question {n}?") for n in range(1, 14)]
+    write_set(root, "dev", many)
+    with pytest.raises(QuestionsError, match=r"13 single questions, the plan has 12"):
         check_sets(["dev"], root=root)
 
     write_set(root, "dev", [question(), question("unanswerable")])
     assert check_sets(["dev"], root=root) == {
         "dev": {"single": 1, "trap": 0, "multi": 0, "unanswerable": 1}
     }
-    with pytest.raises(QuestionsError, match=r"1 single questions, --complete needs 5"):
+    with pytest.raises(
+        QuestionsError, match=r"1 single questions, --complete needs 12"
+    ):
         check_sets(["dev"], complete=True, root=root)
 
     write_set(root, "test", full_set("test", gb_trap_askers=6))
@@ -544,7 +546,7 @@ def test_command_run(root, caplog):
     with caplog.at_level(logging.INFO, logger="ragdemo.eval.questions"):
         assert main(["--complete", "dev"], root=root) == 0
     assert (
-        "questions: dev: 15 questions: single 5, trap 4, multi 3, unanswerable 3"
+        "questions: dev: 35 questions: single 12, trap 9, multi 7, unanswerable 7"
         in caplog.messages
     )
     assert caplog.messages[-1] == "questions: done: dev (complete)"
