@@ -1,6 +1,12 @@
 import numpy as np
 import pytest
-from fake_clients import FakeAnthropic, FakeOpenAI, structured_reply, vector_of
+from fake_clients import (
+    Failing,
+    FakeAnthropic,
+    FakeOpenAI,
+    structured_reply,
+    vector_of,
+)
 
 from ragdemo import cli, pipeline
 from ragdemo.contract import REFUSAL_TEXT, check_answer_function, check_result
@@ -43,14 +49,21 @@ def chunks_of(urls, config):
 
 class FakeBuild:
     """`pipeline.build` with fake clients and an index of 2 chunks. `versions`
-    records each version that was built; `text` is the answer of the model."""
+    records each version that was built; `text` is the answer of the model.
+    `embed_errors` and `answer_errors` (the retry tests, ARCHITECTURE.md §2.37):
+    the errors of the first calls of each built client; `failing` holds the
+    `Failing` clients of the last build. With `retry`, the clients are wrapped as
+    in `pipeline.build`."""
 
     def __init__(self, folder):
         self.folder = folder
         self.text = "You get a 20-minute break."
         self.versions = []
+        self.embed_errors = []
+        self.answer_errors = []
+        self.failing = []
 
-    def __call__(self, version):
+    def __call__(self, version, retry=None):
         self.versions.append(version)
         config = load_config(version)
         chunks = chunks_of(URLS, config)
@@ -70,6 +83,12 @@ class FakeBuild:
             config,
             log,
         )
+        embedder.client = Failing(embedder.client, self.embed_errors)
+        generator.client = Failing(generator.client, self.answer_errors)
+        self.failing = [embedder.client, generator.client]
+        if retry is not None:
+            embedder.client = retry.wrap(embedder.client)
+            generator.client = retry.wrap(generator.client)
         return pipeline.assemble(
             config, VectorRetriever(VectorIndex(chunks, vectors), embedder), generator
         )

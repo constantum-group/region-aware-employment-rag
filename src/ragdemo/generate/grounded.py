@@ -8,13 +8,57 @@ from __future__ import annotations
 
 import json
 import re
-from collections.abc import Sequence
+from collections.abc import Iterator, Sequence
 from pathlib import Path
 from typing import Any, ClassVar
 
 from ragdemo.contract import REFUSAL_TEXT
+from ragdemo.costs import Call
 from ragdemo.files import REPO_ROOT
 from ragdemo.generate.baseline import BaselineGenerator, Generated, GenerateError
+
+
+class AnswerText:
+    """The text of the JSON key `answer` of a reply that comes in pieces
+    (ARCHITECTURE.md §2.37). `feed` gives the new text after each piece. It does
+    not check the reply: `GroundedGenerator.reply` checks the full reply."""
+
+    # The start of the value: the key, the colon and the opening quote.
+    KEY: ClassVar[re.Pattern[str]] = re.compile(r'"answer"\s*:\s*"')
+    # The closing quote: a quote after an even number of backslashes.
+    END: ClassVar[re.Pattern[str]] = re.compile(r'(?<!\\)((?:\\\\)*)"')
+    # An escape at the end that is not complete yet: `\` or `\u` with 0 to 3 digits.
+    OPEN: ClassVar[re.Pattern[str]] = re.compile(r"(\\+)(u[0-9a-fA-F]{0,3})?$")
+
+    def __init__(self) -> None:
+        self.reply = ""
+        self.sent = ""
+
+    def feed(self, piece: str) -> str:
+        """Add `piece` to the reply; return the text of `answer` that is new."""
+        self.reply += piece
+        key = self.KEY.search(self.reply)
+        if key is None:
+            return ""
+        raw = self.reply[key.end() :]
+        end = self.END.search(raw)
+        if end is not None:
+            raw = raw[: end.start() + len(end.group(1))]
+        else:
+            escape = self.OPEN.search(raw)
+            if escape is not None and len(escape.group(1)) % 2 == 1:
+                raw = raw[: escape.end(1) - 1]
+        try:
+            text = json.loads(f'"{raw}"', strict=False)
+        except ValueError as cause:
+            raise GenerateError(
+                f"generate: the streamed reply has a wrong escape ({cause})"
+            ) from cause
+        if text and "\ud800" <= text[-1] <= "\udbff":
+            text = text[:-1]  # the second half of a surrogate pair comes later
+        new = text[len(self.sent) :]
+        self.sent = text
+        return new
 
 
 class GroundedGenerator(BaselineGenerator):
@@ -34,27 +78,49 @@ class GroundedGenerator(BaselineGenerator):
     def generate(self, question: str, chunks: Sequence[str]) -> Generated:
         """The answer to `question` from `chunks`, numbered from 1, and the source
         numbers of its citations. One API call, one call log line."""
-        numbered = [f"[{number}] {text}" for number, text in enumerate(chunks, 1)]
-        response, call = self.request(
-            question,
-            numbered,
-            {
-                "effort": self.config.answer_effort,
-                "format": {"type": "json_schema", "schema": self.SCHEMA},
-            },
-        )
-        answer, refused = self.reply(self.text_of(response))
+        response, call = self.request(question, self.numbered(chunks), self.output())
+        return self.finish(self.text_of(response), call, len(chunks))
+
+    def stream(self, question: str, chunks: Sequence[str]) -> Iterator[str | Generated]:
+        """The answer of `generate`, streamed for the app (ARCHITECTURE.md §2.37):
+        each new piece of the text of the JSON key `answer` as the reply comes,
+        then the `Generated` of the full reply, with the checks of `generate`."""
+        decoder = AnswerText()
+        for item in self.stream_request(question, self.numbered(chunks), self.output()):
+            if isinstance(item, str):
+                piece = decoder.feed(item)
+                if piece:
+                    yield piece
+                continue
+            text, call = item
+            yield self.finish(text, call, len(chunks))
+
+    def output(self) -> dict[str, Any]:
+        """The `output_config` of the request: the effort and the JSON schema."""
+        return {
+            "effort": self.config.answer_effort,
+            "format": {"type": "json_schema", "schema": self.SCHEMA},
+        }
+
+    @staticmethod
+    def numbered(chunks: Sequence[str]) -> list[str]:
+        """The chunks as the numbered sources `[1] <text>` … `[n] <text>`."""
+        return [f"[{number}] {text}" for number, text in enumerate(chunks, 1)]
+
+    def finish(self, text: str, call: Call, count: int) -> Generated:
+        """The checked answer of the reply `text` for `count` sources."""
+        answer, refused = self.reply(text)
         markers = self.markers(answer)
         if refused != (answer == REFUSAL_TEXT):
             raise GenerateError(
                 f"generate: 'refused' is {refused}, but the answer is "
                 f"{'' if answer == REFUSAL_TEXT else 'not '}the refusal text"
             )
-        wrong = [number for number in markers if not 1 <= number <= len(chunks)]
+        wrong = [number for number in markers if not 1 <= number <= count]
         if wrong:
             raise GenerateError(
                 f"generate: the answer cites source {wrong[0]}, but there are "
-                f"{len(chunks)} sources"
+                f"{count} sources"
             )
         return Generated(answer, [call], markers)
 

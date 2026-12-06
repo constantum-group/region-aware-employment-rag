@@ -20,7 +20,7 @@ result = answer(
 | `asker_region` | `"GB"`, `"NI"` or `None`. The baseline does not use it. |
 | `version` | The name of a file `config/<version>.yaml`: `baseline`, `fixed` (the default), `fix1` to `fix4`. |
 
-A wrong input raises `AnswerInputError` (`pipeline: <cause>`) before any API call. Other errors (settings, index, API) go to the caller with no change. There is no retry.
+A wrong input raises `AnswerInputError` (`pipeline: <cause>`) before any API call. Other errors (settings, index, API) go to the caller with no change. `answer()` has no retry (`ARCHITECTURE.md` §2.2).
 
 ## Result
 
@@ -57,4 +57,21 @@ curl -X POST http://127.0.0.1:8000/ask -H "Content-Type: application/json" -d '{
 |---|---|
 | 200 | The 7 keys of the result. |
 | 422 | A wrong input. `detail` is the `AnswerInputError` text, or a list of the problems of the request body. |
-| 502 | An error of the pipeline or of the model API. `detail` gives the module and the cause. There is no retry. |
+| 502 | An error of the pipeline or of the model API. `detail` gives the module and the cause. `POST /ask` has no retry. `POST /ask/stream` retries the model API call before this error when the cause is a connection error, HTTP 429 or HTTP 5xx (`ARCHITECTURE.md` §2.37). |
+
+## HTTP stream (the local app)
+
+`POST /ask/stream` takes the same body as `POST /ask`. The reply is `application/x-ndjson`: one JSON event on each line, in this order (`ARCHITECTURE.md` §2.37):
+
+| Event | Keys | When |
+|---|---|---|
+| `sources` | `sources`: the passages, as in the result | After the retrieval, before the answer call. |
+| `text` | `text`: the next piece of the answer text | While the model writes. The thinking of the model is not sent. |
+| `result` | `result`: the 7 keys of the result above | At the end. |
+| `error` | `detail`: the module and the cause | In place of `result`, when an error comes after the first line. |
+
+An error before the first line gives HTTP 422 or 502, as `POST /ask`.
+
+```bash
+curl -N -X POST http://127.0.0.1:8000/ask/stream -H "Content-Type: application/json" -d '{"question": "I work in Belfast. How long is my rest break?", "region": "NI"}'
+```
