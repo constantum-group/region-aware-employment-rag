@@ -17,6 +17,8 @@ Status: each version ran on dev on 2026-12-05: `fix4` in card RAG 7.5 (commit `a
 | `fix4`       | Grounded prompt: numbered sources, a citation for each claim, exact refusal, JSON    | §2.34           |
 | `fix5`       | `fix3a` + the grounded prompt `grounded-v2` (fix4 rules + causes B and C of §6); no reranker | §2.35 |
 | `fix5-top8`  | `fix5` with the top 8                                                                | §2.35, §5.5     |
+| `fix6`       | `fix5-top8` with `answer_effort: low` (a model setting, not a RAG fix; card RAG 7.7). Dropped (§2.7) | §5.5 |
+| `fix7`       | `fix5-top8` with the grounded prompt `grounded-v3` (+ a rule for complete answers; card RAG 7.9) | §2.36 |
 
 ## 2. Results on dev
 
@@ -126,6 +128,62 @@ The test run of `fixed` (one run, R-08) is compared with the committed test run 
 | Faithfulness | 0.85 or more (the owner's target, card comment of RAG 7.6); below it, RAG 8.2 gives the value as "below target" with the citation limit of `docs/limits.md` (cause A) | Dev mean 0.786 |
 | Latency p95 | 10,000 ms or less | Dev p95 8,614 to 9,065 ms |
 | Mean cost for each question | Not more than `baseline` | Dev: 0.000778 against 0.000901 USD |
+
+### 2.7 `fix6`: low thinking effort (card RAG 7.7, D-new-fixedv1-11) — dropped
+
+Run 1 of `fix6` on the 15 dev questions stopped at question 14 of 15 (`d-unanswerable-02`): the model gave `refused: true` with an answer that is not the exact refusal sentence, and the parser stopped the run (`GenerateError`, ARCHITECTURE.md §2.34) [run, `logs/commands/207-fix6.txt`, `results/fix6/dev/outputs.jsonl`, 2026-12-06].
+
+| 13 saved answers of `fix6` against the 3 runs of `fix5-top8` | `fix5-top8` | `fix6` |
+| --- | --- | --- |
+| Latency p50, answered questions (ms) | 5,882 to 6,086 | 4,852 |
+| Output tokens of the answer call, answered questions (mean) | 1,016 to 1,108 (all questions) | 848 |
+| Reply errors | 0 in 45 answers | 1 in 14 calls |
+
+- The keep rule of D-new-fixedv1-09 and T-fix6-02 needs runs with no reply error: `fix6` fails it. The gain is about 1 s at p50, not the 3 to 4 s of the estimate in §2.5: with `answer_effort: low` the model still writes about 850 output tokens for an answered question.
+- `fixed` keeps `answer_effort: medium`. The latency of the app goes to card RAG 9.5 (streaming): the first words show before the answer call ends.
+
+### 2.8 The 35-question dev set: `baseline` and `fix5-top8`, 3 runs each (card RAG 7.8, D-new-fixedv1-10)
+
+Each version ran 3 times on the 35 dev questions (28 answerable: 12 single, 9 trap, 7 multi; 7 unanswerable) [run, `logs/commands/209-dev35.txt`, `results/<version>/dev/` and the 2 newest `superseded/` folders, 2026-12-06]. The 15-question tables of §2 and §2.4 are not comparable with these. "Points" = correct score × 28.
+
+| Mean of 3 runs (spread) | `baseline` | `fix5-top8` |
+| --- | --- | --- |
+| Correct score | 0.786 (0.768 to 0.804), 22.0 points | 0.857 (0.839 to 0.875), 24.0 points |
+| Correct / partial / wrong (sum of 3 runs, 84 answers) | 61 / 10 / 13 | 64 / 16 / 4 |
+| Faithfulness | 0.674 (0.660 to 0.682) | 0.848 (0.836 to 0.861) |
+| Supported citations | none judged | 447/552 (0.810) |
+| Correct refusals (7 unanswerable) | 0/7 in each run (18 of 21 hedged, 3 answered) | 7/7 in each run |
+| False refusals (28 answerable) | 0 | 1 in each run (`d-single-07`) |
+| Wrong-region answers (9 trap) | 8 in 27 | 2 in 27 |
+| Hit@4 section; all gold sections (multi) | 26/28; 6/7 | 27/28; 7/7 |
+| Mean cost for each question (USD) | 0.000902 | 0.000740 |
+| Latency p50 / p95 (ms, mean of runs) | 5,408 / 8,514 | 5,074 / 8,242 |
+
+- The ranges of the runs do not overlap for the correct score and faithfulness: each `fix5-top8` run is higher than each `baseline` run. The difference of the correct score is 2.0 points (0.071).
+- `fix5-top8` reaches the faithfulness target of about 0.85 on dev (0.848; §2.6).
+- The false refusal of `d-single-07` (NI, the rest between shifts) is a retrieval miss in each run: the chunk "Daily rest - a break between working days" is not in the top 8, and 5 of the 8 sources come from the NI 48-hour-week page; with no source, the model refuses as the prompt says.
+- The other answers that are not correct are mostly "partial": the answer leaves out a second option, a document or a first step that the gold answer has (`d-trap-02` the option of one week, `d-trap-06` the LRA certificate, `d-trap-03` try the employer first, `d-single-05` the day the notice starts). These are about 5 of 28 answers in each run, and they are the input of the quality step `fix7` (card RAG 7.9, §2.9).
+
+### 2.9 `fix7` (`grounded-v3`) and the selection of `fixed` (card RAG 7.9, D-new-fixedv1-12, D-new-fixedv1-13)
+
+3 runs of `fix7` on the 35 dev questions [run, `logs/commands/210-fix7.txt`, `results/fix7/dev/` and `superseded/`; selection `logs/commands/211-selection.json`, 2026-12-06].
+
+| Mean of 3 runs (spread) | `fix5-top8` (§2.8) | `fix7` |
+| --- | --- | --- |
+| Correct score | 0.857 (0.839 to 0.875) | 0.851 (0.821 to 0.875) |
+| Correct / partial / wrong (sum of 3 runs, 84 answers) | 64 / 16 / 4 | 67 / 9 / 8 |
+| Faithfulness | 0.848 (0.836 to 0.861) | 0.864 (0.841 to 0.881) |
+| Supported citations | 447/552 (0.810) | 552/681 (0.811) |
+| Correct refusals; false refusals | 7/7 in each run; 3/84 | 7/7 in each run; 3/84 |
+| Wrong-region answers (9 trap) | 2 in 27 | 1 in 27 |
+| Hit@4 section; all gold sections (multi) | 27/28; 7/7 | 27/28; 7/7 |
+| Mean cost for each question (USD) | 0.000740 | 0.000819 |
+| Latency p50 / p95 (ms, mean of runs) | 5,074 / 8,242 | 6,012 / 9,147 |
+
+- The keep rule of D-new-fixedv1-12 (written before the runs) selects `fix7`: its mean faithfulness (0.864) is higher than the highest `fix5-top8` run (0.861), and each target of §2.6 holds on dev (correct refusals 7/7, wrong region 1 against 2, p95 under 10 s in each run, cost under the baseline's 0.000902).
+- The selection is close: the faithfulness gain is 0.003 above the limit, and the ranges of the runs overlap; the correct score is 0.006 lower; there are fewer partial answers (9 against 16) but more wrong answers (8 against 4); the answers are longer (p50 about 0.9 s more, cost 11% more).
+- `config/fixed.yaml` = `config/fix7.yaml`, frozen at the tag `fixed-v1` (commit `1c6ed61`).
+- The test run of `fixed` (card RAG 8.1) ran one time at `fixed-v1` on 2026-12-06 [run, `results/fixed/test/`]. The comparison with `baseline` and the result of each target of §2.6 are card RAG 8.2 (`results/comparison.md`).
 
 ## 3. Commands (owner, with the API keys)
 

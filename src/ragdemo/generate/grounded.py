@@ -96,3 +96,12 @@ class GroundedV2Generator(GroundedGenerator):
     conditions and exceptions of a rule as the source gives them (cause C)."""
 
     PROMPT: ClassVar[Path] = REPO_ROOT / "prompts" / "grounded-v2.txt"
+
+
+class GroundedV3Generator(GroundedGenerator):
+    """The grounded answer of fix7 (D-new-fixedv1-12): the prompt of
+    `GroundedV2Generator` plus one rule against the partial answers of the
+    35-question dev runs (eval/ablation.md §2.8): each option, first step, time
+    limit and document that the sources give for the question."""
+
+    PROMPT: ClassVar[Path] = REPO_ROOT / "prompts" / "grounded-v3.txt"

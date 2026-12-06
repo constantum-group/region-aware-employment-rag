@@ -1,0 +1,17 @@
+{
+  "version": "fix6",
+  "set": "dev",
+  "git_commit": "7bed86e9a3c7036bcb95e6399af80c1f595902fe",
+  "changed_files": [
+    "ARCHITECTURE.md",
+    "TESTS.md",
+    "eval/ablation.md",
+    "tests/test_settings.py",
+    "config/fix6.yaml"
+  ],
+  "config_sha256": "82b7518fd529f94cb56ce4d4eea3ca20542b764baa55e37b51e1ee016181a46b",
+  "questions_sha256": "23a4335de991283fca35eb61cf573c6c93b5fc78f53ff26e55d9c73b847c9939",
+  "started_at": "2026-12-06T09:25:33.853548Z",
+  "finished_at": null,
+  "forced": false
+}
