@@ -913,6 +913,7 @@ The 8 fix keys of §5 (`chunker` to `prompt`) default to their baseline value ("
 | fix4 | `prompt` | `grounded` | Card RAG 7.5: `prompts/fixed.txt`, numbered sources, a citation for each claim, the exact refusal, the region, a JSON reply (§2.34). |
 | fix5 | `prompt` | `grounded-v2` | Card RAG 7.6: fix5 = fix3a + the grounded prompt `grounded-v2` (§2.35), no reranker (D-new-libraries-03, D-new-final-02 and D-new-fixedv1-01, ACCEPTED). The candidate for `config/fixed.yaml`. |
 | fix5-top8 | `top_k` | 8 | Card RAG 7.6: the fix1 chunks have a mean of 149 tokens (baseline 742), so the top 4 gives about 600 tokens of source text (baseline about 3,000). 8 chunks give about 1,200 tokens (`eval/ablation.md` §5). |
+| fix6 | `answer_effort` | `low` | Card RAG 7.7, D-new-fixedv1-09: less thinking for a lower latency (the answer call is 99.6% of the latency, `eval/ablation.md` §2.5). A model setting, not a RAG fix. |
 | fixed | all keys | the values of `fix5-top8` | D-new-fixedv1-07 (owner, 2026-12-05): the higher mean correct score of 3 dev runs (0.819; `fix5` 0.667, baseline 0.750), a gold section for each answerable question in each run; `eval/ablation.md` §2.4. Plan C can change it; the freeze and the tag `fixed-v1` come at its end (D-new-fixedv1-09). |
 
 ## 6. Commands (`tools/check.py` and `make` targets)
