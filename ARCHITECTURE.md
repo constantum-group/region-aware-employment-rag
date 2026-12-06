@@ -9,7 +9,7 @@ region-aware-employment-rag/
 ├── README.md  ATTRIBUTION.md  LICENSE  CLAUDE.md  AGENTS.md
 ├── PLAN.md  DECISIONS.md  ARCHITECTURE.md  TESTS.md
 ├── pyproject.toml  uv.lock  Makefile  .env.example  .gitignore
-├── config/            baseline.yaml, fixed.yaml (= fix7, frozen at tag fixed-v1; + fix1…fix5-top8 of the ablation), ingest.yaml, questions.yaml, eval.yaml
+├── config/            baseline.yaml, fixed.yaml (= fix7, frozen at tag fixed-v1; + fix1…fix5-top8 of the ablation), ingest.yaml, questions.yaml, eval.yaml, app.yaml (§5.6)
 ├── prompts/           baseline.txt (§2.15), fixed.txt (§2.34), grounded-v2.txt (§2.35), grounded-v3.txt (§2.36), judge_correctness.txt, judge_refusal.txt, judge_region.txt (§2.19)
 ├── data/
 │   ├── topics.csv     topic, gb_urls, ni_urls, difference
@@ -28,14 +28,15 @@ region-aware-employment-rag/
 │   ├── index/         chunk (§2.11), embed (§2.13)
 │   ├── retrieve/      vector (§2.14), bm25, fusion, rerank, region
 │   ├── generate/      baseline (§2.15), structured output
-│   ├── pipeline.py    answer() (§2.2, §2.16)
+│   ├── pipeline.py    answer() (§2.2, §2.16); run() and answer_stream() for the app (§2.37)
+│   ├── retry.py       the retries of the app (§2.37)
 │   ├── eval/          questions (§2.8), spot_check (§2.9), frozen (§2.10), runner (§2.12), hit (§2.17), score (§2.18), judge and judge_client (§2.19), metrics, tables, compare
 │   ├── cli.py         ragdemo ask (§2.16)
-│   └── app.py         local API: POST /ask, GET /pages, GET /health, GET / (§2.25)
+│   └── app.py         local API: POST /ask, POST /ask/stream, GET /pages, GET /health, GET / (§2.25, §2.37)
 ├── eval/              frozen.sha256, error-analysis.md, ablation.md, judge-check.md
 ├── results/{version}/{set}/   outputs.jsonl, scores.jsonl, table.md, table.csv, run.json
 ├── app/               index.html: the ask page (§2.26)
-├── docs/              interface.md, limits.md, acceptance.md
+├── docs/              interface.md, limits.md, acceptance.md, production.md (card RAG 9.5)
 ├── logs/calls.jsonl   (git-ignored)
 ├── cache/embeddings/  one .npy file for each embedded text (git-ignored, §2.13)
 ├── cache/judge/       one .txt file for each judge reply (git-ignored, §2.19)
@@ -62,7 +63,7 @@ answer(question: str, asker_region: str | None = None, version: str = "fixed") -
 #  "refused": bool, "tokens": int, "cost_usd": float, "latency_ms": int}
 ```
 
-All versions use this signature. The evaluation and the app use only this function. D-new-eval-01 (ACCEPTED). The shared code is `src/ragdemo/contract.py`. `docs/interface.md` (card RAG 4.6) gives the same contract for the users of the app and refers to this section.
+All versions use this signature. The evaluation uses only this function. D-new-eval-01 (ACCEPTED). The app also uses `answer_stream()` (§2.37, PLAN.md R-17, D-new-app-07): the same inputs, input check, steps and result, given as events. The shared code is `src/ragdemo/contract.py`. `docs/interface.md` (card RAG 4.6) gives the same contract for the users of the app and refers to this section.
 
 **Contract check:** `check_answer_function(answer, version)` is the check that each implementation must pass. It checks the signature (the names and the defaults above). It calls `answer()` 5 times: with `GB`, `NI` and `None`, with the defaults, and with an unanswerable question. It checks each result with `check_result`. Then it checks that each wrong input of `WRONG_INPUTS` raises `AnswerInputError` with the correct text. A problem raises `ContractError`. The two check questions are not test-set text. `tests/test_answer_contract.py` runs the check: on the fake pipeline at the unit level (T-contract-01), and on the real pipeline at the model level (T-contract-02, 10 answers).
 
@@ -87,7 +88,7 @@ A cached answer (brief rule 7) returns the stored result of the call that made i
 
 **Errors:**
 - `AnswerInputError` (a `ValueError`) with the text `pipeline: <cause>`. The text names the pipeline, because the pipeline is the caller of `check_answer_inputs` (the same method as §2.5). Causes: an empty or blank question; a region that is not `"GB"`, `"NI"` or `None`; an empty version; a version with no `config/<version>.yaml`. It comes before any API call.
-- Each other error (settings §2.1, call log §2.7, an API error) goes to the caller with no change. There is no retry (RULES.md §7, D-new-libraries-06), no `except` that hides an error, and no partial result.
+- Each other error (settings §2.1, call log §2.7, an API error) goes to the caller with no change. There is no retry (RULES.md §7, D-new-libraries-06), no `except` that hides an error, and no partial result. Only `answer_stream()` with a `Retry` retries (`POST /ask/stream`, §2.37); `answer()` and `POST /ask` never do.
 - `ContractError` with the text `contract: <each problem>`. `check_result` and `check_answer_function` raise it; `answer()` does not. The runner calls `check_result` on each result and stops on this error.
 
 **Limits:** the contract does not check that an answer is correct, that a citation supports a claim, or that a source is in `corpus-v1`. The metrics do these checks (milestone 5). The contract check cannot see whether a real `answer()` made an API call before an input error. Only the fake pipeline shows this (T-contract-01). The contract check cannot make a version refuse: it checks only that a refusal has the correct form.
@@ -659,21 +660,24 @@ def render_compare_csv(comparison) -> str
 ### 2.25 Local API (`src/ragdemo/app.py`)
 Card RAG 9.1 and 9.4. FastAPI with uvicorn (D-new-app-01). Not an isolated component (D-new-app-03).
 - **Start:** `make app` = `uv run --locked uvicorn ragdemo.app:create --factory --host 127.0.0.1`. uvicorn prints `Uvicorn running on http://127.0.0.1:8000` (the uvicorn default port). The server binds only to `127.0.0.1` (PLAN.md R-15). There is no deploy.
-- **`create(answer=pipeline.answer)`:** makes the app around one `answer` function (§2.2). The tests give the fake pipeline (`tests/fake_pipeline.py`).
+- **`create(answer=None, stream=None)`:** makes the app around one `answer` function (§2.2) and one `stream` function (§2.37). With no function: `pipeline.answer` for `/ask` (no retry, as the eval) and `pipeline.answer_stream` with `Retry.load()` for `/ask/stream` (§2.37, D-new-app-07). The tests give the fake pipeline (`tests/fake_pipeline.py`, `tests/test_stream.py`).
 - **`POST /ask`:** body `{"question": str, "region": "GB" | "NI" | null, "version": str}`. `region` and `version` are optional (defaults `null` and `"fixed"`). The result is exactly the `answer()` result (7 keys), checked with `check_result` (D-new-app-04). The question goes as JSON, never through a shell.
+- **`POST /ask/stream`** (card RAG 9.5): the same body as `/ask`. The reply is `application/x-ndjson`: one JSON event on each line (§2.37). The page uses this route.
 - **`GET /pages`:** `{<page url>: {"title", "region"}}` for each row of `data/manifest.csv`. The page uses it for the title and the region badge of a source card.
 - **`GET /health`:** `{"status": "ok"}`. **`GET /`:** the page `app/index.html` (§2.26).
-- **Errors** (the body is `{"detail": <text>}`; there is no retry):
+- **Errors** (the body is `{"detail": <text>}`). `/ask` has no retry. The API calls of `/ask/stream` retry before the error (§2.37):
   - HTTP 422: an `AnswerInputError` (its text `pipeline: …`), or a body that does not agree with the request model (FastAPI gives a list of the problems).
   - HTTP 502: `SettingsError`, `CostsError`, `EmbedError`, `GenerateError`, `ContractError` or `AppError` (`app: data/manifest.csv: file not found`, from `GET /pages`) with its text (`<module>: <cause>`); an `openai.APIError` or an `anthropic.APIError` (for example a timeout after `api_timeout_seconds` or no connection) as `<sdk>: <error class>: <cause>` (D-new-app-05).
   - HTTP 500: each other error. uvicorn logs its traceback.
+  - `/ask/stream`: an error before the first event gives the status above. A stream with no event gives HTTP 502 `app: the answer stream gave no event`. An error after the first event is the last line `{"type": "error", "detail": <text>}` (the status is already 200, §2.37).
 - **Limits:** each `/ask` call builds the pipeline again (§2.16), so `latency_ms` includes the load of the index. There is no cache in the app. Each `/ask` call costs money (§2.7). One uvicorn process; a second question waits in the thread pool of FastAPI.
 
 ### 2.26 Ask page (`app/index.html`)
 Cards RAG 9.2 and 9.3. One static HTML file with plain JavaScript and no build step (D-new-app-02). It loads no file from an other site.
-- **Form:** the question, the region (Not stated, GB, NI) and the version (Fixed, Baseline, or both side by side). "Both" sends two `/ask` calls at the same time and shows the results in two columns.
+- **Form:** the question, the region (Not stated, GB, NI) and the version (Fixed, Baseline, or both side by side). "Both" sends two `/ask/stream` calls at the same time and shows the results in two columns.
 - **Answer column:** the version name; the answer text, with each `[n]` as a link to source card n (an `[n]` with no source card n stays text); a small line `$<cost_usd> · <latency_ms> ms · <tokens> tokens`; the numbered source cards: the region badge as text (`GB` or `NI`), the page title, the passage and a link: "Open the section" (the `section` URL) or "Open the page" (the `url`, when `section` is empty).
 - **Page of a source:** the `/pages` entry of the source `url`, else the entry whose URL and `/` start the source `url` (a GOV.UK guide part; the page match rule of §2.17). A source on no page shows its URL in place of the title, with no badge.
+- **Stream** (card RAG 9.5, §2.37): the page asks `POST /ask/stream` for each version and reads the lines as they come. "Finding the sources…" until the `sources` event; then the source cards and "Thinking… The model thinks before it writes, so the first words take a few seconds." until the first `text` event; then the text as it comes (citations as plain text); at the `result` event, the full answer column below. An `error` event, or a stream that breaks (`The answer stream stopped: <cause>`; the page then cancels the reader), replaces the answer with the error state and keeps the source cards. A stream that ends with no `result` or `error` shows "The answer stream stopped before the result."
 - **States:** loading (the button is disabled and shows "Answering…"); not covered (`refused` true: the answer text in its own colour and border); error (`HTTP <status>: <detail>`, "API not reachable" when the request fails, or "The page cannot show this result: <cause>"). When `GET /pages` fails, the page shows the error and the form does not ask. The page has no timeout of its own (D-new-app-05).
 - **Footer:** exactly "Contains public sector information licensed under the Open Government Licence v3.0." (PLAN.md R-11). No logo and no image (PLAN.md §7).
 - **Limits:** the baseline prompt does not ask for `[n]` citations, so a baseline answer has no citation links. The version "fixed" has the baseline code until milestone 7, so the two columns show two answers of the same pipeline until then.
@@ -777,6 +781,29 @@ Card RAG 7.9, D-new-fixedv1-12. fix7 = fix5-top8 + this.
 - **Selection:** `prompt: grounded-v3` (§5.5); `pipeline.GENERATORS` gives `GroundedV3Generator`.
 - **Class:** `GroundedV3Generator` is `GroundedGenerator` (§2.34) with the prompt file `prompts/grounded-v3.txt`; request, reply, markers and errors as in §2.34.
 - **Prompt:** each line of `prompts/grounded-v2.txt` (§2.35), plus one rule after the rule on conditions: each option, step to take first, time limit and document that the sources give for the question; not only the first rule; no fact that the question does not need (`eval/ablation.md` §2.8, the partial answers).
+
+### 2.37 Streaming and retries of the app (`src/ragdemo/pipeline.py`, `src/ragdemo/generate/`, `src/ragdemo/retry.py`, `src/ragdemo/app.py`, `config/app.yaml`)
+Card RAG 9.5. PLAN.md R-17. D-new-app-07, D-new-app-08, D-new-app-09. Only the app uses this section: `answer()` (§2.2), the eval, the score and the command line do not change, and they keep 0 retries (RULES.md §7).
+- **`answer_stream(question, asker_region=None, version="fixed", retry=None)`:** the same input check as `answer()` (`AnswerInputError` at once, before the first event and before any build), the same `build(version)`, retrieval and request as `answer()`. It returns an iterator of events:
+  1. `{"type": "sources", "sources": [...]}` after the retrieval: the `sources` of §2.2.
+  2. `{"type": "text", "text": <piece>}` for each new piece of the answer text, in order. The baseline gives the text pieces of the reply. The grounded prompts (§2.34 to §2.36) give the new text of the JSON key `answer` (`AnswerText`). The pieces of the thinking are not sent.
+  3. `{"type": "result", "result": <the 7 keys of §2.2>}`: the result of `answer()` for the same reply. `latency_ms` is the time from after the input check to this event. The joined text pieces are the `answer` before the white space at the start and the end is removed.
+- **Request:** `stream` of `BaselineGenerator` and `GroundedGenerator` sends the arguments of `generate` (`BaselineGenerator.arguments`) plus `stream=True` (T-stream-02). From the raw events of the SDK it reads `message_start` (input tokens), `content_block_delta` with `text_delta` (the text), and `message_delta` (the stop reason and the output tokens). At the end it writes one call log line (§2.7) and does the checks of `generate`: a stop that is not `end_turn`, and each reply error of §2.34, raise the same `GenerateError` after the log line. The SDK stream is a context manager, so it is closed after an error and at the end. When the client stops reading, Starlette stops the iteration, but the stream is closed only when Python collects the generator.
+- **`AnswerText`:** the text of the JSON string `answer` before the full reply is there. It finds `"answer":"`, decodes the escapes that are complete, keeps back an escape that is not complete (`\` or `\u` with fewer than 4 digits) and the first half of a surrogate pair, and stops at the closing quote. A wrong escape raises `GenerateError` (`generate: the streamed reply has a wrong escape (…)`). It does not check the rest of the reply: `GroundedGenerator.reply` checks the full reply at the end.
+- **Retries** (RULES.md §7, exception for the app, owner, 2026-12-06; D-new-app-08): `Retry.load()` reads `config/app.yaml` (§5.6) and logs each parameter. `build(version, retry)` wraps the OpenAI client of the embedder and the Anthropic client of the generator (and so of the reranker) with `retry.wrap`. Each `messages.create` and `embeddings.create` then goes through `Retry.call`:
+  - retried: a connection error (`APIConnectionError` that is not a timeout), HTTP 429 and HTTP 5xx (also 529 "overloaded") of the `anthropic` and `openai` SDKs;
+  - not retried: a timeout (`APITimeoutError`, after `api_timeout_seconds`; owner: a retry after 120 s makes the wait too long), each other HTTP status, and each error that is not an SDK error;
+  - the wait is `app_retry_wait_seconds` before the first retry and doubles after each retry (1 s, then 2 s); the `retry-after` header is not used;
+  - each retry writes one WARNING line (logger `ragdemo.retry`): `retry: <sdk> <resource>: try <n> of <m> failed (<error class>: <cause>); next try in <s> s`;
+  - after `app_max_retries` retries, the error of the last try goes to the caller with no change.
+  A streamed request is retried only until the SDK returns the stream (the HTTP status of the reply). An error in the middle of a stream is not retried: the text was already sent.
+- **HTTP:** `POST /ask/stream` (§2.25) calls the stream function and gets the first event before the response starts, so an input error gives HTTP 422 and a settings, index, embedding or SDK error before the first event gives HTTP 502, as `/ask`. Then each event is one JSON line (`application/x-ndjson`, UTF-8, `ensure_ascii=False`). The `result` event is checked with `check_result` before it is sent. An error after the first event cannot change the status (200): the app logs it with its traceback (logger `ragdemo.app`) and sends `{"type": "error", "detail": <text>}` as the last line; the text is `<module>: <cause>`, or `<sdk>: <error class>: <cause>` for an SDK error (D-new-app-05), or `app: <error class>: <cause>` for each other error.
+- **Errors:** those of §2.2 and §2.34, at the same steps. A failed stream has no partial result: the page shows the error.
+- **Limits:**
+  - The answer model thinks before it writes (`answer_effort: medium`, about 80% of the output tokens, `eval/ablation.md` §2.5), and the thinking is not sent. So the sources show after the retrieval (about 0.3 s with a new question), but the first words of the answer show only after the thinking. T-stream-06 measures both times; `docs/production.md` gives them. Result 2026-12-06: sources 27 ms, first text 4,511 ms, result 4,860 ms (one GB question, `fixed`).
+  - An error in the middle of a stream adds no line to the call log: the SDK gives the output tokens only at the end, so a stopped answer call can cost money that `make costs` does not show.
+  - A retried call that failed costs no tokens for an HTTP 429 or 5xx reply [unknown for a connection error that stopped after the request was sent].
+  - `config/app.yaml` is in `config/`, so the input check of §2.2 accepts the version name `app`, and `load("app")` then stops with a `SettingsError` (the same as `eval`, `ingest`, `prices` and `questions`).
 
 ## 3. Data formats
 
@@ -922,6 +949,15 @@ The 8 fix keys of §5 (`chunker` to `prompt`) default to their baseline value ("
 | fix6 | `answer_effort` | `low` | Card RAG 7.7, D-new-fixedv1-09: less thinking for a lower latency (the answer call is 99.6% of the latency, `eval/ablation.md` §2.5). A model setting, not a RAG fix. Dropped: a reply error in run 1, about 1 s faster (D-new-fixedv1-11, `eval/ablation.md` §2.7). |
 | fix7 | `prompt` | `grounded-v3` | Card RAG 7.9, D-new-fixedv1-12: fix5-top8 with the rule for complete answers (§2.36). |
 | fixed | all keys | the values of `fix7` | D-new-fixedv1-13: selected by the keep rule of D-new-fixedv1-12 on 3 dev runs of 35 questions (`eval/ablation.md` §2.9). Frozen at tag `fixed-v1` (`1c6ed61`) for card RAG 8.1. |
+
+### 5.6 App parameters (`config/app.yaml`)
+
+Card RAG 9.5. Only the app reads this file (§2.37). The versions, the eval and the command line keep `api_max_retries` 0 (§5).
+
+| Name | Value | Reason |
+|---|---|---|
+| `app_max_retries` | 2 | RULES.md §7 (exception for the app, owner, 2026-12-06): an HTTP 429 or 5xx (529 "overloaded") usually ends within a few seconds; a third failure goes to the page. The config accepts 0 to 5. |
+| `app_retry_wait_seconds` | 1.0 | The wait before the first retry; it doubles (1 s, 2 s), so 2 retries add at most 3 s of waiting. The config accepts more than 0 and up to 10. |
 
 ## 6. Commands (`tools/check.py` and `make` targets)
 `install`, `test`, `lint`, `ingest` (fetch, then parse, then manifest), `chunk VERSION=` (§2.11), `index VERSION=`, `ask`, `validate-questions SETS= COMPLETE=` (§2.8), `spot-check` (§2.9), `check-frozen` (§2.10), `run VERSION= SET=`, `score VERSION= SET=` (§2.18), `eval VERSION= SET=`, `compare A= B= SET=`, `costs`, `app`.

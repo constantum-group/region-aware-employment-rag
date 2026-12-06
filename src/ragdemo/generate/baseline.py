@@ -7,7 +7,7 @@ The contract is in ARCHITECTURE.md §2.15. The prompt is `prompts/baseline.txt`.
 from __future__ import annotations
 
 import time
-from collections.abc import Sequence
+from collections.abc import Iterator, Sequence
 from pathlib import Path
 from typing import Any, ClassVar, NamedTuple
 
@@ -88,34 +88,98 @@ class BaselineGenerator:
             raise GenerateError("generate: the answer has no text")
         return Generated(text, [call])
 
+    def stream(self, question: str, chunks: Sequence[str]) -> Iterator[str | Generated]:
+        """The answer of `generate`, streamed for the app (ARCHITECTURE.md §2.37):
+        each piece of the answer text as it comes, then the `Generated` of the
+        full answer. The same request as `generate`, with `stream=True`."""
+        for item in self.stream_request(
+            question, chunks, {"effort": self.config.answer_effort}
+        ):
+            if isinstance(item, str):
+                yield item
+                continue
+            text, call = item
+            if not text:
+                raise GenerateError("generate: the answer has no text")
+            yield Generated(text, [call])
+
+    def arguments(
+        self, question: str, chunks: Sequence[str], output: dict[str, Any]
+    ) -> dict[str, Any]:
+        """The arguments of `messages.create` for one answer: the prompt of this
+        generator and `output` as `output_config`."""
+        return {
+            "model": self.config.answer_model,
+            "max_tokens": self.config.answer_max_tokens,
+            "system": self.prompt.system,
+            "messages": [
+                {"role": "user", "content": self.prompt.message(question, chunks)}
+            ],
+            "output_config": output,
+        }
+
     def request(
         self, question: str, chunks: Sequence[str], output: dict[str, Any]
     ) -> tuple[Any, Call]:
         """One request with the prompt of this generator and `output` as
         `output_config`, logged in the call log. A stop that is not `end_turn`
         raises `GenerateError` after the log line."""
-        model = self.config.answer_model
         start = time.perf_counter()
         response = self.client.messages.create(
-            model=model,
-            max_tokens=self.config.answer_max_tokens,
-            system=self.prompt.system,
-            messages=[
-                {"role": "user", "content": self.prompt.message(question, chunks)}
-            ],
-            output_config=output,
+            **self.arguments(question, chunks, output)
         )
-        latency = round((time.perf_counter() - start) * 1000)
         usage = response.usage
-        call = self.call_log.record(
-            "answer", model, usage.input_tokens, usage.output_tokens, latency
+        call = self.finish_call(
+            start, usage.input_tokens, usage.output_tokens, response.stop_reason
         )
-        if response.stop_reason != "end_turn":
+        return response, call
+
+    def stream_request(
+        self, question: str, chunks: Sequence[str], output: dict[str, Any]
+    ) -> Iterator[str | tuple[str, Call]]:
+        """The request of `request`, streamed: each piece of the reply text (a
+        thinking piece is not used), then the full reply text, with the white space
+        at the start and the end removed, and its call log line. A stop that is not
+        `end_turn` raises `GenerateError` after the log line. An error in the
+        middle of the stream adds no log line (the SDK gives no token count)."""
+        start = time.perf_counter()
+        parts: list[str] = []
+        input_tokens = output_tokens = 0
+        stop_reason = None
+        with self.client.messages.create(
+            **self.arguments(question, chunks, output), stream=True
+        ) as events:
+            for event in events:
+                if event.type == "message_start":
+                    input_tokens = event.message.usage.input_tokens
+                elif (
+                    event.type == "content_block_delta"
+                    and event.delta.type == "text_delta"
+                ):
+                    parts.append(event.delta.text)
+                    yield event.delta.text
+                elif event.type == "message_delta":
+                    stop_reason = event.delta.stop_reason
+                    output_tokens = event.usage.output_tokens
+        call = self.finish_call(start, input_tokens, output_tokens, stop_reason)
+        yield "".join(parts).strip(), call
+
+    def finish_call(
+        self, start: float, input_tokens: int, output_tokens: int, stop_reason: Any
+    ) -> Call:
+        """The call log line of one answer call that started at `start`. A stop
+        that is not `end_turn` raises `GenerateError` after the line."""
+        model = self.config.answer_model
+        latency = round((time.perf_counter() - start) * 1000)
+        call = self.call_log.record(
+            "answer", model, input_tokens, output_tokens, latency
+        )
+        if stop_reason != "end_turn":
             raise GenerateError(
-                f"generate: the answer stopped with {response.stop_reason!r}, "
+                f"generate: the answer stopped with {stop_reason!r}, "
                 f"not 'end_turn' (answer_max_tokens={self.config.answer_max_tokens})"
             )
-        return response, call
+        return call
 
     @staticmethod
     def text_of(response: Any) -> str:
