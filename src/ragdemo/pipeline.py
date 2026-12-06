@@ -11,7 +11,11 @@ from typing import Any
 from ragdemo.contract import DEFAULT_VERSION, REFUSAL_TEXT, check_answer_inputs
 from ragdemo.costs import Call, CallLog, Prices
 from ragdemo.generate.baseline import BaselineGenerator
-from ragdemo.generate.grounded import GroundedGenerator, GroundedV2Generator
+from ragdemo.generate.grounded import (
+    GroundedGenerator,
+    GroundedV2Generator,
+    GroundedV3Generator,
+)
 from ragdemo.index.chunk import Chunk
 from ragdemo.index.embed import Embedder, Hit, VectorIndex
 from ragdemo.ingest.raw import Region
@@ -97,12 +101,13 @@ GENERATORS: dict[str, type[BaselineGenerator]] = {
     "baseline": BaselineGenerator,
     "grounded": GroundedGenerator,
     "grounded-v2": GroundedV2Generator,
+    "grounded-v3": GroundedV3Generator,
 }
 
 
 def generator_type(config: PipelineConfig) -> type[BaselineGenerator]:
     """The generator of the prompt of the config: the baseline prompt (§2.15), the
-    grounded prompt of fix4 (§2.34) or the grounded prompt of fix5 (§2.35)."""
+    grounded prompt of fix4 (§2.34), of fix5 (§2.35) or of fix7 (§2.36)."""
     return GENERATORS[config.prompt]
 
 

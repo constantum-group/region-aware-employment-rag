@@ -358,3 +358,12 @@ def test_fix6_is_fix5_top8_with_low_effort():
     assert {key: value for key, value in fix6.items() if top8[key] != value} == {
         "answer_effort": "low"
     }
+
+
+def test_fix7_is_fix5_top8_with_grounded_v3():
+    """T-fix7-01: card RAG 7.9, D-new-fixedv1-12: fix7 differs from fix5-top8 only in prompt "grounded-v3"."""
+    top8 = load_config("fix5-top8").model_dump()
+    fix7 = load_config("fix7").model_dump()
+    assert {key: value for key, value in fix7.items() if top8[key] != value} == {
+        "prompt": "grounded-v3"
+    }

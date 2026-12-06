@@ -457,6 +457,15 @@ IDs: "D-new-<feature>-NN". The ID is permanent; there is no renumbering (owner, 
 - Weak points: one run of 14 calls; the gain and the error rate are not measured well.
 - Test that can show it is wrong: none planned; the app latency is card RAG 9.5 (streaming).
 
+### D-new-fixedv1-12: The quality step of plan C: `fix7` = `fix5-top8` with a prompt rule for complete answers (`grounded-v3`)
+- Status: ACCEPTED 2026-12-06, decided by the agent under the owner's plan C (D-new-fixedv1-09, card RAG 7.9).
+- Facts: on the 35 dev questions, `fix5-top8` has 16 partial and 4 wrong answers in 84 (3 runs); most partial answers leave out a second option, a document or a first step of the gold answer (`d-trap-02`, `d-trap-06`, `d-trap-03`, `d-single-05`); the one false refusal (`d-single-07`) is a retrieval miss [run, `eval/ablation.md` §2.8, 2026-12-06].
+- Decision: `prompts/grounded-v3.txt` = `prompts/grounded-v2.txt` + one rule after the rule on conditions: give each option, step to take first, time limit and document that the sources give for the question; do not stop after the first rule; add no fact that the question does not need. `config/fix7.yaml` = `fix5-top8` with `prompt: grounded-v3`. 3 dev runs on the 35 questions.
+- Keep rule (written before the runs): `fixed` = `fix7` if its mean correct score is higher than that of `fix5-top8` (0.857) by 2 points or more (0.071), or its mean faithfulness is higher than the highest `fix5-top8` run (0.861), and no target of `eval/ablation.md` §2.6 is worse on dev than for `fix5-top8` (correct refusals 7/7, wrong region, latency p95 under 10 s, cost). Else `fixed` stays `fix5-top8`.
+- Options: (a) this rule (general, from the kind of the partial answers); (b) query rewriting for the retrieval miss of `d-single-07`: one more model call for each question (latency) for one question; (c) no quality step: `fix5-top8` already reaches the faithfulness target on dev.
+- Weak points: the rule comes from the dev answers, and the same 35 questions measure it; longer answers can have more unsupported claims (faithfulness) and a higher latency.
+- Test that can show it is wrong: T-fix7-03 (the 3 dev runs) against the keep rule.
+
 ## Easy to reverse
 - D-new-setup-08: `make` is the command entry point. `check.sh` (from the CI setup) calls the `make` targets. Replaced 2026-11-28 by D-new-ci-09.
 - D-new-setup-09: Fact labels are [verified], [reported], [run], [unknown], with a source and a date.

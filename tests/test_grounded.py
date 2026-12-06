@@ -8,7 +8,11 @@ from ragdemo.costs import CallLog, Prices
 from ragdemo.eval.citations import parse_citations
 from ragdemo.files import REPO_ROOT
 from ragdemo.generate.baseline import GenerateError
-from ragdemo.generate.grounded import GroundedGenerator, GroundedV2Generator
+from ragdemo.generate.grounded import (
+    GroundedGenerator,
+    GroundedV2Generator,
+    GroundedV3Generator,
+)
 from ragdemo.settings import load_config
 
 CHUNKS = [
@@ -171,3 +175,24 @@ def test_grounded_v2_prompt(call_log):
             load_config("fix5"),
             call_log,
         ).generate("How long is my break?", CHUNKS)
+
+
+def test_grounded_v3_prompt(call_log):
+    """T-fixedv1-05: D-new-fixedv1-12 and eval/ablation.md §2.8: the prompt of fix7 ("grounded-v3") has each line of prompts/grounded-v2.txt in the same order, plus one rule for complete answers after the rule on conditions; the request and the reply check are those of fix4."""
+    v2 = (REPO_ROOT / "prompts" / "grounded-v2.txt").read_text("utf-8").splitlines()
+    v3 = (REPO_ROOT / "prompts" / "grounded-v3.txt").read_text("utf-8").splitlines()
+    added = [line for line in v3 if line not in v2]
+    assert [line for line in v3 if line in v2] == v2
+    assert len(added) == 1
+    assert added[0].startswith("- Give each part of the answer that the sources give")
+    assert v3[v3.index(added[0]) - 1].startswith("- When a source gives a condition")
+    client = FakeAnthropic(structured=lambda request: reply("Twenty minutes [2]."))
+    generated = GroundedV3Generator(client, load_config("fix7"), call_log).generate(
+        "How long is my break?", CHUNKS
+    )
+    content = client.requests[0]["messages"][0]["content"]
+    assert "Do not stop after the first rule" in content and REFUSAL_TEXT in content
+    assert client.requests[0]["output_config"]["format"]["schema"] == (
+        GroundedGenerator.SCHEMA
+    )
+    assert generated.markers == (2,)
