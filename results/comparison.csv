@@ -1,0 +1,67 @@
+metric,group,a_value,b_value,delta,a_text,b_text
+questions,overall,40,40,0,40,40
+questions,single,15,15,0,15,15
+questions,trap,10,10,0,10,10
+questions,multi,8,8,0,8,8
+questions,unanswerable,7,7,0,7,7
+hit_page,overall,0.9696969696969697,1.0,0.030303030303030276,0.970 (32/33),1.000 (33/33)
+hit_page,single,1.0,1.0,0.0,1.000 (15/15),1.000 (15/15)
+hit_page,trap,1.0,1.0,0.0,1.000 (10/10),1.000 (10/10)
+hit_page,multi,0.875,1.0,0.125,0.875 (7/8),1.000 (8/8)
+hit_section,overall,0.9696969696969697,0.9393939393939394,-0.030303030303030276,0.970 (32/33),0.939 (31/33)
+hit_section,single,1.0,0.8666666666666667,-0.1333333333333333,1.000 (15/15),0.867 (13/15)
+hit_section,trap,1.0,1.0,0.0,1.000 (10/10),1.000 (10/10)
+hit_section,multi,0.875,1.0,0.125,0.875 (7/8),1.000 (8/8)
+all_sections,overall,0.875,0.875,0.0,0.875 (7/8),0.875 (7/8)
+all_sections,multi,0.875,0.875,0.0,0.875 (7/8),0.875 (7/8)
+correctness,overall,0.7121212121212122,0.8333333333333334,0.12121212121212122,0.712 (33),0.833 (33)
+correctness,single,0.9666666666666667,0.8333333333333334,-0.1333333333333333,0.967 (15),0.833 (15)
+correctness,trap,0.35,0.85,0.5,0.350 (10),0.850 (10)
+correctness,multi,0.6875,0.8125,0.125,0.688 (8),0.812 (8)
+correctness_labels,overall,,,,21 / 5 / 7,25 / 5 / 3
+correctness_labels,single,,,,14 / 1 / 0,12 / 1 / 2
+correctness_labels,trap,,,,3 / 1 / 6,8 / 1 / 1
+correctness_labels,multi,,,,4 / 3 / 1,5 / 3 / 0
+refusal_correct,overall,0.0,1.0,1.0,0.000 (0/7),1.000 (7/7)
+refusal_correct,unanswerable,0.0,1.0,1.0,0.000 (0/7),1.000 (7/7)
+refusal_labels_unanswerable,overall,,,,0 / 4 / 3,7 / 0 / 0
+refusal_labels_unanswerable,unanswerable,,,,0 / 4 / 3,7 / 0 / 0
+refusal_false,overall,0.0,0.06060606060606061,0.06060606060606061,0.000 (0/33),0.061 (2/33)
+refusal_false,single,0.0,0.06666666666666667,0.06666666666666667,0.000 (0/15),0.067 (1/15)
+refusal_false,trap,0.0,0.1,0.1,0.000 (0/10),0.100 (1/10)
+refusal_false,multi,0.0,0.0,0.0,0.000 (0/8),0.000 (0/8)
+wrong_region,overall,0.5,0.0,-0.5,0.500 (5/10),0.000 (0/10)
+wrong_region,trap,0.5,0.0,-0.5,0.500 (5/10),0.000 (0/10)
+other_region_sources,overall,1.7,0.0,-1.7,1.700 (10),0.000 (10)
+other_region_sources,trap,1.7,0.0,-1.7,1.700 (10),0.000 (10)
+faithfulness,overall,0.7207413023073446,0.7994725392452665,0.07873123693792194,0.721 (33),0.799 (33)
+faithfulness,single,0.7723296099611888,0.809404761904762,0.03707515194357314,0.772 (15),0.809 (15)
+faithfulness,trap,0.6528210745393236,0.8038492063492063,0.15102813180988273,0.653 (10),0.804 (10)
+faithfulness,multi,0.7089135101664127,0.7753787878787879,0.0664652777123752,0.709 (8),0.775 (8)
+faithfulness_no_value,overall,,,,0,0
+faithfulness_no_value,single,,,,0,0
+faithfulness_no_value,trap,,,,0,0
+faithfulness_no_value,multi,,,,0,0
+cited_answers,overall,0.0,0.9696969696969697,0.9696969696969697,0.000 (0/33),0.970 (32/33)
+cited_answers,single,0.0,0.9333333333333333,0.9333333333333333,0.000 (0/15),0.933 (14/15)
+cited_answers,trap,0.0,1.0,1.0,0.000 (0/10),1.000 (10/10)
+cited_answers,multi,0.0,1.0,1.0,0.000 (0/8),1.000 (8/8)
+supported_citations,overall,,0.7982456140350878,,none judged,0.798 (182/228)
+supported_citations,single,,0.8571428571428571,,none judged,0.857 (54/63)
+supported_citations,trap,,0.8441558441558441,,none judged,0.844 (65/77)
+supported_citations,multi,,0.7159090909090909,,none judged,0.716 (63/88)
+cost_mean,overall,0.0008774705,0.0008083625,-6.910800000000002e-05,$0.000877,$0.000808
+cost_mean,single,0.000713588,0.0007361333333333333,2.2545333333333275e-05,$0.000714,$0.000736
+cost_mean,trap,0.0010200019999999999,0.00095087,-6.913199999999985e-05,$0.001020,$0.000951
+cost_mean,multi,0.0010167825,0.001164625,0.00014784249999999998,$0.001017,$0.001165
+cost_mean,unanswerable,0.000865817142857143,0.0003524,-0.000513417142857143,$0.000866,$0.000352
+latency_p50,overall,4721,5258,537,4721,5258
+latency_p50,single,2898,4702,1804,2898,4702
+latency_p50,trap,5462,6142,680,5462,6142
+latency_p50,multi,4721,8499,3778,4721,8499
+latency_p50,unanswerable,6662,1328,-5334,6662,1328
+latency_p95,overall,7878,9489,1611,7878,9489
+latency_p95,single,4990,6748,1758,4990,6748
+latency_p95,trap,10463,9046,-1417,10463,9046
+latency_p95,multi,9071,10107,1036,9071,10107
+latency_p95,unanswerable,7474,2168,-5306,7474,2168

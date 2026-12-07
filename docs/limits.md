@@ -2,14 +2,14 @@
 
 Card RAG 8.2. These limits apply to each number in `results/comparison.md`, in the README and in the video.
 
-Status: draft of 2026-12-05. Section 2 needs the test run of `fixed` (card RAG 8.1). The baseline test run (card RAG 6.2) is done. It gets each failure of the `fixed` test run, with its cause, after `make compare A=baseline B=fixed SET=test`.
+Status: 2026-12-07. Both test runs are done (`baseline`: card RAG 6.2; `fixed`: card RAG 8.1), and `results/comparison.md` is written (card RAG 8.2).
 
 ## 1. Limits of the measurement
 
 | Limit | What it means for a number | Source |
 | ----- | -------------------------- | ------ |
 | Small test set | The test set has 40 questions: 15 single, 10 trap, 8 multi and 7 unanswerable. In the trap group, one question changes a rate by 10 percentage points. A small difference is not a clear result. | `questions/test.jsonl` [run, count of the `kind` field, 2026-12-05], PLAN.md R-07 |
-| Small dev set | The fixes were selected on 15 dev questions. One question changes a dev rate by about 7 percentage points. | `eval/ablation.md` §4 |
+| Small dev set | The first fixes were selected on 15 dev questions, where one question changes a rate by about 7 percentage points. `fixed` was selected on 35 dev questions (about 3 percentage points for each question). | `eval/ablation.md` §4, §2.8, §2.9 |
 | Our own questions | The team wrote the questions and the gold answers. Another team can write questions that are more difficult or easier. The questions are public, so each reader can examine them. | `questions/` |
 | The test set runs two times only | The test set runs one time for `baseline` and one time for `fixed` (R-08). No test result changes the pipeline. The test numbers have no second run, so their spread is not measured. | PLAN.md R-08, `eval/frozen.sha256` |
 | Run-to-run spread | Three dev runs of the same baseline config with the same retrieval gave correctness 0.750, 0.667 and 0.833 (by the judge). A difference of this size can come from the model, not from a fix. The `fixed` version also runs 3 times on dev; `eval/ablation.md` gives both spreads (D-new-fixedv1-02). | `eval/error-analysis.md` §6, `eval/ablation.md` §2, `results/baseline/dev/superseded/` |
@@ -20,7 +20,24 @@ Status: draft of 2026-12-05. Section 2 needs the test run of `fixed` (card RAG 8
 
 ## 2. Failures of the `fixed` version on the test set
 
-Not available yet: the `fixed` test run (card RAG 8.1) is not done. After the run, this section lists each test question that failed, with the cause (the categories of `eval/error-analysis.md` §2). The pipeline does not change after this list (R-08).
+The one test run of `fixed` (tag `fixed-v1`, 2026-12-06). A failed answer and its cause follow the method of `eval/error-analysis.md` §2: the cause is the first pipeline step that went wrong (retrieval, the context, the answer model). The labels are the judge labels; no hand label exists for the test set [run, `results/fixed/test/scores.jsonl` and `outputs.jsonl`, 2026-12-07]. The pipeline does not change after this list (R-08).
+
+| Question       | Kind   | Judge label | Cause | Evidence |
+| -------------- | ------ | ----------- | ----- | -------- |
+| `t-single-03`  | single | wrong       | Retrieval: the gold section is not in the top 8 | The answer gives the 52 weeks of Maternity Leave, but says that the sources do not name its two parts (Ordinary and Additional Maternity Leave). Section hit: no. |
+| `t-single-04`  | single | wrong; false refusal | Retrieval: the gold section is not in the top 8 | The answer refuses to give the GB minimum wage rate. Section hit: no. The baseline found the section with its larger chunks. |
+| `t-single-05`  | single | partial     | Answer model: incomplete answer | It gives the 7 days and the 3 months of notice, but not that the worker can cancel the opt-out at any time. The gold section is in the top 8. |
+| `t-trap-04`    | trap   | wrong       | Judge error (probable) | The answer says that the leave "must end within 52 weeks of the baby's birth (or the due date if the baby is early)". This is the text of its cited GOV.UK source [1]. The judge reads it as a contradiction of the gold answer. The baseline also got `wrong` on this question. |
+| `t-trap-06`    | trap   | correct; false refusal | Judge disagreement | The correctness judge gives `correct`; the refusal judge gives `refused`. The answer says that the NI sources give no legal right to a week of carer's leave, which is the gold answer. |
+| `t-trap-07`    | trap   | partial     | Answer model: incomplete answer | It gives the 26 weeks of NI flexible working, but not the rule of one request in 12 months. |
+| `t-multi-04`   | multi  | partial     | Answer model: incomplete answer | It leaves out that no evidence of the care needs is necessary. |
+| `t-multi-07`   | multi  | partial     | Answer model: incomplete answer | It leaves out that the employer confirms the leave and its end date within 28 days. |
+| `t-multi-08`   | multi  | partial     | Answer model: incomplete answer | It leaves out that the care must be shared from the birth of the child. |
+
+- Each unanswerable question is refused (7/7), and no trap answer gives the rule of the wrong region (0/10).
+- Incomplete answers are the largest cause (5 of 9). `fix7` added a rule for complete answers (`eval/ablation.md` §2.9); it did not remove this cause.
+- The 2 retrieval misses come from the small section chunks of `fix1` (mean 149 tokens).
+- 2 of the 9 failures are probably judge errors (`t-trap-04`, `t-trap-06`). Their labels stay in the numbers, because the targets use the judge labels and no test label changes after the run. A hand check of the test answers was not done.
 
 ## 3. Limits of the assistant
 
