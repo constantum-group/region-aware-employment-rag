@@ -1,0 +1,101 @@
+metric,group,value,part,whole,text
+questions,overall,34,,34,34
+questions,single,12,,12,12
+questions,trap,8,,8,8
+questions,multi,7,,7,7
+questions,unanswerable,7,,7,7
+hit_page,overall,1.0,27,27,1.000 (27/27)
+hit_page,single,1.0,12,12,1.000 (12/12)
+hit_page,trap,1.0,8,8,1.000 (8/8)
+hit_page,multi,1.0,7,7,1.000 (7/7)
+hit_page,unanswerable,,,,—
+hit_section,overall,0.9629629629629629,26,27,0.963 (26/27)
+hit_section,single,0.9166666666666666,11,12,0.917 (11/12)
+hit_section,trap,1.0,8,8,1.000 (8/8)
+hit_section,multi,1.0,7,7,1.000 (7/7)
+hit_section,unanswerable,,,,—
+all_sections,overall,1.0,7,7,1.000 (7/7)
+all_sections,single,,,,—
+all_sections,trap,,,,—
+all_sections,multi,1.0,7,7,1.000 (7/7)
+all_sections,unanswerable,,,,—
+correctness,overall,0.8888888888888888,24.0,27,0.889 (27)
+correctness,single,0.875,10.5,12,0.875 (12)
+correctness,trap,0.875,7.0,8,0.875 (8)
+correctness,multi,0.9285714285714286,6.5,7,0.929 (7)
+correctness,unanswerable,,,,—
+correctness_labels,overall,,,27,22 / 4 / 1
+correctness_labels,single,,,12,10 / 1 / 1
+correctness_labels,trap,,,8,6 / 2 / 0
+correctness_labels,multi,,,7,6 / 1 / 0
+correctness_labels,unanswerable,,,,—
+refusal_correct,overall,1.0,7,7,1.000 (7/7)
+refusal_correct,single,,,,—
+refusal_correct,trap,,,,—
+refusal_correct,multi,,,,—
+refusal_correct,unanswerable,1.0,7,7,1.000 (7/7)
+refusal_labels_unanswerable,overall,,,7,7 / 0 / 0
+refusal_labels_unanswerable,single,,,,—
+refusal_labels_unanswerable,trap,,,,—
+refusal_labels_unanswerable,multi,,,,—
+refusal_labels_unanswerable,unanswerable,,,7,7 / 0 / 0
+refusal_false,overall,0.037037037037037035,1,27,0.037 (1/27)
+refusal_false,single,0.08333333333333333,1,12,0.083 (1/12)
+refusal_false,trap,0.0,0,8,0.000 (0/8)
+refusal_false,multi,0.0,0,7,0.000 (0/7)
+refusal_false,unanswerable,,,,—
+wrong_region,overall,0.0,0,8,0.000 (0/8)
+wrong_region,single,,,,—
+wrong_region,trap,0.0,0,8,0.000 (0/8)
+wrong_region,multi,,,,—
+wrong_region,unanswerable,,,,—
+other_region_sources,overall,0.0,0,8,0.000 (8)
+other_region_sources,single,,,,—
+other_region_sources,trap,0.0,0,8,0.000 (8)
+other_region_sources,multi,,,,—
+other_region_sources,unanswerable,,,,—
+faithfulness,overall,0.8423414326630699,22.74321868190289,27,0.842 (27)
+faithfulness,single,0.7964947089947091,9.557936507936509,12,0.796 (12)
+faithfulness,trap,0.899210372960373,7.193682983682984,8,0.899 (8)
+faithfulness,multi,0.8559427414690574,5.991599190283401,7,0.856 (7)
+faithfulness,unanswerable,,,,—
+faithfulness_no_value,overall,,,27,0
+faithfulness_no_value,single,,,12,0
+faithfulness_no_value,trap,,,8,0
+faithfulness_no_value,multi,,,7,0
+faithfulness_no_value,unanswerable,,,,—
+cited_answers,overall,0.9629629629629629,26,27,0.963 (26/27)
+cited_answers,single,0.9166666666666666,11,12,0.917 (11/12)
+cited_answers,trap,1.0,8,8,1.000 (8/8)
+cited_answers,multi,1.0,7,7,1.000 (7/7)
+cited_answers,unanswerable,,,,—
+supported_citations,overall,0.8666666666666667,195,225,0.867 (195/225)
+supported_citations,single,0.9230769230769231,72,78,0.923 (72/78)
+supported_citations,trap,0.7647058823529411,65,85,0.765 (65/85)
+supported_citations,multi,0.9354838709677419,58,62,0.935 (58/62)
+supported_citations,unanswerable,,,,—
+cost_mean,overall,0.007785647058823529,0.264712,34,$0.007786
+cost_mean,single,0.007334500000000001,0.08801400000000001,12,$0.007335
+cost_mean,trap,0.009804750000000001,0.07843800000000001,8,$0.009805
+cost_mean,multi,0.008848285714285715,0.061938,7,$0.008848
+cost_mean,unanswerable,0.005188857142857143,0.036322,7,$0.005189
+latency_p50,overall,2805,,34,2805
+latency_p50,single,2670,,12,2670
+latency_p50,trap,3092,,8,3092
+latency_p50,multi,3274,,7,3274
+latency_p50,unanswerable,1384,,7,1384
+latency_p95,overall,4317,,34,4317
+latency_p95,single,3746,,12,3746
+latency_p95,trap,4593,,8,4593
+latency_p95,multi,4221,,7,4221
+latency_p95,unanswerable,1549,,7,1549
+first_text_p50,overall,1132,,34,1132
+first_text_p50,single,1026,,12,1026
+first_text_p50,trap,1142,,8,1142
+first_text_p50,multi,1124,,7,1124
+first_text_p50,unanswerable,1200,,7,1200
+first_text_p95,overall,1427,,34,1427
+first_text_p95,single,1323,,12,1323
+first_text_p95,trap,1548,,8,1548
+first_text_p95,multi,1367,,7,1367
+first_text_p95,unanswerable,1411,,7,1411

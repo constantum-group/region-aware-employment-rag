@@ -26,6 +26,7 @@ BASELINE = {
     "embedding_model": "text-embedding-3-small",
     "answer_model": "claude-haiku-5-5",
     "answer_effort": "medium",
+    "answer_thinking": None,
     "answer_max_tokens": 4096,
     "embedding_batch_size": 100,
     "api_max_retries": 0,
@@ -139,8 +140,12 @@ FIX_KEYS = (
 )
 
 
+# D-new-fixedv2-08: a key that only the configs from fix9 on write out.
+FIX9_KEYS = ("answer_thinking",)
+
+
 def test_fix_keys_default_off(tmp_path, fake_keys, no_env_file):
-    """T-fix1-12: D-new-fixes-05: the baseline config has none of the 8 fix keys (its bytes stay those of the committed runs) and loads them as "off"; each fix config and the frozen fixed config (D-new-fixedv1-07) write out every key of the config."""
+    """T-fix1-12: D-new-fixes-05: the baseline config has none of the 8 fix keys (its bytes stay those of the committed runs) and loads them as "off"; each fix config and the frozen fixed config (D-new-fixedv1-07) write out every key of the config, except `answer_thinking`, which only the configs from fix9 on write out (D-new-fixedv2-08)."""
     text = (REPO_ROOT / "config" / "baseline.yaml").read_text(encoding="utf-8")
     assert not any(line.startswith(FIX_KEYS) for line in text.splitlines())
     config = load("baseline", env_file=no_env_file).config
@@ -151,11 +156,13 @@ def test_fix_keys_default_off(tmp_path, fake_keys, no_env_file):
     )
     assert config.chunk_min_tokens is None and config.fusion_k is None
     assert config.rerank_model is None
+    assert config.answer_thinking is None
     names = set(BASELINE)
     paths = sorted((REPO_ROOT / "config").glob("fix[0-9]*.yaml"))
     for path in [*paths, REPO_ROOT / "config" / "fixed.yaml"]:
         written = set(yaml.safe_load(path.read_text(encoding="utf-8")))
-        assert written == names, path.name
+        expected = names if path.name.startswith("fix9") else names - set(FIX9_KEYS)
+        assert written == expected, path.name
 
 
 def test_fixed_is_fix5_top8():
@@ -367,3 +374,43 @@ def test_fix7_is_fix5_top8_with_grounded_v3():
     assert {key: value for key, value in fix7.items() if top8[key] != value} == {
         "prompt": "grounded-v3"
     }
+
+
+def test_fix9_configs():
+    """T-fix9-01: card RAG 12.5, D-new-fixedv2-01, D-new-fixedv2-07 and D-new-fixedv2-08: fix9a differs from fixed only in prompt "grounded-v4" and answer_thinking "disabled"; fix9b differs from fixed only in prompt "grounded-v4", answer_model "claude-sonnet-5-5" and answer_thinking "between_tools"; both keep answer_effort "medium"."""
+    fixed = load_config("fixed").model_dump()
+    fix9a = load_config("fix9a").model_dump()
+    fix9b = load_config("fix9b").model_dump()
+    assert {key: value for key, value in fix9a.items() if fixed[key] != value} == {
+        "prompt": "grounded-v4",
+        "answer_thinking": "disabled",
+    }
+    assert {key: value for key, value in fix9b.items() if fixed[key] != value} == {
+        "prompt": "grounded-v4",
+        "answer_model": "claude-sonnet-5-5",
+        "answer_thinking": "between_tools",
+    }
+    assert fix9a["answer_effort"] == fix9b["answer_effort"] == "medium"
+
+
+@pytest.mark.parametrize(
+    ("changes", "accepted"),
+    [
+        ({"answer_thinking": "disabled"}, True),
+        ({"answer_thinking": "between_tools", "answer_effort": "high"}, True),
+        ({"answer_thinking": "disabled", "answer_effort": "xhigh"}, False),
+        ({"answer_thinking": "between_tools", "answer_effort": "max"}, False),
+        ({"answer_thinking": "adaptive"}, False),
+        ({"answer_thinking": "none"}, False),
+        ({"answer_thinking": False}, False),
+    ],
+)
+def test_answer_thinking_values(tmp_path, fake_keys, no_env_file, changes, accepted):
+    """T-fix9-02: ARCHITECTURE.md §5 and §2.38, the provider rule [verified, platform.claude.com thinking page, 2026-12-07]: answer_thinking is null, "disabled" or "between_tools"; a value that is not null needs answer_effort "high" or lower; each other value stops with an error that names answer_thinking."""
+    write_config(tmp_path, "baseline", {**BASELINE, **changes})
+    if accepted:
+        config = load("baseline", config_dir=tmp_path, env_file=no_env_file).config
+        assert config.answer_thinking == changes["answer_thinking"]
+        return
+    with pytest.raises(SettingsError, match="answer_thinking"):
+        load("baseline", config_dir=tmp_path, env_file=no_env_file)

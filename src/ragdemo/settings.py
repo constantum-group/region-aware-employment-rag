@@ -3,7 +3,8 @@
 The version name selects the file `config/<version>.yaml`. The API keys come from the
 environment (or a `.env` file). Every problem stops the program with a `SettingsError`
 that names the cause. A missing value is an error, except the 8 fix keys, which
-default to "off" (ARCHITECTURE.md §5.5, D-new-fixes-05).
+default to "off" (ARCHITECTURE.md §5.5, D-new-fixes-05), and `answer_thinking`, which
+defaults to null (no `thinking` field in the request, D-new-fixedv2-08).
 """
 
 from __future__ import annotations
@@ -26,6 +27,11 @@ ENV_FILE = REPO_ROOT / ".env"
 ENV_KEYS = ("OPENAI_API_KEY", "ANTHROPIC_API_KEY")
 
 Effort = Literal["low", "medium", "high", "xhigh", "max"]
+# The thinking settings that turn the thinking off (ARCHITECTURE.md §2.38): "disabled"
+# for Claude Haiku 5.5, "between_tools" (no thinking before the reply) for Claude
+# Sonnet 5.5. The provider accepts both only at effort "high" or lower.
+Thinking = Literal["disabled", "between_tools"]
+THINKING_EFFORTS = ("low", "medium", "high")
 
 
 class SettingsError(Exception):
@@ -50,11 +56,16 @@ class PipelineConfig(BaseModel):
     fusion_k: int | None = Field(default=None, gt=0)
     rerank_model: str | None = Field(default=None, min_length=1)
     rerank_candidates: int | None = Field(default=None, gt=0)
-    prompt: Literal["baseline", "grounded", "grounded-v2", "grounded-v3"] = "baseline"
+    prompt: Literal[
+        "baseline", "grounded", "grounded-v2", "grounded-v3", "grounded-v4"
+    ] = "baseline"
     top_k: int = Field(gt=0)
     embedding_model: str = Field(min_length=1)
     answer_model: str = Field(min_length=1)
     answer_effort: Effort
+    # Null: no `thinking` field (the model default); the configs before fix9 do not
+    # write the key, so they keep their bytes (D-new-fixedv2-08).
+    answer_thinking: Thinking | None = None
     answer_max_tokens: int = Field(gt=0)
     embedding_batch_size: int = Field(gt=0)
     api_max_retries: Literal[0]
@@ -94,6 +105,18 @@ class PipelineConfig(BaseModel):
             )
         if self.fusion_candidates is not None and self.fusion_candidates < self.top_k:
             raise ValueError("fusion_candidates must not be smaller than top_k")
+        return self
+
+    @model_validator(mode="after")
+    def _thinking_off_needs_effort_high_or_lower(self) -> PipelineConfig:
+        if (
+            self.answer_thinking is not None
+            and self.answer_effort not in THINKING_EFFORTS
+        ):
+            raise ValueError(
+                f"answer_thinking {self.answer_thinking!r} needs answer_effort "
+                "'high' or lower"
+            )
         return self
 
     @model_validator(mode="after")

@@ -11,7 +11,7 @@ import functools
 import itertools
 import json
 import logging
-from collections.abc import Callable, Iterator
+from collections.abc import Iterator
 from typing import Any, Literal
 
 import anthropic
@@ -27,6 +27,7 @@ from ragdemo.contract import (
     AnswerInputError,
     AnswerResult,
     ContractError,
+    StreamFunction,
     check_result,
 )
 from ragdemo.costs import CostsError
@@ -39,8 +40,6 @@ from ragdemo.settings import SettingsError
 
 logger = logging.getLogger(__name__)
 
-# answer_stream(question, asker_region, version) -> events (ARCHITECTURE.md §2.37)
-StreamFunction = Callable[[str, str | None, str], Iterator[dict[str, Any]]]
 PIPELINE_ERRORS = (
     SettingsError,
     CostsError,

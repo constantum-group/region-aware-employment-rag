@@ -20,6 +20,8 @@ Status: each version ran on dev on 2026-12-05: `fix4` in card RAG 7.5 (commit `a
 | `fix6`       | `fix5-top8` with `answer_effort: low` (a model setting, not a RAG fix; card RAG 7.7). Dropped (§2.7) | §5.5 |
 | `fix7`       | `fix5-top8` with the grounded prompt `grounded-v3` (+ a rule for complete answers; card RAG 7.9) | §2.36 |
 | `fix8`       | `fixed` with a page cap and a section-title list in the fusion (card RAG 12.4). Tested offline only; no setting passed the selection rule, so it was not built (§2.10) | none |
+| `fix9a`      | `fixed` with `claude-haiku-5-5`, thinking `disabled`, and the reply `{"answer"}` only (`grounded-v4`); first words measured through `answer_stream()` (card RAG 12.5). Dropped (§2.11) | §2.38 |
+| `fix9b`      | `fix9a` with `claude-sonnet-5-5`, thinking `between_tools` (card RAG 12.5). Selected as the candidate for card RAG 12.8 (§2.11, D-new-fixedv2-09) | §2.38 |
 
 ## 2. Results on dev
 
@@ -224,6 +226,33 @@ Each version ran 3 times on the 35 dev questions (28 answerable: 12 single, 9 tr
 - The words of a section title do not help: no dev question that the retrieval misses uses the words of its gold title.
 - The 6 wrong answers of the reference runs: `d-single-07` 3 times (the retrieval miss: a refusal), `d-multi-02` 2 times and `d-trap-01` 1 time (the gold section was in the sources: answer errors). The 7 partial answers are `d-trap-02` and `d-trap-06` in each run and `d-multi-02` once [run, `results/fixed/dev/scores.jsonl` and `superseded/`]. So 1 question of 27 is lost to the retrieval; the other losses come from the answer. The next steps of `fixed-v2` are the answer model and the latency (`fix9a`, `fix9b`, card RAG 12.5).
 - No `config/fix8.yaml` and no `fix8` runs: with no retrieval change, `fix8` = `fixed`.
+
+### 2.11 `fix9a` and `fix9b`: answers with no thinking (card RAG 12.5, D-new-fixedv2-07, D-new-fixedv2-09)
+
+Each version ran 3 times on the 34 dev questions at commit `5811dac` [run, `logs/commands/229-fix9a.txt` (fix9a runs 1 to 3; the score of run 3 stopped on an OpenAI HTTP 504 in a judge call), `logs/commands/230-fix9.txt` (score of fix9a run 3, fix9b runs 1 to 3), `results/fix9a/dev/`, `results/fix9b/dev/` and their `superseded/` folders, 2026-12-07]. The retrieval and the chunks are those of `fixed` (`cmp` of `chunks.jsonl`: same bytes), so each difference comes from the answer call. `fixed` is the reference of §2.10.
+
+| Mean of 3 runs (spread) | `fixed` (§2.10) | `fix9a` (Haiku 5.5, no thinking) | `fix9b` (Sonnet 5.5, no thinking) | Target (D-new-fixedv2-03) |
+| --- | --- | --- | --- | --- |
+| Correct score | 0.883 (0.852 to 0.907) | 0.833 (0.796 to 0.870) | 0.889 (0.870 to 0.907) | 0.90: not met by any |
+| Correct / partial / wrong (sum of 3 runs, 81 answers) | 68 / 7 / 6 | 64 / 7 / 10 | 68 / 8 / 5 | — |
+| Faithfulness | 0.869 (0.851 to 0.886) | 0.764 (0.753 to 0.775) | 0.840 (0.839 to 0.842) | 0.85: met by `fixed` only |
+| Supported citations | 588/697 (0.844) | 452/586 (0.771) | 579/680 (0.851) | — |
+| Correct refusals (judge, 7 unanswerable) | 7/7 in each run | 7/7 in each run | 7/7 in each run | all: met |
+| Refusals with the exact sentence (7 unanswerable) | 7/7 in each run | 5/7 in each run | 7/7 in each run | R-02 |
+| False refusals (27 answerable) | 1 in each run | 1, 1, 0 | 1 in each run | 1 or fewer: met |
+| Wrong-region answers (8 trap) | 1 in 24 | 1 in 24 | 0 in 24 | 0: met by `fix9b` only |
+| Mean cost for each question (USD) | 0.000822 | 0.000382 | 0.007701 | 0.01: met |
+| Full answer p50 / p95 (ms) | 6,194 / 9,676 | 2,089 / 3,048 | 2,703 / 4,097 | p95 4,000: met by `fix9a`; `fix9b` 3,890 to 4,317 |
+| First words p50 / p95 (ms) | not measured (app: 4,500) | 1,286 / 1,437 | 1,139 / 1,433 | p50 1,500: met |
+| Output tokens of the answer call (mean) | about 1,120 | about 251 | about 258 | T-fix9-08: below 500 |
+
+- Speed: with no thinking, the answer call writes about 250 output tokens in place of about 1,120 [run, `logs/commands/230-latency-fix9a.txt`, `230-latency-fix9b.txt`]. The answer call is still 99.1% to 99.4% of the time of a question. The first words come after about 1.1 to 1.3 s; the eval questions have their embedding in the cache, so a new question in the app adds about 0.3 s (§2.5).
+- `fix9a` quality: 4 more wrong answers than `fixed` in 81, and faithfulness lower by about 0.10 (the ranges do not overlap). The answers that went wrong are reasoning errors on the facts of the asker (`d-trap-05`: the 1994 rule applied, then not applied, to a 1996 start; `d-trap-01`: "Yes, your employer can make you" for a protected long-standing shop worker) and rules without their condition (`d-trap-05`: no "unless Sunday is the only day", no 1-month notice) [run, `scores.jsonl` of the runs].
+- `fix9a` refusals: `d-unanswerable-02` and `d-unanswerable-06` get "The sources do not cover …, so this isn't covered by these documents." in each of the 3 runs; `refused` is false for them. This is more than 1 in a run, so the test of D-new-fixedv2-07 item B shows that the reply with no `refused` field does not keep R-02 with Haiku 5.5 and no thinking. `fix9b` gives the exact sentence for each unanswerable question in each run (and for `d-single-07`, the retrieval miss), so the test passes with Sonnet 5.5.
+- `fix9b` quality: the correct score is the same as `fixed` (68 correct answers in 81 in each case; no clear change). Faithfulness is lower by about 0.03, and the ranges do not overlap (`fixed` 0.851 to 0.886, `fix9b` 0.839 to 0.842). Supported citations are about the same (0.851 against 0.844). No wrong-region answer in 24.
+- `fix9b` cost: 9.4 times `fixed` (Sonnet 5.5 price USD 2 / 10 for 1 million tokens), below the target of USD 0.01.
+- Test of D-new-fixedv2-01 ("no candidate reaches a correct score of 0.90 and a faithfulness of 0.85"): it holds for both candidates. Owner decision (D-new-fixedv2-09): `fix9b` goes on to card RAG 12.8 (`fix10`); `fix9a` is dropped; no `grounded-v5`.
+- Spend of the 6 runs and the scores: USD 0.67 (the model check and fix9a runs 1 to 3, handover 41) and USD 1.73 (score of fix9a run 3 and the fix9b runs) [run, `make costs` in `229-fix9a.txt` and `230-fix9.txt`].
 
 ## 3. Commands (owner, with the API keys)
 

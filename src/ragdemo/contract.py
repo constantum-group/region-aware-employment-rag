@@ -10,7 +10,7 @@ implementation must pass; `tests/test_answer_contract.py` runs it.
 from __future__ import annotations
 
 import inspect
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
 from pathlib import Path
 from typing import Any
 
@@ -32,6 +32,9 @@ CHECK_UNANSWERABLE = "What is the minimum wage in France for a shop worker?"
 
 # answer(question, asker_region, version) -> dict
 AnswerFunction = Callable[[str, str | None, str], dict[str, Any]]
+# answer_stream(question, asker_region, version) -> events (ARCHITECTURE.md §2.37);
+# the app and the eval runner use it.
+StreamFunction = Callable[[str, str | None, str], Iterator[dict[str, Any]]]
 
 
 class AnswerInputError(ValueError):

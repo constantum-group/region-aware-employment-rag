@@ -72,6 +72,8 @@ CITATION_LABELS = ("supported", "not_supported")
 
 NOT_APPLICABLE = "—"
 NONE_JUDGED = "none judged"
+# A run before D-new-fixedv2-07 item C has no first-text time.
+NOT_MEASURED = "not measured"
 
 # Keys of a scores line that are an object for an answerable kind, null otherwise.
 ANSWERABLE_OBJECTS = ("hit", "correctness", "faithfulness", "citations")
@@ -210,6 +212,11 @@ def _check_output(line: dict) -> None:
             raise TableError(
                 f"{line_id}: {key} must be a number of 0 or more, not {value!r}"
             )
+    first = line.get("first_text_ms")
+    if first is not None and (not _is_number(first) or first < 0):
+        raise TableError(
+            f"{line_id}: first_text_ms must be a number of 0 or more, not {first!r}"
+        )
 
 
 # --- cells --------------------------------------------------------------------
@@ -387,6 +394,16 @@ def _latency(q: int) -> Callable[[list[dict]], Cell]:
     return compute
 
 
+def _first_text(q: int) -> Callable[[list[dict]], Cell]:
+    def compute(lines: list[dict]) -> Cell:
+        # `build_table` refuses a run with the time in some lines only.
+        if lines and lines[0]["first_text_ms"] is None:
+            return Cell(None, None, None, None, NOT_MEASURED)
+        return _percentile([line["first_text_ms"] for line in lines], q)
+
+    return compute
+
+
 _EACH = GROUPS
 _ANSWERABLE = ("overall", *ANSWERABLE_KINDS)
 
@@ -463,6 +480,8 @@ ROWS = (
     _Row("cost_mean", "Cost per question (mean, USD)", COST, _EACH, _cost_mean),
     _Row("latency_p50", "Latency p50 (ms)", PERCENTILE, _EACH, _latency(50)),
     _Row("latency_p95", "Latency p95 (ms)", PERCENTILE, _EACH, _latency(95)),
+    _Row("first_text_p50", "First words p50 (ms)", PERCENTILE, _EACH, _first_text(50)),
+    _Row("first_text_p95", "First words p95 (ms)", PERCENTILE, _EACH, _first_text(95)),
 )
 
 
@@ -486,13 +505,18 @@ def build_table(scores: list[dict], outputs: list[dict]) -> Table:
         _check_score(line)
     for line in outputs:
         _check_output(line)
+    measured = {line.get("first_text_ms") is not None for line in outputs}
+    if len(measured) > 1:
+        raise TableError("first_text_ms is in some outputs lines only")
 
     results = {line["id"]: line["result"] for line in outputs}
+    first_text = {line["id"]: line.get("first_text_ms") for line in outputs}
     lines = [
         {
             **line,
             "cost_usd": results[line["id"]]["cost_usd"],
             "latency_ms": results[line["id"]]["latency_ms"],
+            "first_text_ms": first_text[line["id"]],
         }
         for line in scores
     ]

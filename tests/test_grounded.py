@@ -1,4 +1,5 @@
 import json
+import time
 
 import pytest
 from fake_clients import FakeAnthropic
@@ -7,13 +8,14 @@ from ragdemo.contract import REFUSAL_TEXT
 from ragdemo.costs import CallLog, Prices
 from ragdemo.eval.citations import parse_citations
 from ragdemo.files import REPO_ROOT
-from ragdemo.generate.baseline import GenerateError
+from ragdemo.generate.baseline import BaselineGenerator, Generated, GenerateError
 from ragdemo.generate.grounded import (
     GroundedGenerator,
     GroundedV2Generator,
     GroundedV3Generator,
+    GroundedV4Generator,
 )
-from ragdemo.settings import load_config
+from ragdemo.settings import load, load_config
 
 CHUNKS = [
     "[GB] Rest breaks\n\nA 20-minute break.",
@@ -196,3 +198,154 @@ def test_grounded_v3_prompt(call_log):
         GroundedGenerator.SCHEMA
     )
     assert generated.markers == (2,)
+
+
+def v4_reply(answer):
+    return json.dumps({"answer": answer})
+
+
+def reply_of_schema(request):
+    """A grounded reply with the keys of the JSON schema of the request."""
+    if "refused" in request["output_config"]["format"]["schema"]["properties"]:
+        return reply("A [1].")
+    return v4_reply("A [1].")
+
+
+def test_grounded_v4_prompt_and_schema(call_log):
+    """T-fixedv2-02: D-new-fixedv2-07 item B (ARCHITECTURE.md §2.38): the prompt of fix9 ("grounded-v4") has each line of prompts/grounded-v3.txt in the same order, except the two `refused` rules, which one rule replaces at the same place: the exact refusal sentence with no other text; no line names "refused"; the request has the JSON schema with only the key `answer`."""
+    v3 = (REPO_ROOT / "prompts" / "grounded-v3.txt").read_text("utf-8").splitlines()
+    v4 = (REPO_ROOT / "prompts" / "grounded-v4.txt").read_text("utf-8").splitlines()
+    removed = [line for line in v3 if line not in v4]
+    added = [line for line in v4 if line not in v3]
+    assert len(removed) == 2 and all('"refused"' in line for line in removed)
+    rule = (
+        "- If the sources do not contain the answer, give exactly this answer, "
+        "with no other text: This isn't covered by these documents."
+    )
+    assert added == [rule]
+    assert v4.index(added[0]) == v3.index(removed[0])
+    assert [line for line in v4 if line in v3] == [
+        line for line in v3 if line not in removed
+    ]
+    assert not any("refused" in line for line in v4)
+    client = FakeAnthropic(structured=lambda request: v4_reply("Twenty minutes [2]."))
+    generated = GroundedV4Generator(client, load_config("fix9a"), call_log).generate(
+        "How long is my break?", CHUNKS
+    )
+    assert client.requests[0]["output_config"]["format"]["schema"] == {
+        "type": "object",
+        "properties": {"answer": {"type": "string"}},
+        "required": ["answer"],
+        "additionalProperties": False,
+    }
+    assert (generated.text, generated.markers) == ("Twenty minutes [2].", (2,))
+
+
+def test_thinking_setting_in_the_request(call_log):
+    """T-fix9-03: card RAG 12.5 "the generator and the stream send the thinking setting from the config" (ARCHITECTURE.md §2.38): fix9a sends `thinking` {"type": "disabled"} with claude-haiku-5-5, fix9b {"type": "between_tools"} with claude-sonnet-5-5, both with effort "medium"; fixed and baseline send no `thinking` field (their requests do not change); the streamed request of fix9a is its request plus stream=True."""
+    requests = {}
+    for version, generator_class in (
+        ("fix9a", GroundedV4Generator),
+        ("fix9b", GroundedV4Generator),
+        ("fixed", GroundedV3Generator),
+        ("baseline", BaselineGenerator),
+    ):
+        client = FakeAnthropic(structured=reply_of_schema)
+        generator = generator_class(client, load_config(version), call_log)
+        generator.generate("How long is my break?", CHUNKS)
+        list(generator.stream("How long is my break?", CHUNKS))
+        created, streamed = client.requests
+        assert streamed == {**created, "stream": True}, version
+        requests[version] = created
+    assert requests["fix9a"]["thinking"] == {"type": "disabled"}
+    assert requests["fix9a"]["model"] == "claude-haiku-5-5"
+    assert requests["fix9b"]["thinking"] == {"type": "between_tools"}
+    assert requests["fix9b"]["model"] == "claude-sonnet-5-5"
+    for version in ("fix9a", "fix9b", "fixed"):
+        assert requests[version]["output_config"]["effort"] == "medium"
+    assert "thinking" not in requests["fixed"]
+    assert "thinking" not in requests["baseline"]
+
+
+@pytest.mark.parametrize(
+    ("text", "answer", "refused"),
+    [
+        (v4_reply(REFUSAL_TEXT), REFUSAL_TEXT, True),
+        (v4_reply(f"  {REFUSAL_TEXT}\n"), REFUSAL_TEXT, True),
+        (
+            v4_reply(f"{REFUSAL_TEXT} The sources only cover pay [3]."),
+            f"{REFUSAL_TEXT} The sources only cover pay [3].",
+            False,
+        ),
+        (v4_reply("This isn't covered."), "This isn't covered.", False),
+    ],
+)
+def test_grounded_v4_refusal_is_the_text(call_log, text, answer, refused):
+    """T-fix9-04: D-new-fixedv2-07 item B and PLAN.md R-02: with grounded-v4 a refusal is exactly the refusal sentence (white space at the start and the end removed); a reply that has the sentence and other text, or a refusal in other words, is a normal answer (refused false), not a stop as in fix6; generate and stream agree."""
+    for method in ("generate", "stream"):
+        client = FakeAnthropic(structured=lambda request: text)
+        generator = GroundedV4Generator(client, load_config("fix9a"), call_log)
+        if method == "generate":
+            generated = generator.generate("Minimum wage in France?", CHUNKS)
+        else:
+            generated = list(generator.stream("Minimum wage in France?", CHUNKS))[-1]
+        assert isinstance(generated, Generated)
+        assert generated.text == answer
+        assert (generated.text == REFUSAL_TEXT) is refused
+        assert generated.markers == ((3,) if "[3]" in answer else ())
+
+
+@pytest.mark.parametrize(
+    ("text", "cause"),
+    [
+        ("You get 20 minutes [1].", "the reply is not the JSON answer"),
+        (json.dumps(["A"]), "the reply is not the JSON answer"),
+        (json.dumps({"refused": True}), "the reply is not the JSON answer"),
+        (
+            json.dumps({"answer": REFUSAL_TEXT, "refused": True}),
+            "the reply needs exactly one key, a text 'answer'",
+        ),
+        (
+            json.dumps({"answer": 5}),
+            "the reply needs exactly one key, a text 'answer'",
+        ),
+        (v4_reply("  "), "the answer has no text"),
+        (
+            v4_reply("Text [4]."),
+            "the answer cites source 4, but there are 3 sources",
+        ),
+    ],
+)
+def test_grounded_v4_wrong_reply_fails(call_log, text, cause):
+    """T-fix9-05: RULES.md §7 (no fallback) and D-new-fix4-01: a grounded-v4 reply that is not the JSON object with exactly one text key `answer`, a blank answer, or a citation of a source that does not exist stops with GenerateError; the paid call is in the call log."""
+    client = FakeAnthropic(structured=lambda request: text)
+    generator = GroundedV4Generator(client, load_config("fix9a"), call_log)
+    with pytest.raises(GenerateError, match="generate: " + cause.replace("[", r"\[")):
+        generator.generate("How long is my break?", CHUNKS)
+    assert len(call_log.path.read_text("utf-8").splitlines()) == 1
+
+
+@pytest.mark.model
+@pytest.mark.parametrize("version", ["fix9a", "fix9b"])
+def test_real_request_with_no_thinking(version, capsys):
+    """T-fix9-06: card RAG 12.5 "check the request form first (model test)", D-new-fixedv2-07 item A: one real streamed grounded-v4 request of fix9a (claude-haiku-5-5, thinking disabled) and of fix9b (claude-sonnet-5-5, thinking between_tools) with 2 sources is accepted, ends with end_turn and gives a checked Generated; the time to the first text piece and the output tokens are printed. Real API calls (2 answers, about USD 0.01)."""
+    settings = load(version)
+    generator = GroundedV4Generator.connect(settings, CallLog(Prices.load()))
+    start = time.perf_counter()
+    first = None
+    items = []
+    for item in generator.stream(
+        "I work in Leeds. How long is my rest break in a 7-hour day?", CHUNKS[:2]
+    ):
+        if isinstance(item, str) and first is None:
+            first = round((time.perf_counter() - start) * 1000)
+        items.append(item)
+    generated = items[-1]
+    assert isinstance(generated, Generated) and generated.text
+    assert "".join(item for item in items[:-1]).strip() == generated.text
+    with capsys.disabled():
+        print(
+            f"\nT-fix9-06 {version}: first text {first} ms, total "
+            f"{generated.calls[0].latency_ms} ms, output tokens "
+            f"{generated.calls[0].output_tokens}, answer {generated.text!r}"
+        )
