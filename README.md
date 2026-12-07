@@ -113,7 +113,9 @@ Requirements: [uv](https://docs.astral.sh/uv/) 0.13.9 or newer, and `make`. On W
    make app                                         # http://127.0.0.1:8000, real API calls
    ```
 
-`make costs` prints the number of API calls and their cost. `docs/interface.md` gives the `answer()` and HTTP interfaces. `ARCHITECTURE.md` gives the module contracts and the data formats, `DECISIONS.md` the technical decisions and `TESTS.md` the tests.
+   The page uses `POST /ask/stream`: the sources show first, then the answer text while the model writes it. Only this stream route retries a model API call (after a connection error, HTTP 429 or HTTP 5xx). `POST /ask`, `answer()` and the evaluation have no retry.
+
+`docs/production.md` gives what a production system needs in addition to this local app. `make costs` prints the number of API calls and their cost. `docs/interface.md` gives the `answer()` and HTTP interfaces. `ARCHITECTURE.md` gives the module contracts and the data formats, `DECISIONS.md` the technical decisions and `TESTS.md` the tests.
 
 ## Data: UK employment guidance (`corpus-v1`)
 
