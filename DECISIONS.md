@@ -552,6 +552,18 @@ IDs: "D-new-<feature>-NN". The ID is permanent; there is no renumbering (owner, 
 - Weak points: the dev trap group has 8 questions (3 with a GB asker), so one trap answer changes the trap score more than before; the dev numbers before and after this change are not on the same set.
 - Test that can show it is wrong: `make validate-questions SETS="dev test" COMPLETE=1` (T-fixedv1-06).
 
+### D-new-fixedv2-05: `test-v2`: owner check and freeze (card RAG 12.2)
+- Status: ACCEPTED 2026-12-07, owner (card RAG 12.2).
+- Facts:
+  - The agent drafted 40 questions on the 13 topics of the first test set (15 single, 10 trap, 8 multi, 7 unanswerable; 5 GB and 5 NI trap askers) from `corpus-v1` [run, agent, 2026-12-07]. Each single question uses a fact that is in one section only. Each unanswerable question has its corpus search in `notes`. 4 traps use a gold section that is also a gold section of the first test set, with a different question and fact (v-trap-01, v-trap-02, v-trap-07, v-trap-09).
+  - The owner checked each question on a review page (the question, the gold answer, the text of each gold section, the other-region passage of each trap) [owner, 2026-12-07]: 38 OK; "CHANGE: drop" for v-trap-04 (St Andrew's Day: no NI page lists the bank holiday dates, so the NI note rests on data/topics.csv only) and v-unanswerable-05 (dentist appointment: near a covered case of time off for dependants).
+  - The counts of D-new-fixedv2-02 need 10 traps (5 GB askers) and 7 unanswerable questions, so the agent wrote 2 replacements of the same kind and asker region: v-trap-11 (GB: decision on a flexible working request within 2 months; NI note: meeting within 28 days, decision within 14 days of it) and v-unanswerable-08 (NI: pay for a day of snow). The owner checked them: OK. The dropped ids are not used again.
+  - `make validate-questions SETS="dev test test-v2" COMPLETE=1` passes [run, `logs/commands/223-check.txt`, 2026-12-07].
+- Decision: `questions/test-v2.jsonl` is frozen: committed, tag `test-v2-frozen`, SHA-256 `e05d4578050438daff0c1d9ebfbfe3b94a78200c42fb96bbc819a3f14fddf4f9` in `eval/frozen-test-v2.sha256` (T-questions-18 compares it in CI). A change after the freeze needs a new tag and a logged reason (brief §5.7). The chats of cards RAG 12.4 and 12.5 do not read the file.
+- Options: (a) 2 replacements (this decision); (b) 38 questions with new counts (a change of D-new-fixedv2-02).
+- Weak points: 4 of the 10 traps are on flexible working; the questions were written by the agent that also read 3 failed answers of the first test set (D-new-fixedv2-02); one person checked them.
+- Test that can show it is wrong: the one run of `fixed` on `test-v2` (card RAG 12.6) gives a gold answer that the page does not support; then the error is logged and the result is reported with it, because the set does not change after the freeze.
+
 ## Easy to reverse
 - D-new-setup-08: `make` is the command entry point. `check.sh` (from the CI setup) calls the `make` targets. Replaced 2026-11-28 by D-new-ci-09.
 - D-new-setup-09: Fact labels are [verified], [reported], [run], [unknown], with a source and a date.
