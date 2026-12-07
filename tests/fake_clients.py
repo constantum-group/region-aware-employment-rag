@@ -53,12 +53,15 @@ def reversed_ranking(request: dict) -> str:
 
 def structured_reply(answer: str, refused: bool = False) -> Callable[[dict], str]:
     """The replies of a structured request: a rerank request gets
-    `reversed_ranking`, a grounded answer request gets `answer` and `refused`."""
+    `reversed_ranking`, a grounded answer request gets `answer`, and `refused`
+    when its schema has that key (the reply of grounded-v4 has no `refused`)."""
 
     def reply(request: dict) -> str:
         schema = request["output_config"]["format"]["schema"]
         if "ranking" in schema["properties"]:
             return reversed_ranking(request)
+        if "refused" not in schema["properties"]:
+            return json.dumps({"answer": answer})
         return json.dumps({"answer": answer, "refused": refused})
 
     return reply

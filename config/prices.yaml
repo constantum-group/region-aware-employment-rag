@@ -13,6 +13,12 @@ models:
     price_input_limit_tokens: 100000  # Anthropic: a larger prompt has the higher price for the full call
     above_limit_input_usd_per_million: 0.50  # Anthropic price for prompts over 100,000 tokens
     above_limit_output_usd_per_million: 2.50  # Anthropic price for prompts over 100,000 tokens
+  claude-sonnet-5-5:  # D-new-fixedv2-07: the answer model of fix9b; checked 2026-12-07
+    input_usd_per_million: 2.00  # Anthropic price
+    output_usd_per_million: 10.00  # Anthropic price
+    price_input_limit_tokens: null  # the Anthropic page gives no long-context price for this model
+    above_limit_input_usd_per_million: null  # no limit
+    above_limit_output_usd_per_million: null  # no limit
   gpt-6-luna:
     input_usd_per_million: 0.10  # OpenAI price for prompts up to 272,000 tokens
     output_usd_per_million: 0.50  # OpenAI price for prompts up to 272,000 tokens

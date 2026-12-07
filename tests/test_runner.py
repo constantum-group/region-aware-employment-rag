@@ -109,12 +109,12 @@ def make_repo(tmp_path, tag=True):
     return root
 
 
-def run_fake(root, set_name="dev", *, answer=None, git_function=fake_git, **options):
+def run_fake(root, set_name="dev", *, stream=None, git_function=fake_git, **options):
     return run(
         options.pop("version", "baseline"),
         set_name,
         root=root,
-        answer=answer or FakePipeline(root / "config"),
+        stream=stream or FakePipeline(root / "config").stream,
         git=git_function,
         questions=loader,
         now=Clock(),
@@ -127,7 +127,7 @@ def run_test(root, **options):
         options.pop("version", "baseline"),
         "test",
         root=root,
-        answer=options.pop("answer", FakePipeline(root / "config")),
+        stream=options.pop("stream", FakePipeline(root / "config").stream),
         questions=loader,
         now=Clock(),
         **options,
@@ -145,30 +145,31 @@ def read_record(root, set_name="dev"):
 
 
 def no_call(question, asker_region=None, version="fixed"):
-    raise AssertionError("answer() must not be called")
+    raise AssertionError("answer_stream() must not be called")
 
 
 def stop_on_second(root):
     fake = FakePipeline(root / "config")
 
-    def answer(question, asker_region=None, version="fixed"):
+    def stream(question, asker_region=None, version="fixed"):
         if question == "Question 2?":
             raise RuntimeError("API down")
-        return fake(question, asker_region, version)
+        return fake.stream(question, asker_region, version)
 
-    return answer
+    return stream
 
 
 def test_dev_run_writes_outputs_and_record(tmp_path):
     """T-runner-01: Card RAG 5.1: a dev run sends each question with its asker
-    region and the version to answer(), writes one outputs.jsonl line for each
-    question in file order (id, asker_region, question, raw result that passes the
-    contract), and writes run.json with the version, the set, the git commit, the
+    region and the version to answer_stream() (D-new-fixedv2-07 item C), writes
+    one outputs.jsonl line for each question in file order (id, asker_region,
+    question, raw result that passes the contract, first_text_ms), and writes
+    run.json with the version, the set, the git commit, the
     changed files, the config hash, the question-file hash, the times and forced
     false."""
     root = make_root(tmp_path)
     fake = FakePipeline(root / "config")
-    summary = run_fake(root, answer=fake)
+    summary = run_fake(root, stream=fake.stream)
     assert summary == (3, 3, 0, 0, pytest.approx(0.00009))
     assert [call[1:] for call in fake.calls] == [(r, "baseline") for r in REGIONS]
     lines = read_lines(root)
@@ -181,6 +182,7 @@ def test_dev_run_writes_outputs_and_record(tmp_path):
     assert lines[0]["question"] == "Question 1?"
     for line in lines:
         check_result(line["result"])
+        assert isinstance(line["first_text_ms"], int) and line["first_text_ms"] >= 0
     record = read_record(root)
     assert (record["version"], record["set"]) == ("baseline", "dev")
     assert record["git_commit"] == "c0ffee" and record["changed_files"] == []
@@ -196,7 +198,7 @@ def test_run_continues_where_it_stopped(tmp_path):
     answers none and does not change finished_at."""
     root = make_root(tmp_path)
     with pytest.raises(RuntimeError, match="API down"):
-        run_fake(root, answer=stop_on_second(root))
+        run_fake(root, stream=stop_on_second(root))
     assert len(read_lines(root)) == 1
     assert read_record(root)["finished_at"] is None
     summary = run_fake(root)
@@ -218,10 +220,10 @@ def test_contract_break_stops_the_run(tmp_path):
     root = make_root(tmp_path)
 
     def bad(question, asker_region=None, version="fixed"):
-        return {"answer": "x"}
+        return iter([{"type": "text", "text": "x"}, {"type": "result", "result": {}}])
 
     with pytest.raises(RunnerError, match="runner: d-single-01: contract: "):
-        run_fake(root, answer=bad)
+        run_fake(root, stream=bad)
     assert read_lines(root) == []
 
 
@@ -234,7 +236,7 @@ def test_tampered_test_set_is_refused(tmp_path):
     root = make_repo(tmp_path / "a")
     (root / "questions" / "test.jsonl").write_bytes(TEST_SET + b"changed\n")
     with pytest.raises(RunnerError, match="changed after the freeze"):
-        run_test(root, answer=no_call)
+        run_test(root, stream=no_call)
 
     root = make_repo(tmp_path / "b")
     changed = TEST_SET + b"changed\n"
@@ -244,11 +246,11 @@ def test_tampered_test_set_is_refused(tmp_path):
     )
     git(root, "commit", "-q", "-am", "change the test set")
     with pytest.raises(RunnerError, match="is not the file of the tag"):
-        run_test(root, answer=no_call)
+        run_test(root, stream=no_call)
 
     root = make_repo(tmp_path / "c", tag=False)
     with pytest.raises(RunnerError, match="runner: git show test-set-frozen"):
-        run_test(root, answer=no_call)
+        run_test(root, stream=no_call)
     assert not (root / "results").exists()
 
 
@@ -261,18 +263,18 @@ def test_test_run_needs_a_clean_tree(tmp_path):
     root = make_repo(tmp_path)
     (root / "config" / "baseline.yaml").write_text("top_k: 6\n", encoding="utf-8")
     with pytest.raises(RunnerError, match="clean working tree.*config/baseline.yaml"):
-        run_test(root, answer=no_call)
+        run_test(root, stream=no_call)
     git(root, "checkout", "--", "config/baseline.yaml")
 
     (root / "new file.txt").write_text("x", encoding="utf-8")
     with pytest.raises(RunnerError, match="changed: new file.txt"):
-        run_test(root, answer=no_call)
+        run_test(root, stream=no_call)
     (root / "new file.txt").unlink()
 
     (root / "results").mkdir()
     git(root, "mv", "config/fixed.yaml", "results/fixed copy.yaml")
     with pytest.raises(RunnerError, match="changed: config/fixed.yaml"):
-        run_test(root, answer=no_call)
+        run_test(root, stream=no_call)
     git(root, "mv", "results/fixed copy.yaml", "config/fixed.yaml")
 
     (root / "results" / "note é.txt").write_text("x", encoding="utf-8")
@@ -287,10 +289,10 @@ def test_second_test_run_is_refused_unless_forced(tmp_path, caplog):
     WARNING, and writes a new record with forced true."""
     root = make_repo(tmp_path)
     with pytest.raises(RuntimeError, match="API down"):
-        run_test(root, answer=stop_on_second(root))
+        run_test(root, stream=stop_on_second(root))
     assert run_test(root).answered_now == 2
     with pytest.raises(RunnerError, match="a complete test run exists.*--force"):
-        run_test(root, answer=no_call)
+        run_test(root, stream=no_call)
     caplog.set_level("INFO")
     assert run_test(root, force=True).answered_now == 3
     warnings = [r for r in caplog.records if r.levelname == "WARNING"]
@@ -311,7 +313,7 @@ def test_only_baseline_and_fixed_run_on_the_test_set(tmp_path):
     on dev, fix1 runs."""
     root = make_repo(tmp_path)
     with pytest.raises(RunnerError, match="'fix1' cannot run on the test set"):
-        run_test(root, version="fix1", answer=no_call)
+        run_test(root, version="fix1", stream=no_call)
     assert run_fake(root, version="fix1").answered_now == 3
 
 
@@ -325,7 +327,7 @@ def test_no_run_on_test_v2(tmp_path):
 
     for version in ("baseline", "fixed", "fix1"):
         with pytest.raises(RunnerError, match="no run on test-v2 before card RAG 12.6"):
-            run(version, "test-v2", root=root, answer=no_call, git=no_git)
+            run(version, "test-v2", root=root, stream=no_call, git=no_git)
 
 
 def test_changed_commit_or_config_is_refused(tmp_path, caplog):
@@ -436,7 +438,7 @@ def test_command_errors(tmp_path, caplog, monkeypatch):
     monkeypatch.setattr(runner, "PIPELINE_MODULE", "ragdemo.no_such_pipeline")
     assert main(["baseline", "dev"], root=root) == 1
     assert "pipeline.py does not exist yet (card RAG 4.6)" in caplog.text
-    options = {"answer": FakePipeline(root / "config"), "git": fake_git}
+    options = {"stream": FakePipeline(root / "config").stream, "git": fake_git}
     assert main(["baseline", "dev"], root=root, questions=loader, **options) == 0
 
 
@@ -453,7 +455,7 @@ def test_real_dev_set_runs_end_to_end(tmp_path):
         "dev",
         root=REPO_ROOT,
         results_root=results,
-        answer=FakePipeline(REPO_ROOT / "config"),
+        stream=FakePipeline(REPO_ROOT / "config").stream,
         git=fake_git,
     )
     assert (summary.questions, summary.answered_now) == (count, count)
@@ -477,7 +479,7 @@ def test_complete_dev_run_of_an_older_commit_is_reused(tmp_path, caplog):
         return b"" if arguments[0] == "status" else b"beef\n"
 
     caplog.set_level("INFO")
-    summary = run_fake(root, answer=no_call, git_function=other_commit)
+    summary = run_fake(root, stream=no_call, git_function=other_commit)
     assert (summary.answered_now, summary.done_before) == (0, 3)
     assert read_record(root) == before
     assert (
@@ -487,7 +489,7 @@ def test_complete_dev_run_of_an_older_commit_is_reused(tmp_path, caplog):
 
     (root / "config" / "baseline.yaml").write_text("top_k: 6\n", encoding="utf-8")
     with pytest.raises(RunnerError, match="different version, set, commit, config"):
-        run_fake(root, answer=no_call, git_function=other_commit)
+        run_fake(root, stream=no_call, git_function=other_commit)
 
     (root / "config" / "baseline.yaml").write_text("top_k: 4\n", encoding="utf-8")
     record = read_record(root)
@@ -496,4 +498,57 @@ def test_complete_dev_run_of_an_older_commit_is_reused(tmp_path, caplog):
         json.dumps(record), encoding="utf-8"
     )
     with pytest.raises(RunnerError, match="different version, set, commit"):
-        run_fake(root, answer=no_call, git_function=other_commit)
+        run_fake(root, stream=no_call, git_function=other_commit)
+
+
+class Ticks:
+    """A clock that gives 0.25 s more at each call."""
+
+    def __init__(self):
+        self.seconds = 0.0
+
+    def __call__(self):
+        self.seconds += 0.25
+        return self.seconds
+
+
+def test_first_text_time_comes_from_the_stream(tmp_path):
+    """T-runner-15: D-new-fixedv2-07 item C (ARCHITECTURE.md §2.12): the runner
+    reads all the events of answer_stream(), saves the result of the `result`
+    event and the milliseconds from the start of the call to the first `text`
+    event; a stream with no `text` event or no `result` event stops the run with
+    RunnerError that names the question id; a saved line with no first_text_ms
+    (a run before item C) is accepted and the run continues."""
+    root = make_root(tmp_path)
+    fake = FakePipeline(root / "config")
+    run_fake(root, stream=fake.stream, clock=Ticks())
+    lines = read_lines(root)
+    # Ticks: the start (0.25 s), the first text piece (0.5 s): 250 ms each time.
+    assert [line["first_text_ms"] for line in lines] == [250, 250, 250]
+    assert lines[0]["result"] == fake("Question 1?", "GB", "baseline")
+
+    def events_without(kind):
+        def stream(question, asker_region=None, version="fixed"):
+            events = fake.stream(question, asker_region, version)
+            return (event for event in events if event["type"] != kind)
+
+        return stream
+
+    for kind in ("text", "result"):
+        other = make_root(tmp_path / kind)
+        with pytest.raises(
+            RunnerError,
+            match=f"runner: d-single-01: the answer stream gave no {kind} event",
+        ):
+            run_fake(other, stream=events_without(kind))
+        assert read_lines(other) == []
+
+    old = make_root(tmp_path / "old")
+    with pytest.raises(RuntimeError, match="API down"):
+        run_fake(old, stream=stop_on_second(old))
+    path = old / "results" / "baseline" / "dev" / "outputs.jsonl"
+    saved = json.loads(path.read_text(encoding="utf-8"))
+    del saved["first_text_ms"]
+    path.write_text(json.dumps(saved) + "\n", encoding="utf-8")
+    assert run_fake(old).answered_now == 2
+    assert "first_text_ms" not in read_lines(old)[0]

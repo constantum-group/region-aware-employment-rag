@@ -152,6 +152,8 @@ EXPECTED_TEXT = {
     "cost_mean": ("$0.002500", "$0.001000", "$0.002000", "$0.003000", "$0.004000"),
     "latency_p50": ("250", "100", "300", "200", "400"),
     "latency_p95": ("385", "100", "300", "200", "400"),
+    "first_text_p50": ("not measured",) * 5,
+    "first_text_p95": ("not measured",) * 5,
 }
 
 
@@ -286,7 +288,8 @@ def test_csv_text():
     assert "correctness,overall,0.5,1.5,3,0.500 (3)" in lines
     assert "correctness_labels,overall,,,3,1 / 1 / 1" in lines
     assert "faithfulness,trap,,,0,none judged" in lines
-    assert lines[-1] == "latency_p95,unanswerable,400,,1,400"
+    assert "latency_p95,unanswerable,400,,1,400" in lines
+    assert lines[-1] == "first_text_p95,unanswerable,,,,not measured"
 
 
 def test_markdown_text():
@@ -312,7 +315,9 @@ def test_markdown_text():
     assert lines[11] == "| Questions | 4 | 1 | 1 | 1 | 1 |"
     hit_row = "| Hit@4 (page) | 0.667 (2/3) | 1.000 (1/1) | 1.000 (1/1) | 0.000 (0/1) |"
     assert lines[12] == f"{hit_row} {NA} |"
-    assert lines[-2] == "| Latency p95 (ms) | 385 | 100 | 300 | 200 | 400 |"
+    assert lines[-4] == "| Latency p95 (ms) | 385 | 100 | 300 | 200 | 400 |"
+    not_measured = " | ".join(["not measured"] * 5)
+    assert lines[-2] == f"| First words p95 (ms) | {not_measured} |"
     assert lines[-1] == ""
     assert len(lines) == 11 + len(EXPECTED_TEXT) + 1
 
@@ -400,7 +405,9 @@ def test_compare_markdown_and_csv_text():
         "|---|---|---:|---:|---:|",
         f"| Questions | overall | 4 | 4 | {NA} |",
     ]
-    applicable = sum(t != NA for texts in EXPECTED_TEXT.values() for t in texts)
+    # A cell that is `—` or "not measured" on both sides has no row.
+    hidden = {NA, "not measured"}
+    applicable = sum(t not in hidden for texts in EXPECTED_TEXT.values() for t in texts)
     assert applicable == 66
     assert len(lines) == 13 + applicable + 1
     assert "| Hit@4 (page) | overall | 0.667 (2/3) | 0.333 (1/3) | -0.333 |" in lines
@@ -468,6 +475,13 @@ def _no_result(scores, outputs):
     del outputs[0]["result"]
 
 
+def _first_text(value):
+    def change(scores, outputs):
+        outputs[0]["first_text_ms"] = value
+
+    return change
+
+
 def _bad_pair_label(scores, outputs):
     scores[0]["citations"]["pairs"][0]["label"] = "maybe"
 
@@ -507,6 +521,9 @@ ERRORS = [
     (_set_result(0, "latency_ms", "100"), "s1: latency_ms must be a number of 0"),
     (_set_result(0, "latency_ms", -1), "s1: latency_ms must be a number of 0"),
     (_no_result, "s1: outputs line has no result object"),
+    (_first_text(-1), "s1: first_text_ms must be a number of 0"),
+    (_first_text("250"), "s1: first_text_ms must be a number of 0"),
+    (_first_text(250), "first_text_ms is in some outputs lines only"),
 ]
 
 
@@ -549,3 +566,23 @@ def test_inputs_not_changed():
     before = copy.deepcopy((scores, outputs))
     build_table(scores, outputs)
     assert (scores, outputs) == before
+
+
+def test_first_words_rows():
+    """T-table-26: D-new-fixedv2-07 item C (ARCHITECTURE.md §2.21): the rows
+    first_text_p50 and first_text_p95 are the percentiles of `first_text_ms` of
+    the outputs lines in each group; a run with no first_text_ms gives "not
+    measured" (no value, no row in a comparison); a measured run against an older
+    run gives `—` as delta."""
+    outputs = fake_outputs()
+    for line, ms in zip(outputs, (900, 1100, 1300, 300), strict=True):
+        line["first_text_ms"] = ms
+    table = build_table(fake_scores(), outputs)
+    assert table["first_text_p50"]["overall"] == Cell(1000, None, 4, None, "1000")
+    assert table["first_text_p95"]["overall"].value == 1270  # 1100 + 0.85 * 200
+    assert table["first_text_p50"]["trap"].text == "1100"
+    old = build_table(fake_scores(), fake_outputs())
+    not_measured = Cell(None, None, None, None, "not measured")
+    assert old["first_text_p50"]["overall"] == not_measured
+    delta = compare_tables(old, table)["first_text_p50"]["overall"]
+    assert (delta.delta, delta.text) == (None, NA)

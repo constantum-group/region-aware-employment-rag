@@ -9,8 +9,8 @@ region-aware-employment-rag/
 ├── README.md  ATTRIBUTION.md  LICENSE  CLAUDE.md  AGENTS.md
 ├── PLAN.md  DECISIONS.md  ARCHITECTURE.md  TESTS.md
 ├── pyproject.toml  uv.lock  Makefile  .env.example  .gitignore
-├── config/            baseline.yaml, fixed.yaml (= fix7, frozen at tag fixed-v1; + fix1…fix5-top8 of the ablation), ingest.yaml, questions.yaml, eval.yaml, app.yaml (§5.6)
-├── prompts/           baseline.txt (§2.15), fixed.txt (§2.34), grounded-v2.txt (§2.35), grounded-v3.txt (§2.36), judge_correctness.txt, judge_refusal.txt, judge_region.txt (§2.19)
+├── config/            baseline.yaml, fixed.yaml (= fix7, frozen at tag fixed-v1; + fix1…fix7 and fix9a, fix9b of the ablation), ingest.yaml, questions.yaml, eval.yaml, app.yaml (§5.6)
+├── prompts/           baseline.txt (§2.15), fixed.txt (§2.34), grounded-v2.txt (§2.35), grounded-v3.txt (§2.36), grounded-v4.txt (§2.38), judge_correctness.txt, judge_refusal.txt, judge_region.txt (§2.19)
 ├── data/
 │   ├── topics.csv     topic, gb_urls, ni_urls, difference
 │   ├── manifest.csv   slug, url, region, title, words, fetched_at, raw_sha256, processed_sha256 (§2.6, §3)
@@ -322,21 +322,21 @@ Card RAG 4.2. Made as an isolated component (RULES.md §6, D-new-chunker-01).
 ### 2.12 Eval runner (`src/ragdemo/eval/runner.py`)
 Card RAG 5.1, D-new-eval-02 (ACCEPTED), D-new-eval-05. It uses only the contract of §2.2.
 - **Command:** `uv run --locked python -m ragdemo.eval.runner VERSION SET [--force]`. The `make` form is `make run VERSION=<version> SET=<dev|test>`. Only `FORCE=1` adds `--force`. `SET` is `dev`, `test` or `test-v2` (`test-v2` stops at step 0 until card RAG 12.6). Wrong arguments print the usage on stderr and give exit code 2, before the run starts. A `RunnerError` gives exit code 1 and a log line. Other errors (for example an API error from `answer()`) are not caught: the run stops with them.
-- **Python interface:** `run(version, set_name, *, force=False, root=REPO_ROOT, results_root=None, answer=None, git=run_git, questions=…, now=…) -> RunSummary`. `answer=None` takes `answer` from `src/ragdemo/pipeline.py` (card RAG 4.6). The tests give the fake pipeline, a fake `git` and a fake question loader.
+- **Python interface:** `run(version, set_name, *, force=False, root=REPO_ROOT, results_root=None, stream=None, git=run_git, questions=…, now=…, clock=time.perf_counter) -> RunSummary`. `stream=None` takes `answer_stream` from `src/ragdemo/pipeline.py` (§2.37; D-new-fixedv2-07 item C: the eval measures the first words through the stream path of the app; the result is the `answer()` result of the same reply, T-stream-05). `clock` gives the seconds for `first_text_ms`. The tests give the fake pipeline (`FakePipeline.stream`), a fake `git`, a fake question loader and a fake clock.
 - **Steps, in this order:**
   0. `SET` `test-v2` stops the run: `runner: no run on test-v2 before card RAG 12.6 (D-new-fixedv2-02)`. The runs on `test-v2` and their guard come with card RAG 12.6.
   1. `config/<version>.yaml` must exist.
   2. On `test`, the version must be `baseline` or `fixed` (R-08).
-  3. The runner gets `answer()`. If `src/ragdemo/pipeline.py` does not exist, it stops: `runner: src/ragdemo/pipeline.py does not exist yet (card RAG 4.6)`.
+  3. The runner gets `answer_stream()`. If `src/ragdemo/pipeline.py` does not exist, it stops: `runner: src/ragdemo/pipeline.py does not exist yet (card RAG 4.6)`.
   4. It reads the changed files outside `results/` with `git status --porcelain -z --untracked-files=all`. Both paths of a rename or a copy are checked.
   5. **Test set only** (D-new-eval-02): `check_frozen` (§2.10) must pass. `questions/test.jsonl` must be equal, byte for byte, to `git show test-set-frozen:questions/test.jsonl`. There must be no changed file outside `results/`.
   6. It reads the questions with `load_questions` (§2.8).
   7. It makes the run record and compares it with `results/<version>/<set>/run.json` (below).
-  8. For each question in file order that has no line in `outputs.jsonl`: it calls `answer(question, asker_region, version)`, checks the result with `check_result` (§2.2), and appends one line. A `ContractError` stops the run: `runner: <id>: contract: …`. No line is written for that question.
+  8. For each question in file order that has no line in `outputs.jsonl`: it calls `answer_stream(question, asker_region, version)` (§2.37, no retry), reads all its events, measures the time to the first `text` event, checks the `result` event with `check_result` (§2.2), and appends one line. A stream with no `text` event or no `result` event stops the run: `runner: <id>: the answer stream gave no text event` (or `result`). A `ContractError` stops the run: `runner: <id>: contract: …`. No line is written for that question.
   9. It writes `finished_at` in `run.json` when the run becomes complete. It logs: `runner: results/<version>/<set>: N questions: N answered now (N of them refused with the exact sentence, USD X), N done before`.
   
   Each failure in steps 1 to 6 stops the run before any `answer()` call.
-- **`outputs.jsonl`:** one JSON object for each question: `{"id", "asker_region", "question", "result"}`. `result` is the raw `answer()` result (§2.2). The file is the cache of the runner: a new run does not call `answer()` for a saved id. Before a run, the runner checks each saved line: the correct form, an id of the set, no repeated id, a result that passes `check_result`. A wrong line stops the run with its line number.
+- **`outputs.jsonl`:** one JSON object for each question: `{"id", "asker_region", "question", "result", "first_text_ms"}`. `result` is the raw `answer()` result (§2.2), from the `result` event of `answer_stream()`. `first_text_ms` is the time in whole milliseconds from just before the call of `answer_stream()` to its first `text` event (D-new-fixedv2-07 item C). A line of a run before item C has no `first_text_ms`; the runner accepts it. The question embedding of a dev or test question is in the cache, so `first_text_ms` has no embedding call (about 0.3 s for a new question in the app). The file is the cache of the runner: a new run does not call `answer()` for a saved id. Before a run, the runner checks each saved line: the correct form, an id of the set, no repeated id, a result that passes `check_result`. A wrong line stops the run with its line number.
 - **`run.json`:** `version`, `set`, `git_commit` (`git rev-parse HEAD`), `changed_files` (step 4, at the start of the run), `config_sha256` (of `config/<version>.yaml`), `questions_sha256` (of `questions/<set>.jsonl`), `started_at`, `finished_at` (`null` until the run is complete), `forced`. Times are UTC.
 - **Rules of a run:**
   - No `run.json` and no `outputs.jsonl`: a new run.
@@ -554,7 +554,7 @@ def judge_citation(complete, prompt, *, claim, passage, judge_reason_max_chars=3
 ### 2.21 Results table and comparison (`src/ragdemo/eval/table.py`)
 Card RAG 5.8. Made as an isolated component (RULES.md §6) in `~/dev/rag-eval-metrics/tables/` (contract and result there, not in git). The table functions do no file I/O; the command at the end of the module reads and writes the files.
 
-**Inputs:** the lines of `scores.jsonl` (§2.18, §2.20) and of `outputs.jsonl` (§2.2, §2.12; only `id`, `result.cost_usd` and `result.latency_ms`), and `run.json` (§2.12).
+**Inputs:** the lines of `scores.jsonl` (§2.18, §2.20) and of `outputs.jsonl` (§2.2, §2.12; only `id`, `result.cost_usd`, `result.latency_ms` and `first_text_ms`), and `run.json` (§2.12). `first_text_ms` must be a number of 0 or more when it is there; a run with the key in some lines only is a `TableError` (`table: first_text_ms is in some outputs lines only`). A "not measured" cell has no value and no `whole`, so a comparison shows no row when both sides are "not measured", and `—` as delta when one side is.
 
 **Groups and metrics.**
 
@@ -582,6 +582,8 @@ Metrics (the rows), in this order. "Of" gives the lines of the group that the me
 | `cost_mean` | Cost per question (mean, USD) | mean of `cost_usd` | each line | each group |
 | `latency_p50` | Latency p50 (ms) | the 50th percentile of `latency_ms` | each line | each group |
 | `latency_p95` | Latency p95 (ms) | the 95th percentile of `latency_ms` | each line | each group |
+| `first_text_p50` | First words p50 (ms) | the 50th percentile of `first_text_ms` (D-new-fixedv2-07 item C); "not measured" for a run before item C | each line | each group |
+| `first_text_p95` | First words p95 (ms) | the 95th percentile of `first_text_ms`; "not measured" for a run before item C | each line | each group |
 
 - "Answerable kinds": `single`, `trap`, `multi`, and `overall`. "(and `overall`)": the metric is also in `overall`, with only the lines that it counts.
 - Percentile: linear interpolation between the closest ranks (`numpy.percentile(values, q)` with its default method, `linear`). Rounded to a whole number of milliseconds.
@@ -788,7 +790,7 @@ Card RAG 7.9, D-new-fixedv1-12. fix7 = fix5-top8 + this.
 - **Prompt:** each line of `prompts/grounded-v2.txt` (§2.35), plus one rule after the rule on conditions: each option, step to take first, time limit and document that the sources give for the question; not only the first rule; no fact that the question does not need (`eval/ablation.md` §2.8, the partial answers).
 
 ### 2.37 Streaming and retries of the app (`src/ragdemo/pipeline.py`, `src/ragdemo/generate/`, `src/ragdemo/retry.py`, `src/ragdemo/app.py`, `config/app.yaml`)
-Card RAG 9.5. PLAN.md R-17. D-new-app-07, D-new-app-08, D-new-app-09. Only the app uses this section: `answer()` (§2.2), the eval, the score and the command line do not change, and they keep 0 retries (RULES.md §7).
+Card RAG 9.5. PLAN.md R-17. D-new-app-07, D-new-app-08, D-new-app-09. The app uses this section; since D-new-fixedv2-07 item C, the eval runner (§2.12) also gets each answer through `answer_stream()`, with no retry. `answer()` (§2.2), the score and the command line do not change, and the eval, the score and the command line keep 0 retries (RULES.md §7).
 - **`answer_stream(question, asker_region=None, version="fixed", retry=None)`:** the same input check as `answer()` (`AnswerInputError` at once, before the first event and before any build), the same `build(version)`, retrieval and request as `answer()`. It returns an iterator of events:
   1. `{"type": "sources", "sources": [...]}` after the retrieval: the `sources` of §2.2.
   2. `{"type": "text", "text": <piece>}` for each new piece of the answer text, in order. The baseline gives the text pieces of the reply. The grounded prompts (§2.34 to §2.36) give the new text of the JSON key `answer` (`AnswerText`). The pieces of the thinking are not sent.
@@ -809,6 +811,17 @@ Card RAG 9.5. PLAN.md R-17. D-new-app-07, D-new-app-08, D-new-app-09. Only the a
   - An error in the middle of a stream adds no line to the call log: the SDK gives the output tokens only at the end, so a stopped answer call can cost money that `make costs` does not show.
   - A retried call that failed costs no tokens for an HTTP 429 or 5xx reply [unknown for a connection error that stopped after the request was sent].
   - `config/app.yaml` is in `config/`, so the input check of §2.2 accepts the version name `app`, and `load("app")` then stops with a `SettingsError` (the same as `eval`, `ingest`, `prices` and `questions`).
+
+### 2.38 Answers with no thinking and the grounded answer v4, fix9 (`src/ragdemo/generate/`, `src/ragdemo/settings.py`, `prompts/grounded-v4.txt`, `config/fix9a.yaml`, `config/fix9b.yaml`)
+Card RAG 12.5. D-new-fixedv2-01, D-new-fixedv2-07 items A and B, D-new-fixedv2-08. fix9a and fix9b start from `fixed` (`fix8` = `fixed`, D-new-fixedv2-06).
+- **Thinking setting:** the version key `answer_thinking` (§5): `null` (default), `disabled` or `between_tools`. With a value, `BaselineGenerator.arguments` adds `thinking: {"type": <value>}` to the request, so `generate` and `stream` (§2.37) send it, and each generator that is made from `BaselineGenerator` sends it. With `null`, the request has no `thinking` field: the requests of `baseline`, `fixed` and the fix versions before fix9 do not change.
+- **Provider rules** [verified, platform.claude.com/docs/en/build-with-claude/thinking, 2026-12-07; `docs/research/no-thinking.md`]: Claude Haiku 5.5 accepts `disabled` at effort `high` or lower, and returns HTTP 400 for `between_tools`. Claude Sonnet 5.5 accepts `between_tools` (no thinking before the reply) at effort `high` or lower, and returns HTTP 400 for `disabled`. The settings check only the effort rule (a value needs `answer_effort` `low`, `medium` or `high`); a wrong pair of model and value stops at the first call with the HTTP 400 error of the SDK (no fallback, RULES.md §7). T-fix9-06 sends the two real requests.
+- **Selection of the reply:** `prompt: grounded-v4` (§5.5); `pipeline.GENERATORS` gives `GroundedV4Generator`.
+- **Class:** `GroundedV4Generator` is `GroundedGenerator` (§2.34) with the prompt file `prompts/grounded-v4.txt`, the JSON schema `{"answer": string}` (required, no other key) and its own reply parser. Markers, citations, the result of `answer()` and the stream text (`AnswerText`, §2.37) are those of §2.34 and §2.37.
+- **Prompt:** each line of `prompts/grounded-v3.txt` (§2.36), except the two `refused` rules, which one rule replaces at the same place: when the sources do not contain the answer, give exactly the refusal sentence with no other text.
+- **Reply:** a JSON object with exactly one key, `answer`, a text that is not empty (white space at the start and the end removed). The reply is a refusal when the text is exactly `REFUSAL_TEXT`; then `refused` is true and `cited` is `[]` (§2.2). A text that has the refusal sentence and other words, or a refusal in other words, is a normal answer with `refused` false; the judge gives its refusal label (D-new-eval-04). So the stop of fix6 (`refused` true with other text, `eval/ablation.md` §2.7) cannot happen.
+- **Errors** (`GenerateError`, after the call log line): `generate: the reply is not the JSON answer (<error class>)` (no JSON, not an object, no `answer`); `generate: the reply needs exactly one key, a text 'answer'` (another key, for example `refused`, or an `answer` that is not a text); `generate: the answer has no text`; `generate: the answer cites source <n>, but there are <count> sources`; the stop reason of §2.34.
+- **Limits:** fix9a and fix9b change the thinking and the reply format together, so their ablation row cannot separate the two (D-new-fixedv2-07 weak points). With no thinking, `answer_max_tokens` 4096 is far above the visible answer (about 240 tokens, `eval/ablation.md` §2.10).
 
 ## 3. Data formats
 
@@ -853,6 +866,7 @@ paternity-pay-leave,https://www.gov.uk/paternity-pay-leave,GB,Paternity pay and 
 | fix3b | Reranker on the fused top-20, keep top-4 (top-6 tried for multi-page questions) |
 | fix4 | Grounded prompt: numbered sources only, cite each claim [1], exact refusal sentence, state the region; JSON output |
 | fixed | The final configuration after the ablation. A fix that does not help is removed and reported. |
+| fix9a, fix9b | `fixed` + an answer model with no thinking (Haiku 5.5 `disabled`; Sonnet 5.5 `between_tools`) and the reply with no `refused` field (§2.38); candidates for `fixed-v2` (R-18) |
 
 ## 5. Parameters
 
@@ -874,6 +888,7 @@ Each parameter is in `config/*.yaml`, in this table, and in the startup log.
 | `embedding_model` | `text-embedding-3-small` | D-new-setup-06: low cost, no shutdown announced, common first-build choice. |
 | `answer_model` | `claude-haiku-5-5` | D-new-setup-06: pinned snapshot, lowest cost. |
 | `answer_effort` | `medium` | D-new-setup-10: provider default; replaces temperature 0. |
+| `answer_thinking` | `null` | D-new-fixedv2-08: no `thinking` field in the request (the model default: the thinking is on). `disabled` or `between_tools` turns it off (§2.38); either value needs `answer_effort` `high` or lower. The configs before fix9 do not write the key. |
 | `answer_max_tokens` | 4096 | D-new-setup-10: thinking counts toward the limit, so leave room. |
 | `embedding_batch_size` | 100 | The 82 baseline chunks go in 1 request; below the OpenAI limit of 2,048 inputs for each request. |
 | `api_max_retries` | 0 | RULES.md §7 and D-new-libraries-06: no automatic retry of a model API call. The config accepts only 0. |
@@ -901,6 +916,8 @@ All prices are USD for 1 million tokens, standard price, no batch, no cache. Che
 | `claude-haiku-5-5` input / output | 0.10 / 0.50 | Anthropic price for prompts up to 100,000 tokens. |
 | `claude-haiku-5-5` `price_input_limit_tokens` | 100000 | Anthropic: a larger prompt has the higher price for the full call. |
 | `claude-haiku-5-5` above-limit input / output | 0.50 / 2.50 | Anthropic price for prompts over 100,000 tokens. |
+| `claude-sonnet-5-5` input / output | 2.00 / 10.00 | Anthropic price, checked 2026-12-07 [verified, platform.claude.com/docs/en/about-claude/pricing]. The answer model of fix9b (D-new-fixedv2-07). |
+| `claude-sonnet-5-5` limit and above-limit prices | null | The Anthropic page gives no long-context price for this model. |
 | `gpt-6-luna` input / output | 0.10 / 0.50 | OpenAI price for prompts up to 272,000 tokens. |
 | `gpt-6-luna` `price_input_limit_tokens` | 272000 | OpenAI: a larger prompt has the long-context price. |
 | `gpt-6-luna` above-limit input / output | 0.20 / 0.75 | OpenAI long-context price. |
@@ -954,6 +971,11 @@ The 8 fix keys of §5 (`chunker` to `prompt`) default to their baseline value ("
 | fix6 | `answer_effort` | `low` | Card RAG 7.7, D-new-fixedv1-09: less thinking for a lower latency (the answer call is 99.6% of the latency, `eval/ablation.md` §2.5). A model setting, not a RAG fix. Dropped: a reply error in run 1, about 1 s faster (D-new-fixedv1-11, `eval/ablation.md` §2.7). |
 | fix7 | `prompt` | `grounded-v3` | Card RAG 7.9, D-new-fixedv1-12: fix5-top8 with the rule for complete answers (§2.36). |
 | fixed | all keys | the values of `fix7` | D-new-fixedv1-13: selected by the keep rule of D-new-fixedv1-12 on 3 dev runs of 35 questions (`eval/ablation.md` §2.9). Frozen at tag `fixed-v1` (`1c6ed61`) for card RAG 8.1. |
+| fix9a | `prompt` | `grounded-v4` | Card RAG 12.5, D-new-fixedv2-07 item B: the reply has no `refused` field (§2.38). fix9a starts from `fixed` (`fix8` = `fixed`, D-new-fixedv2-06). |
+| fix9a | `answer_thinking` | `disabled` | D-new-fixedv2-07 item A: Claude Haiku 5.5 with no thinking (the answer call is 99.6% of the time, about 80% of its output is thinking, `eval/ablation.md` §2.10). `answer_effort` stays `medium`. |
+| fix9b | `prompt` | `grounded-v4` | As fix9a. fix9b starts from `fixed`, not from fix9a. |
+| fix9b | `answer_model` | `claude-sonnet-5-5` | D-new-fixedv2-01: the larger model, with no thinking before the reply (USD 2 / 10 for 1 million tokens, §5.2). |
+| fix9b | `answer_thinking` | `between_tools` | D-new-fixedv2-07 item A: Claude Sonnet 5.5 rejects `disabled`; `between_tools` turns off the thinking before the reply. |
 
 ### 5.6 App parameters (`config/app.yaml`)
 
