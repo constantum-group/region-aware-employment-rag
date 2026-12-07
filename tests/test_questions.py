@@ -653,3 +653,17 @@ def test_committed_dev_set_passes():
     """
     counts = check_sets(["dev"])
     assert sum(counts["dev"].values()) >= 2
+
+
+def test_committed_test_v2_is_frozen():
+    """T-questions-18: the committed test-v2 set is complete, passes the checks with
+    dev and test, and agrees with `eval/frozen-test-v2.sha256`, so CI stops a change
+    after the freeze.
+
+    Requirement: PLAN.md R-18, D-new-fixedv2-02, D-new-fixedv2-05.
+    """
+    counts = check_sets(["dev", "test", "test-v2"], complete=True)
+    assert counts["test-v2"] == PLAN_COUNTS["test-v2"]
+    line = (REPO_ROOT / "eval" / "frozen-test-v2.sha256").read_text(encoding="utf-8")
+    digest = sha256((REPO_ROOT / "questions" / "test-v2.jsonl").read_bytes())
+    assert line == f"{digest}  questions/test-v2.jsonl\n"
