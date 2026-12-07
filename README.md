@@ -10,7 +10,28 @@ Video: not made yet.
 
 ## Results
 
-Not available yet. This section gets the before-and-after table of `results/comparison.md`, the result of `make compare A=baseline B=fixed SET=test` (PLAN.md R-09). Each number in this README comes from that file and from no other source (R-10). The test set runs one time for `baseline` and one time for `fixed` (R-08).
+The test set has 40 questions (33 answerable: 15 single, 10 trap, 8 multi; 7 unanswerable). It was committed before any tuning, and it ran one time for `baseline` and one time for `fixed` (R-08). Each number below comes from `results/comparison.md`, the result of `make compare A=baseline B=fixed SET=test` (R-09, R-10).
+
+| Metric (test set)                              | `baseline`   | `fixed`      |
+| ---------------------------------------------- | ------------ | ------------ |
+| Correctness (mean, 33 answerable)              | 0.712        | 0.833        |
+| Correct / partial / wrong                      | 21 / 5 / 7   | 25 / 5 / 3   |
+| Correctness on trap questions (10)             | 0.350        | 0.850        |
+| Wrong-region answers (10 trap)                 | 5/10         | 0/10         |
+| Correct refusals (7 unanswerable)              | 0/7          | 7/7          |
+| False refusals (33 answerable)                 | 0/33         | 2/33         |
+| Faithfulness (mean)                            | 0.721        | 0.799        |
+| Answers with a citation                        | 0/33         | 32/33        |
+| Supported citations                            | none judged  | 182/228      |
+| Hit@4 (section)                                | 32/33        | 31/33        |
+| Cost per question (mean, USD)                  | 0.000877     | 0.000808     |
+| Latency p50 / p95 (ms)                         | 4721 / 7878  | 5258 / 9489  |
+
+- The largest change is on the trap questions: the region filter stops answers with the rule of the other region.
+- `fixed` refuses each question that the documents do not cover; `baseline` refused none.
+- Costs: 2 false refusals (one is a disagreement of two judges), 2 gold sections not found because the chunks are smaller (Hit@4 section 31/33 against 32/33), and slower answers (p50 5258 ms against 4721 ms).
+- `eval/ablation.md` §7 compares each number with the targets written before the run, and gives the run-to-run spread. `docs/limits.md` §2 gives each failed test answer with its cause.
+- A second version, `fixed-v2`, is measured later on a second frozen test set (PLAN.md R-18). Its numbers are not in this table.
 
 ## What changed and why
 
@@ -24,9 +45,12 @@ The error analysis of the baseline on the development questions (`eval/error-ana
 | `fix3a`      | Hybrid search: keyword search (BM25) and vector search, merged by reciprocal rank fusion |
 | `fix3b`      | A reranker model sorts the merged top 20 and keeps the top 4 (`fix3b-top6`: top 6)   |
 | `fix4`       | Grounded prompt: numbered sources, a citation for each claim, the exact refusal sentence, JSON reply |
-| `fixed`      | The final version: the fixes that helped on the development questions                 |
+| `fix5`       | `fix3a` with a grounded prompt that also keeps each condition of a rule and one fact in each sentence; no reranker |
+| `fix5-top8`  | `fix5` with the top 8 chunks                                                          |
+| `fix7`       | `fix5-top8` with a prompt rule for complete answers                                   |
+| `fixed`      | The final version, equal to `fix7` (tag `fixed-v1`): section chunks, region filter, hybrid search top 8, grounded prompt |
 
-The ablation results are not complete yet: the fix versions run on the development questions with the API keys of the owner.
+`fix3b` (the reranker: a small gain for a higher cost and time, and its chunks change between runs) and `fix6` (less model thinking: a reply error, and only a small time gain) are not in `fixed`. `eval/ablation.md` gives the development results of each version.
 
 ## How this maps to your stack
 
@@ -43,10 +67,10 @@ This project uses small parts (numpy, SQLite FTS5, the provider SDKs) so that ea
 
 ## How it is measured
 
-- **Questions.** 15 development questions and 40 test questions, written by the team with a gold answer and a gold source for each one. Each question has a kind: single page, trap (the rule is different in the two regions), multi page, or unanswerable. The test questions were committed and tagged `test-set-frozen` before any pipeline ran on them; `eval/frozen.sha256` holds their hash, and the runner refuses a changed test file. Only the development questions were used to select the fixes.
+- **Questions.** 34 development questions (35 when `fixed` was selected; one was removed after the owner's check) and 40 test questions, written by the team with a gold answer and a gold source for each one. Each question has a kind: single page, trap (the rule is different in the two regions), multi page, or unanswerable. The test questions were committed and tagged `test-set-frozen` before any pipeline ran on them; `eval/frozen.sha256` holds their hash, and the runner refuses a changed test file. Only the development questions were used to select the fixes.
 - **Metrics.** Answer correctness (an LLM judge against the gold answer: correct 1, partial 0.5, wrong 0), faithfulness (Ragas), Hit@4 of the gold page and section, citations (answers with a citation, citations that support their claim), correct and false refusals, wrong-region answers on trap questions, cost and latency (p50 and p95) for each question.
 - **Judge check.** The judge labels were checked by hand on the baseline development run (card RAG 5.9). The target is 80% agreement or more with the hand labels. `eval/judge-check.md` gives the agreement, the method, the reviewed result and each difference.
-- **Groups.** The table gives each metric for all questions and for each kind of question. The development set has 5 single-page, 4 trap, 3 multi-page and 3 unanswerable questions. A mean of a group of 3 or 4 questions has a large spread.
+- **Groups.** The table gives each metric for all questions and for each kind of question. The development set has 12 single-page, 8 trap, 7 multi-page and 7 unanswerable questions; the test set has 15, 10, 8 and 7. A mean of a group of 7 to 15 questions has a large spread.
 
 ## Run it yourself
 
@@ -89,7 +113,9 @@ Requirements: [uv](https://docs.astral.sh/uv/) 0.13.9 or newer, and `make`. On W
    make app                                         # http://127.0.0.1:8000, real API calls
    ```
 
-`make costs` prints the number of API calls and their cost. `docs/interface.md` gives the `answer()` and HTTP interfaces. `ARCHITECTURE.md` gives the module contracts and the data formats, `DECISIONS.md` the technical decisions and `TESTS.md` the tests.
+   The page uses `POST /ask/stream`: the sources show first, then the answer text while the model writes it. Only this stream route retries a model API call (after a connection error, HTTP 429 or HTTP 5xx). `POST /ask`, `answer()` and the evaluation have no retry.
+
+`docs/production.md` gives what a production system needs in addition to this local app. `make costs` prints the number of API calls and their cost. `docs/interface.md` gives the `answer()` and HTTP interfaces. `ARCHITECTURE.md` gives the module contracts and the data formats, `DECISIONS.md` the technical decisions and `TESTS.md` the tests.
 
 ## Data: UK employment guidance (`corpus-v1`)
 
@@ -181,4 +207,4 @@ Each tool and model in this table allows commercial use. No package in this tabl
 
 ## Known limits
 
-`docs/limits.md` gives the full list. In short: the test set has 40 questions and the development set 15, so one question changes a rate by several points; the same config gives different numbers on two runs; the team wrote the questions; the judge is an LLM, checked by hand on one run by one person; the documents are public guidance (a snapshot of 2026-11-29), not legal advice or a company policy; only Great Britain and Northern Ireland, only English.
+`docs/limits.md` gives the full list. In short: the test set has 40 questions and the development set 34, so one question changes a rate by several points; the same config gives different numbers on two runs; the team wrote the questions; the judge is an LLM, checked by hand on one run by one person; the documents are public guidance (a snapshot of 2026-11-29), not legal advice or a company policy; only Great Britain and Northern Ireland, only English.
