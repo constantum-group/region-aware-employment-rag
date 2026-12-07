@@ -19,6 +19,7 @@ Status: each version ran on dev on 2026-12-05: `fix4` in card RAG 7.5 (commit `a
 | `fix5-top8`  | `fix5` with the top 8                                                                | §2.35, §5.5     |
 | `fix6`       | `fix5-top8` with `answer_effort: low` (a model setting, not a RAG fix; card RAG 7.7). Dropped (§2.7) | §5.5 |
 | `fix7`       | `fix5-top8` with the grounded prompt `grounded-v3` (+ a rule for complete answers; card RAG 7.9) | §2.36 |
+| `fix8`       | `fixed` with a page cap and a section-title list in the fusion (card RAG 12.4). Tested offline only; no setting passed the selection rule, so it was not built (§2.10) | none |
 
 ## 2. Results on dev
 
@@ -184,6 +185,45 @@ Each version ran 3 times on the 35 dev questions (28 answerable: 12 single, 9 tr
 - The selection is close: the faithfulness gain is 0.003 above the limit, and the ranges of the runs overlap; the correct score is 0.006 lower; there are fewer partial answers (9 against 16) but more wrong answers (8 against 4); the answers are longer (p50 about 0.9 s more, cost 11% more).
 - `config/fixed.yaml` = `config/fix7.yaml`, frozen at the tag `fixed-v1` (commit `1c6ed61`).
 - The test run of `fixed` (card RAG 8.1) ran one time at `fixed-v1` on 2026-12-06 [run, `results/fixed/test/`]. The comparison with `baseline` and the result of each target of §2.6 are card RAG 8.2 (`results/comparison.md`).
+
+### 2.10 `fixed` on the 34-question dev set and the `fix8` retrieval sweep (card RAG 12.4, D-new-fixedv1-14, D-new-fixedv2-06)
+
+**Reference.** `fixed` ran 3 times on the 34 dev questions (27 answerable: 12 single, 8 trap, 7 multi; 7 unanswerable) [run, `logs/commands/225-start.txt`, `results/fixed/dev/` and the 2 `superseded/` folders, 2026-12-07]. Its chunks are the `fix7` chunks (same sha256). These are the reference numbers for `fixed-v2` (D-new-fixedv2-01). They are not comparable with the 35-question runs of §2.8 and §2.9.
+
+| Mean of 3 runs (spread) | `fixed` | Target (D-new-fixedv2-03) |
+| --- | --- | --- |
+| Correct score | 0.883 (0.852 to 0.907) | 0.90 or more: not met |
+| Correct / partial / wrong (sum of 3 runs, 81 answers) | 68 / 7 / 6 | — |
+| Faithfulness | 0.869 (0.851 to 0.886) | 0.85 or more: met |
+| Supported citations | 588/697 (0.844) | — |
+| Correct refusals (7 unanswerable) | 7/7 in each run | all: met |
+| False refusals (27 answerable) | 1 in each run (`d-single-07`) | 1 or fewer: met |
+| Wrong-region answers (8 trap) | 1 in 24 (run 1) | 0: not met in run 1 |
+| Hit@4 section; all gold sections (multi) | 26/27; 7/7 | — |
+| Mean cost for each question (USD) | 0.000822 | 0.01 or less: met |
+| Latency p50 / p95 (ms, mean of runs) | 6,194 / 9,676 | full answer p95 4,000 or less: not met |
+
+- The answer call is 99.6% to 99.7% of the time of a question. The mean output is about 1,120 tokens, and the visible answer is about 240 tokens, so about 80% of the output is thinking [run, `logs/commands/225-latency.txt`].
+- The same config on the 35-question runs of 2026-12-06, without `d-trap-07`, gave a mean correct score of 0.846 (D-new-fixedv1-14). The retrieval is the same in each run, so the difference (0.037, about 1 answer of 27) is the variation of the answer model and the judge between days. A difference of 1 answer or less between versions is "no clear change" (§4 rule 4).
+
+**`fix8` sweep.** `logs/commands/225-sweep.py` rebuilt the retrieval of `fixed` without an answer call and checked it: it gives the committed `fix7` top 8 for all 34 questions. Then it scored 20 settings on the 27 answerable questions with the hit metric of the scorer (ARCHITECTURE.md §2.17): `page_cap` (off, 4, 3, 2 chunks of one page URL in the top 8) × a third fusion list over the section titles (off; BM25 or title embeddings, weight 0.5 or 1.0) [run, `logs/commands/225-sweep.txt` and `225-sweep.json`, 2026-12-07; the title embeddings cost USD 0.000106].
+
+| Setting | Section hit | All gold sections | Sum of first-gold ranks | Gains | Losses |
+| --- | --- | --- | --- | --- | --- |
+| `fixed` (no cap, no title list) | 26 | 24 | 61 | — | — |
+| no cap, title vector 0.5 | 26 | 24 | 61 | d-single-07 | d-trap-06, d-trap-08 |
+| cap 4, no title list | 25 | 23 | 96 | — | d-trap-08 |
+| cap 4, title vector 0.5 (best) | 27 | 24 | 58 | d-single-07 | d-trap-08 |
+| cap 3, no title list | 26 | 22 | 94 | d-single-07 | d-trap-08, d-multi-02, d-multi-06 |
+| cap 2, no title list | 26 | 20 | 90 | d-single-07 | 5 questions |
+| any setting with the BM25 title list | 22 to 26 | 17 to 24 | 77 to 221 | d-trap-02 or none | 1 to 7 questions |
+
+- Each changed setting loses a gold section that `fixed` finds. The selection rule of D-new-fixedv2-06 (written before the sweep) permits no loss, so it selects `fixed`: `fix8` makes no retrieval change.
+- The best setting (cap 4, title vector 0.5) moves the gold section of `d-single-07` (the only false refusal) from rank 10 to rank 6. But `d-trap-08` loses one of its 2 gold sections: its answer is on one page of 22 chunks, and the cap removes the second section. With the cap, 2 questions get only 7 sources, because the 40 candidates come from too few pages.
+- A page cap helps a question whose answer is on a page that the search does not prefer, and it hurts a question whose answer is on one long page. The dev set has both kinds.
+- The words of a section title do not help: no dev question that the retrieval misses uses the words of its gold title.
+- The 6 wrong answers of the reference runs: `d-single-07` 3 times (the retrieval miss: a refusal), `d-multi-02` 2 times and `d-trap-01` 1 time (the gold section was in the sources: answer errors). The 7 partial answers are `d-trap-02` and `d-trap-06` in each run and `d-multi-02` once [run, `results/fixed/dev/scores.jsonl` and `superseded/`]. So 1 question of 27 is lost to the retrieval; the other losses come from the answer. The next steps of `fixed-v2` are the answer model and the latency (`fix9a`, `fix9b`, card RAG 12.5).
+- No `config/fix8.yaml` and no `fix8` runs: with no retrieval change, `fix8` = `fixed`.
 
 ## 3. Commands (owner, with the API keys)
 
