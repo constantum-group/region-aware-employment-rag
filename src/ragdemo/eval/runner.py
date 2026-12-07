@@ -135,17 +135,32 @@ def pipeline_stream() -> StreamFunction:
     return importlib.import_module(PIPELINE_MODULE).answer_stream
 
 
+# The event types of answer_stream() (§2.37). Each event holds its value under the
+# key of its type: {"type": "text", "text": ...}.
+STREAM_EVENTS = ("sources", "text", "result")
+
+
 def measure(
-    events: Iterable[dict[str, Any]], start: float, clock: Callable[[], float]
+    question_id: str,
+    events: Iterable[dict[str, Any]],
+    start: float,
+    clock: Callable[[], float],
 ) -> Timed:
     """Read all the events of one answer stream. The time of the first `text`
-    event is `clock()` minus `start`, in whole milliseconds."""
+    event is `clock()` minus `start`, in whole milliseconds. An event with no
+    `type`, an unknown `type`, or no value key for its type (§2.37) stops the run."""
     result = first_text_ms = None
     for event in events:
-        if event.get("type") == "text" and first_text_ms is None:
+        kind = event.get("type")
+        if kind not in STREAM_EVENTS or kind not in event:
+            raise RunnerError(
+                f"runner: {question_id}: the answer stream gave an event that is "
+                f"not sources, text or result with its value: {sorted(event)}"
+            )
+        if kind == "text" and first_text_ms is None:
             first_text_ms = round((clock() - start) * 1000)
-        elif event.get("type") == "result":
-            result = event.get("result")
+        elif kind == "result":
+            result = event["result"]
     return Timed(result, first_text_ms)
 
 
@@ -245,7 +260,7 @@ def run(
                 continue
             start = clock()
             events = stream_function(question.question, question.asker_region, version)
-            raw, first_text_ms = measure(events, start, clock)
+            raw, first_text_ms = measure(question.id, events, start, clock)
             if raw is None or first_text_ms is None:
                 raise RunnerError(
                     f"runner: {question.id}: the answer stream gave no "

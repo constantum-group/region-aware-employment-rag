@@ -569,7 +569,7 @@ def test_inputs_not_changed():
 
 
 def test_first_words_rows():
-    """T-table-26: D-new-fixedv2-07 item C (ARCHITECTURE.md §2.21): the rows
+    """T-table-28: D-new-fixedv2-07 item C (ARCHITECTURE.md §2.21): the rows
     first_text_p50 and first_text_p95 are the percentiles of `first_text_ms` of
     the outputs lines in each group; a run with no first_text_ms gives "not
     measured" (no value, no row in a comparison); a measured run against an older
