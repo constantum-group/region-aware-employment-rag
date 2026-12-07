@@ -517,7 +517,9 @@ def test_first_text_time_comes_from_the_stream(tmp_path):
     reads all the events of answer_stream(), saves the result of the `result`
     event and the milliseconds from the start of the call to the first `text`
     event; a stream with no `text` event or no `result` event stops the run with
-    RunnerError that names the question id; a saved line with no first_text_ms
+    RunnerError that names the question id; an event with no type, an unknown
+    type or no value for its type stops the run with RunnerError (RULES.md §7,
+    code review of RAG 12.5); a saved line with no first_text_ms
     (a run before item C) is accepted and the run continues."""
     root = make_root(tmp_path)
     fake = FakePipeline(root / "config")
@@ -541,6 +543,26 @@ def test_first_text_time_comes_from_the_stream(tmp_path):
             match=f"runner: d-single-01: the answer stream gave no {kind} event",
         ):
             run_fake(other, stream=events_without(kind))
+        assert read_lines(other) == []
+
+    def bad_events(*events):
+        def stream(question, asker_region=None, version="fixed"):
+            return iter(events)
+
+        return stream
+
+    for name, events in (
+        ("no-type", ({"text": "Hi"},)),
+        ("unknown", ({"type": "thinking", "thinking": "…"},)),
+        ("no-value", ({"type": "result"},)),
+    ):
+        other = make_root(tmp_path / name)
+        with pytest.raises(
+            RunnerError,
+            match="runner: d-single-01: the answer stream gave an event that is "
+            "not sources, text or result with its value",
+        ):
+            run_fake(other, stream=bad_events(*events))
         assert read_lines(other) == []
 
     old = make_root(tmp_path / "old")
