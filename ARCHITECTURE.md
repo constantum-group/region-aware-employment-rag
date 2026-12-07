@@ -246,16 +246,16 @@ Card RAG 4.7, requirement R-14. Made as an isolated component (RULES.md §6, D-n
 ### 2.8 Question sets and their validator (`src/ragdemo/eval/questions.py`)
 Card RAG 3.1. Made as an isolated component (RULES.md §6; the owner's one-time exception of 2026-12-02: made in the chat of RAG 3.1, in its own folder). The question format is in §3. The rules of the sets come from `PLAN.md` (R-07), the brief §5.2 and the cards RAG 3.2 to 3.6.
 - **Python interface:**
-  - `load_questions(set_name, *, root=REPO_ROOT) -> list[Question]`: reads `questions/<set_name>.jsonl`, checks each question against the corpus and the rules of one set (below), and gives the questions in file order. `set_name` is `dev` or `test`. The eval runner (card RAG 5.1) uses only this function to read questions.
+  - `load_questions(set_name, *, root=REPO_ROOT) -> list[Question]`: reads `questions/<set_name>.jsonl`, checks each question against the corpus and the rules of one set (below), and gives the questions in file order. `set_name` is `dev`, `test` or `test-v2` (the second frozen test set, PLAN.md R-18, D-new-fixedv2-02). The eval runner (card RAG 5.1) uses only this function to read questions.
   - `check_sets(set_names, *, complete=False, root=REPO_ROOT) -> dict[str, dict[str, int]]`: calls `load_questions` for each set, then does the checks between the sets and the count checks. It gives the number of questions of each kind for each set.
   - `Question`: a read-only object with the 9 fields of §3: `id`, `set`, `kind`, `asker_region`, `question`, `gold_answer`, `gold_sources` (a tuple), `answerable`, `notes`.
   - `load_corpus(root=REPO_ROOT) -> Corpus`: the corpus index (below). `Corpus.sections` maps each gold source `<section url>#<anchor>` to its page URL, region and text; `Corpus.page_topics` gives the topic names of each page URL; `Corpus.differing_topics` holds the topics whose `difference` is not `same`. The question cards (RAG 3.2 to 3.7) and T-questions-15 use it.
   - `root` is the folder that holds `questions/`, `data/processed/`, `data/manifest.csv` and `data/topics.csv`. The tests give a temporary folder.
-- **Command:** `uv run --locked python -m ragdemo.eval.questions [--complete] SET [SET]` (`make validate-questions`; `SETS=dev` by default until card RAG 3.3 makes `questions/test.jsonl`, then `SETS="dev test"`; `COMPLETE=1` adds `--complete`; card RAG 3.8 runs `COMPLETE=1 SETS="dev test"`). `SET` is `dev` or `test`, each one time. Other arguments print the usage message on stderr and exit with code 2, before a file is read. An error gives exit code 1. Otherwise exit code 0.
+- **Command:** `uv run --locked python -m ragdemo.eval.questions [--complete] SET [SET] [SET]` (`make validate-questions`; `SETS=dev` by default until card RAG 3.3 makes `questions/test.jsonl`, then `SETS="dev test"`; `COMPLETE=1` adds `--complete`; card RAG 3.8 runs `COMPLETE=1 SETS="dev test"`). `SET` is `dev`, `test` or `test-v2`, each one time (card RAG 12.2: `SETS="dev test test-v2"`). Other arguments print the usage message on stderr and exit with code 2, before a file is read. An error gives exit code 1. Otherwise exit code 0.
 - **Corpus index** (made one time for each call): each row of `data/manifest.csv` must have its file `data/processed/<region>/<slug>.json`, and the `sha256` of that file must be equal to `processed_sha256`; each processed file must have a manifest row. So the questions can only use the frozen corpus (`corpus-v1`). The index holds each section as `<section url>#<anchor>`, with its page URL, its region and its text. The topics of a page are the rows of `data/topics.csv` that list its URL.
 - **Checks of one question** (each problem names the line and the `id`):
   - The line is one JSON object with exactly the 9 keys of §3. No key is missing and no other key is permitted. Types are strict: `answerable` is a boolean, `asker_region` is `"GB"`, `"NI"` or `null`, `gold_sources` is a list of strings, the other values are strings.
-  - `id` has the form `<d|t>-<kind>-NN` (two digits): `d` in `dev`, `t` in `test`; the `<kind>` part is equal to `kind`. `set` is equal to the set of the file.
+  - `id` has the form `<d|t|v>-<kind>-NN` (two digits): `d` in `dev`, `t` in `test`, `v` in `test-v2`; the `<kind>` part is equal to `kind`. `set` is equal to the set of the file.
   - `kind` is `single`, `trap`, `multi` or `unanswerable`. `question` and `gold_answer` are not empty.
   - `answerable` is `false` for `unanswerable` and `true` for each other kind.
   - `unanswerable`: `gold_answer` is exactly `not covered` and `gold_sources` is empty.
@@ -263,18 +263,21 @@ Card RAG 3.1. Made as an isolated component (RULES.md §6; the owner's one-time 
   - When `asker_region` is `GB` or `NI`, each gold source is a section of a page of that region.
   - `trap`: `asker_region` is not `null`; `notes` is not empty (the rule of the other region, card RAG 3.4); each gold source page is in a topic whose `difference` is not `same`.
 - **Checks of one set:** each `id` is unique. Each `question` text is unique (case and white space are ignored).
-- **Checks between the sets** (only when `check_sets` gets `dev` and `test`): a `question` text is not in the two sets. (An `id` cannot be in the two sets: `d-` and `t-` are checked in each set.) **No topic is in both sets** (D-new-questions-01): the topics of a question are the topics of its gold source pages; an unanswerable question has no topic.
+- **Checks between the sets** (for each two sets that `check_sets` gets): a `question` text is not in the two sets. (An `id` cannot be in two sets: the id prefix is checked in each set.) **No topic is in both sets** for `dev` and `test` (D-new-questions-01) and for `dev` and `test-v2` (D-new-fixedv2-02): the topics of a question are the topics of its gold source pages; an unanswerable question has no topic. `test` and `test-v2` can share topics (the same topics, new questions).
 - **Count checks** (`check_sets`), with the plan counts:
 
   | Set | single | trap | multi | unanswerable | Total |
   |---|---|---|---|---|---|
-  | dev | 5 | 4 | 3 | 3 | 15 |
+  | dev | 12 | 8 | 7 | 7 | 34 |
   | test | 15 | 10 | 8 | 7 | 40 |
+  | test-v2 | 15 | 10 | 8 | 7 | 40 |
+
+  dev: 5, 4, 3, 3 (15) until card RAG 3.9; 12, 9, 7, 7 (35) from card RAG 3.9 (D-new-fixedv1-10); 34 from card RAG 3.10 (D-new-fixedv1-14).
 
   These counts are rules of the plan (R-07 and the cards), not parameters: a change needs a change of `PLAN.md` or of the cards.
 
   - Without `--complete`: a set can have fewer questions of a kind than the plan (a set in work), but not more.
-  - With `--complete` (card RAG 3.8, before the freeze): each count is equal to the plan, and the 10 test trap questions have 5 GB askers and 5 NI askers.
+  - With `--complete` (card RAG 3.8, before the freeze): each count is equal to the plan, and the 10 trap questions of `test` and of `test-v2` have 5 GB askers and 5 NI askers.
 - **Output:** for each set, one log line (logger `ragdemo.eval.questions`, INFO): `questions: <set>: N questions: single N, trap N, multi N, unanswerable N`. At the end: `questions: done: <sets>`, with `(complete)` after `--complete`.
 - **Errors:** `QuestionsError` with the text `questions: <file>: <cause>`. The command logs it and exits with code 1. A file with problems in its questions gives one error that lists each problem of the file on its own line (`line N (<id>): <cause>`), so the person who writes the questions can fix all of them in one step. Other errors:
   - `questions/<set>.jsonl` is missing, is not UTF-8, or has an empty line or a line that is not JSON;
@@ -317,9 +320,10 @@ Card RAG 4.2. Made as an isolated component (RULES.md §6, D-new-chunker-01).
 
 ### 2.12 Eval runner (`src/ragdemo/eval/runner.py`)
 Card RAG 5.1, D-new-eval-02 (ACCEPTED), D-new-eval-05. It uses only the contract of §2.2.
-- **Command:** `uv run --locked python -m ragdemo.eval.runner VERSION SET [--force]`. The `make` form is `make run VERSION=<version> SET=<dev|test>`. Only `FORCE=1` adds `--force`. `SET` is `dev` or `test`. Wrong arguments print the usage on stderr and give exit code 2, before the run starts. A `RunnerError` gives exit code 1 and a log line. Other errors (for example an API error from `answer()`) are not caught: the run stops with them.
+- **Command:** `uv run --locked python -m ragdemo.eval.runner VERSION SET [--force]`. The `make` form is `make run VERSION=<version> SET=<dev|test>`. Only `FORCE=1` adds `--force`. `SET` is `dev`, `test` or `test-v2` (`test-v2` stops at step 0 until card RAG 12.6). Wrong arguments print the usage on stderr and give exit code 2, before the run starts. A `RunnerError` gives exit code 1 and a log line. Other errors (for example an API error from `answer()`) are not caught: the run stops with them.
 - **Python interface:** `run(version, set_name, *, force=False, root=REPO_ROOT, results_root=None, answer=None, git=run_git, questions=…, now=…) -> RunSummary`. `answer=None` takes `answer` from `src/ragdemo/pipeline.py` (card RAG 4.6). The tests give the fake pipeline, a fake `git` and a fake question loader.
 - **Steps, in this order:**
+  0. `SET` `test-v2` stops the run: `runner: no run on test-v2 before card RAG 12.6 (D-new-fixedv2-02)`. The runs on `test-v2` and their guard come with card RAG 12.6.
   1. `config/<version>.yaml` must exist.
   2. On `test`, the version must be `baseline` or `fixed` (R-08).
   3. The runner gets `answer()`. If `src/ragdemo/pipeline.py` does not exist, it stops: `runner: src/ragdemo/pipeline.py does not exist yet (card RAG 4.6)`.

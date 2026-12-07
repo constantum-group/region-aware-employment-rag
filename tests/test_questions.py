@@ -110,7 +110,7 @@ def root(tmp_path):
 
 def question(kind="single", number=1, set_name="dev", **changes):
     """A correct question of `kind`; `changes` replace keys."""
-    prefix = "d" if set_name == "dev" else "t"
+    prefix = {"dev": "d", "test": "t", "test-v2": "v"}[set_name]
     value = {
         "id": f"{prefix}-{kind}-{number:02d}",
         "set": set_name,
@@ -163,11 +163,11 @@ def full_set(name, gb_trap_askers=None):
     for kind, count in PLAN_COUNTS[name].items():
         for number in range(1, count + 1):
             changes = {}
-            if kind == "single" and name == "test":
+            if kind == "single" and name != "dev":
                 changes["gold_sources"] = [GB_GAMMA_LIMIT]
             if kind == "trap" and gb_trap_askers and number <= gb_trap_askers:
                 changes |= {"asker_region": "GB", "gold_sources": [GB_ALPHA_WHO]}
-            if kind == "multi" and name == "test":
+            if kind == "multi" and name != "dev":
                 changes["gold_sources"] = [GB_GAMMA_LIMIT, GB_ALPHA_WHO]
             lines.append(question(kind, number, name, **changes))
     return lines
@@ -226,7 +226,7 @@ def test_keys_and_types_are_strict(root):
 def test_id_and_set(root):
     """T-questions-03: id form, id prefix, kind in the id, set field, unique id.
 
-    Requirement: ARCHITECTURE.md §2.8 (id `<d|t>-<kind>-NN`, `set`, unique id).
+    Requirement: ARCHITECTURE.md §2.8 (id `<d|t|v>-<kind>-NN`, `set`, unique id).
     """
     text = problems_of(
         root,
@@ -244,7 +244,7 @@ def test_id_and_set(root):
     assert (
         "line 2 (d-trap-02): the kind in the id is not equal to kind 'single'" in text
     )
-    assert "line 3 (d-single-3): id must have the form <d|t>-<kind>-NN" in text
+    assert "line 3 (d-single-3): id must have the form <d|t|v>-<kind>-NN" in text
     assert "line 4 (d-single-04): set is 'test' in questions/dev.jsonl" in text
     assert "line 6 (d-single-05): id is also on line 5" in text
 
@@ -491,6 +491,70 @@ def test_no_id_or_text_in_both_sets(root):
     with pytest.raises(QuestionsError) as raised:
         check_sets(["dev", "test"], root=root)
     assert "question text of d-unanswerable-01 is in both sets" in str(raised.value)
+
+
+def test_test_v2_set(root):
+    """T-questions-17: test-v2 (D-new-fixedv2-02): ids start with 'v-'; the plan
+    counts and the trap askers of the test set; no question text in dev or test;
+    no topic of dev; the topics of test are permitted.
+
+    Requirement: PLAN.md R-18, D-new-fixedv2-02, ARCHITECTURE.md §2.8.
+    """
+    wrong_prefix = question(set_name="test") | {"set": "test-v2"}
+    text = problems_of(root, "test-v2", [wrong_prefix])
+    assert "id must start with 'v-' in test-v2" in text
+
+    write_set(root, "test-v2", full_set("test-v2", gb_trap_askers=4))
+    with pytest.raises(
+        QuestionsError, match=r"4 trap questions with a GB asker, --complete needs 5"
+    ):
+        check_sets(["test-v2"], complete=True, root=root)
+    write_set(root, "test-v2", full_set("test-v2", gb_trap_askers=5))
+    counts = check_sets(["test-v2"], complete=True, root=root)
+    assert counts["test-v2"] == {
+        "single": 15,
+        "trap": 10,
+        "multi": 8,
+        "unanswerable": 7,
+    }
+
+    write_set(root, "dev", [question("unanswerable", question="Is there a gym?")])
+    write_set(root, "test", [question(set_name="test", gold_sources=[GB_GAMMA_LIMIT])])
+    write_set(
+        root,
+        "test-v2",
+        [
+            question(set_name="test-v2", gold_sources=[GB_GAMMA_LIMIT]),
+            question("unanswerable", set_name="test-v2", question="IS THERE a gym?"),
+        ],
+    )
+    with pytest.raises(QuestionsError) as raised:
+        check_sets(["dev", "test", "test-v2"], root=root)
+    assert str(raised.value).startswith(
+        "questions: questions/dev.jsonl and questions/test-v2.jsonl: 1 problems:"
+    )
+    assert "question text of d-unanswerable-01 is in both sets" in str(raised.value)
+
+    write_set(root, "dev", [question("multi")])
+    write_set(
+        root, "test-v2", [question(set_name="test-v2", gold_sources=[NI_BETA_RATES])]
+    )
+    with pytest.raises(QuestionsError) as raised:
+        check_sets(["dev", "test-v2"], root=root)
+    assert "topic 'beta pay' is in both sets (D-new-questions-01)" in str(raised.value)
+
+    write_set(
+        root,
+        "test-v2",
+        [question(set_name="test-v2", gold_sources=[GB_GAMMA_LIMIT], question="New?")],
+    )
+    counts = check_sets(["dev", "test", "test-v2"], root=root)
+    assert counts["test-v2"]["single"] == 1
+
+    write_set(root, "test-v2", [question(set_name="test-v2", question="Same?")])
+    write_set(root, "test", [question(set_name="test", question="Same?")])
+    with pytest.raises(QuestionsError, match="question text of t-single-01"):
+        check_sets(["test", "test-v2"], root=root)
 
 
 def test_plan_counts(root):

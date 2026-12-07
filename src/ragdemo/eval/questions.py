@@ -1,7 +1,7 @@
 """The question sets `questions/dev.jsonl` and `questions/test.jsonl`: read them,
 check them against `corpus-v1` and the plan, and give the questions.
 
-Usage: uv run --locked python -m ragdemo.eval.questions [--complete] SET [SET]
+Usage: uv run --locked python -m ragdemo.eval.questions [--complete] SET [SET] [SET]
 
 The eval runner reads the questions with `load_questions`. The command runs
 `check_sets`. The contract is in ARCHITECTURE.md §2.8.
@@ -29,7 +29,8 @@ from ragdemo.ingest.topics import load_topics
 
 logger = logging.getLogger(__name__)
 
-SetName = Literal["dev", "test"]
+# test-v2: the second frozen test set, for fixed-v2 (PLAN.md R-18, D-new-fixedv2-02).
+SetName = Literal["dev", "test", "test-v2"]
 SETS: tuple[SetName, ...] = get_args(SetName)
 Kind = Literal["single", "trap", "multi", "unanswerable"]
 KINDS: tuple[Kind, ...] = get_args(Kind)
@@ -41,17 +42,28 @@ KINDS: tuple[Kind, ...] = get_args(Kind)
 PLAN_COUNTS: dict[SetName, dict[Kind, int]] = {
     "dev": {"single": 12, "trap": 8, "multi": 7, "unanswerable": 7},
     "test": {"single": 15, "trap": 10, "multi": 8, "unanswerable": 7},
+    "test-v2": {"single": 15, "trap": 10, "multi": 8, "unanswerable": 7},
 }
-# The askers of the test trap questions, by region (card RAG 3.4).
-TEST_TRAP_ASKERS: dict[Region, int] = {"GB": 5, "NI": 5}
+# The askers of the trap questions of a test set, by region (card RAG 3.4; test-v2:
+# the same, D-new-fixedv2-02).
+TRAP_ASKERS: dict[str, dict[Region, int]] = {
+    "test": {"GB": 5, "NI": 5},
+    "test-v2": {"GB": 5, "NI": 5},
+}
 NOT_COVERED = "not covered"
-ID_PREFIX: dict[SetName, str] = {"dev": "d", "test": "t"}
-ID_PATTERN = re.compile(r"(?P<prefix>[dt])-(?P<kind>[a-z]+)-\d{2}")
+ID_PREFIX: dict[SetName, str] = {"dev": "d", "test": "t", "test-v2": "v"}
+ID_PATTERN = re.compile(r"(?P<prefix>[dtv])-(?P<kind>[a-z]+)-\d{2}")
+# The checks between two sets (ARCHITECTURE.md §2.8): no shared question text, and
+# for the pairs below no shared topic (D-new-questions-01, D-new-fixedv2-02). test
+# and test-v2 have the same topics with new questions.
+TOPIC_SEPARATE: frozenset[frozenset[str]] = frozenset(
+    {frozenset({"dev", "test"}), frozenset({"dev", "test-v2"})}
+)
 SAME = "same"
 MANIFEST_COLUMNS = ("slug", "url", "region", "processed_sha256")
 USAGE = (
     "usage: uv run --locked python -m ragdemo.eval.questions [--complete] SET [SET]"
-    " (SET is dev or test)"
+    " [SET] (SET is dev, test or test-v2)"
 )
 
 
@@ -242,8 +254,9 @@ def load_questions(set_name: SetName, *, root: Path = REPO_ROOT) -> list[Questio
 def check_sets(
     set_names: Sequence[str], *, complete: bool = False, root: Path = REPO_ROOT
 ) -> dict[str, dict[str, int]]:
-    """Check each set, the plan counts and, for `dev` and `test` together, that the
-    sets share no id, question text or topic. Give the counts of each kind."""
+    """Check each set, the plan counts and, for each two of the given sets, that they
+    share no question text and, for the pairs of `TOPIC_SEPARATE`, no topic. Give the
+    counts of each kind."""
     if not set_names or len(set(set_names)) != len(set_names):
         raise QuestionsError(f"questions: give each set one time: {list(set_names)}")
     unknown = [name for name in set_names if name not in SETS]
@@ -255,8 +268,10 @@ def check_sets(
     counts: dict[str, dict[str, int]] = {}
     for name, questions in loaded.items():
         counts[name] = _check_counts(name, questions, complete)
-    if len(loaded) == len(SETS):
-        _check_between_sets(loaded["dev"], loaded["test"], corpus)
+    names = [name for name in SETS if name in loaded]
+    for number, first in enumerate(names):
+        for second in names[number + 1 :]:
+            _check_between_sets(first, loaded[first], second, loaded[second], corpus)
 
     for name, kinds in counts.items():
         logger.info(
@@ -338,7 +353,7 @@ def _rule_problems(question: Question, set_name: str, corpus: Corpus) -> list[st
     found: list[str] = []
     match = ID_PATTERN.fullmatch(question.id)
     if match is None:
-        found.append("id must have the form <d|t>-<kind>-NN")
+        found.append("id must have the form <d|t|v>-<kind>-NN")
     else:
         if match["prefix"] != ID_PREFIX[set_name]:
             found.append(f"id must start with '{ID_PREFIX[set_name]}-' in {set_name}")
@@ -427,9 +442,9 @@ def _check_counts(
                 f"{context}: {counts[kind]} {kind} questions, --complete needs "
                 f"{plan[kind]}"
             )
-    if complete and name == "test":
+    if complete and name in TRAP_ASKERS:
         askers = Counter(q.asker_region for q in questions if q.kind == "trap")
-        for region, needed in TEST_TRAP_ASKERS.items():
+        for region, needed in TRAP_ASKERS[name].items():
             if askers[region] != needed:
                 raise QuestionsError(
                     f"{context}: {askers[region]} trap questions with a {region} "
@@ -439,21 +454,26 @@ def _check_counts(
 
 
 def _check_between_sets(
-    dev: list[Question], test: list[Question], corpus: Corpus
+    first_name: str,
+    first: list[Question],
+    second_name: str,
+    second: list[Question],
+    corpus: Corpus,
 ) -> None:
-    label = "questions: questions/dev.jsonl and questions/test.jsonl"
-    # An id cannot be in the two sets: `d-` and `t-` are checked in each set.
+    label = f"questions: questions/{first_name}.jsonl and questions/{second_name}.jsonl"
+    # An id cannot be in two sets: the id prefix of each set is checked in each set.
     found: list[str] = []
-    test_texts = {_text_key(q.question) for q in test}
-    for question in dev:
-        if _text_key(question.question) in test_texts:
+    second_texts = {_text_key(q.question) for q in second}
+    for question in first:
+        if _text_key(question.question) in second_texts:
             found.append(
                 f"question text of {question.id} is in both sets: {question.question!r}"
             )
-    dev_topics = {t for q in dev for t in corpus.topics(q)}
-    test_topics = {t for q in test for t in corpus.topics(q)}
-    for topic in sorted(dev_topics & test_topics):
-        found.append(f"topic {topic!r} is in both sets (D-new-questions-01)")
+    if frozenset({first_name, second_name}) in TOPIC_SEPARATE:
+        first_topics = {t for q in first for t in corpus.topics(q)}
+        second_topics = {t for q in second for t in corpus.topics(q)}
+        for topic in sorted(first_topics & second_topics):
+            found.append(f"topic {topic!r} is in both sets (D-new-questions-01)")
     if found:
         raise QuestionsError(f"{label}: {len(found)} problems:\n" + "\n".join(found))
 
