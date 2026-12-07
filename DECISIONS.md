@@ -564,6 +564,20 @@ IDs: "D-new-<feature>-NN". The ID is permanent; there is no renumbering (owner, 
 - Weak points: 4 of the 10 traps are on flexible working; the questions were written by the agent that also read 3 failed answers of the first test set (D-new-fixedv2-02); one person checked them.
 - Test that can show it is wrong: the one run of `fixed` on `test-v2` (card RAG 12.6) gives a gold answer that the page does not support; then the error is logged and the result is reported with it, because the set does not change after the freeze.
 
+### D-new-fixedv2-06: `fix8` is selected by an offline retrieval sweep; no setting passed, so `fix8` makes no change (card RAG 12.4)
+- Status: ACCEPTED 2026-12-07, decided by the agent at the owner's request, 2026-12-07 (owner: "you tell me"). The selection rule was written before the sweep ran (session 14 chat, `logs/commands/225-sweep.py`, function `select`).
+- Facts:
+  - The retrieval of `fixed` gives the same top 8 in each run; only the answer and the judge vary [run, the 3 `fix7` dev runs and the 3 `fixed` dev runs, 2026-12-06 and 2026-12-07].
+  - Reference: `fixed` on the 34 dev questions, mean of 3 runs: correct 0.883, faithfulness 0.869, 1 false refusal in each run (`d-single-07`), wrong region 1 in 24, p50 / p95 6,194 / 9,676 ms [run, `eval/ablation.md` §2.10].
+  - The sweep reproduced the `fixed` top 8 for all 34 questions, then scored 20 settings of `page_cap` and a section-title fusion list. Each changed setting loses a gold section that `fixed` finds; the best (cap 4, title vector 0.5) gains `d-single-07` and loses one of the 2 gold sections of `d-trap-08` [run, `logs/commands/225-sweep.txt`].
+- Decision:
+  - Selection rule: a setting must lose no section hit and no "all gold sections" of `fixed`; then the most "all gold sections", the most section hits, the lowest sum of first-gold ranks; then the simplest setting. Result: `fixed`.
+  - `fix8` makes no retrieval change. There is no `config/fix8.yaml`, no `fix8` code and no paid `fix8` run (they would repeat `fixed`). The `fix8` row in `eval/ablation.md` (§1, §2.10) gives the sweep. Card RAG 12.4 "Done when" changes from "3 fix8 dev runs" to "the sweep and the keep-or-drop are in eval/ablation.md".
+  - `fix9a` and `fix9b` (card RAG 12.5) start from `fixed`.
+- Options: (a) this decision; (b) 3 paid dev runs of the best rejected setting, as an exploratory row (about USD 0.85; it needs the cap and the title list in `src/ragdemo/retrieve/`); (c) a new selection rule after the sweep (dropped: a rule changed after the results is not a test).
+- Weak points: the sweep measures the retrieval only, not the answers; 27 answerable questions; the gain of the best setting (`d-single-07`, a refusal 3 times) is one answer in each run, and its loss (`d-trap-08`) may not change the answer.
+- Test that can show it is wrong: in the `test-v2` run of `fixed` (card RAG 12.6), more than 2 answerable questions miss their gold section because one page fills the top 8. Then this is a known limit in `docs/limits.md`. It is not tuned on `test-v2`, because the set is spent after its one run.
+
 ## Easy to reverse
 - D-new-setup-08: `make` is the command entry point. `check.sh` (from the CI setup) calls the `make` targets. Replaced 2026-11-28 by D-new-ci-09.
 - D-new-setup-09: Fact labels are [verified], [reported], [run], [unknown], with a source and a date.
