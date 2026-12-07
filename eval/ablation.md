@@ -331,3 +331,38 @@ Source: the 21 citation pairs with the label `not_supported` in `results/fix4/de
 - The step runs of `fix1` to `fix3b` show if the chunk borders also cause B or C (a condition in a different chunk from its rule).
 
 Proposal (PROPOSED, the owner decides with the step runs): if the step runs do not show a different cause, `prompts/fixed.txt` gets the two rules of causes B and C before the freeze of `config/fixed.yaml`, and `fix4` runs again on dev to measure them. The citation judge change of cause A is a separate decision of the owner.
+
+## 7. The test run: `baseline` and `fixed` (card RAG 8.2)
+
+Source: `results/comparison.md`, written by `make compare A=baseline B=fixed SET=test` from the one test run of each version (R-08): `baseline` at `325e8fe` (2026-12-05), `fixed` at `1c6ed61` (tag `fixed-v1`, 2026-12-06), both with `forced: false` [run, contributor's laptop, 2026-12-07]. No API call. The pipeline does not change after this section (R-08).
+
+### 7.1 The targets of §2.6
+
+The targets were written before the test run (D-new-fixedv1-08). They do not change after it.
+
+| Metric (test set)               | Target                       | `baseline`       | `fixed`          | Result |
+| ------------------------------- | ---------------------------- | ---------------- | ---------------- | ------ |
+| Correct score (33 answerable)   | higher; +0.10 or more "clear" | 0.712            | 0.833            | pass, clear (+0.121) |
+| Correct refusals (7)            | all                          | 0/7              | 7/7              | pass   |
+| False refusals (33)             | 1 or fewer                   | 0/33             | 2/33             | **fail** |
+| Wrong-region answers (10 trap)  | 0                            | 5/10             | 0/10             | pass   |
+| Faithfulness                    | 0.85 or more                 | 0.721            | 0.799            | **below target** |
+| Latency p95                     | 10,000 ms or less            | 7,878 ms         | 9,489 ms         | pass   |
+| Mean cost for each question     | not more than `baseline`     | USD 0.000877     | USD 0.000808     | pass   |
+
+- **False refusals:** `t-single-04` is a retrieval miss, and `t-trap-06` is a disagreement of the correctness judge and the refusal judge (`docs/limits.md` §2). The target result stays "fail", because the targets use the judge labels.
+- **Faithfulness:** below target. The citation limit of `docs/limits.md` §1 (cause A, D-new-fixedv1-03) makes this value lower than its true value; its size on test is not measured.
+- **Latency:** p50 is 537 ms slower overall (single +1,804 ms, multi +3,778 ms), because the grounded answers are longer. The refusals are faster (unanswerable p50 1,328 ms against 6,662 ms).
+
+### 7.2 Noise statement (D-new-fixedv1-02)
+
+| Spread of the correct score on dev (3 runs at the same commit) | Low   | High  | Spread |
+| ------------------------------------------------------------- | ----- | ----- | ------ |
+| `baseline`, 15 questions (§2, handover 34)                      | 0.667 | 0.833 | 0.167  |
+| `baseline`, 35 questions (§2.8)                                 | 0.768 | 0.804 | 0.036  |
+| `fixed` (= `fix7`), 35 questions (§2.9)                         | 0.821 | 0.875 | 0.054  |
+| `fixed`, 34 questions (§2.10)                                   | 0.852 | 0.907 | 0.055  |
+
+- The test difference of the correct score (+0.121, 4 answer points of 33) is larger than each spread on the 34- and 35-question dev sets (0.036 to 0.055). It is smaller than the spread of the first 15-question baseline runs (0.167); that set was replaced by the 35-question set because of this spread (D-new-fixedv1-10). By the test of D-new-fixedv1-02 the result is "clear". The test spread itself is not measured: each version runs one time on test.
+- **Changed labels:** the correctness label changes for 14 of the 33 answerable test questions: 10 are better (`t-single-13`, `t-trap-02`, `t-trap-06`, `t-trap-07`, `t-trap-08`, `t-trap-09`, `t-trap-10`, `t-multi-02`, `t-multi-06`, `t-multi-07`) and 4 are worse (`t-single-03`, `t-single-04`, `t-single-05`, `t-multi-04`). 6 of the 10 better answers are trap questions, where the region filter (fix2) applies. Each of the 7 unanswerable questions changes from `answered` or `hedged` to `refused` [run, `results/baseline/test/scores.jsonl`, `results/fixed/test/scores.jsonl`, 2026-12-07].
+- The 4 worse answers are 3 answer points. 2 of them are the retrieval misses of the small `fix1` sections (`t-single-03`, `t-single-04`; Hit@4 section 31/33 against 32/33 for `baseline`). Each failure of `fixed` with its cause is in `docs/limits.md` §2.
