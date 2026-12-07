@@ -12,6 +12,17 @@ Status: 2026-12-07, on `main` `12e0648` plus the branch `docs/test-results`. Bot
 | 4 | The Open Government Licence attribution statement is present. | pass | The sentence "Contains public sector information licensed under the Open Government Licence v3.0." is in `README.md` (section "Attribution" under "Data"), in `ATTRIBUTION.md` (line 3) and in the app footer (`app/index.html` line 93) [verified, 2026-12-05]. |
 | 5 | The repository history has no secrets. | pass | gitleaks 8.21.2 (the pre-commit hook of `.pre-commit-config.yaml`), `gitleaks git --redact --log-opts="--all"`: "86 commits scanned", "no leaks found" [run, contributor's laptop, 2026-12-05, local log `logs/commands/arman-32-02-gitleaks.txt`]. 86 is each commit of the history that is not a merge (`git rev-list --count --all --no-merges`); a merge commit adds no text of its own. Run again after the last merge of the project. |
 
+## Fresh clone (card RAG 10.2)
+
+Live test L-fresh-01 (`TESTS.md`): a clone in a new folder, with only the README steps.
+
+| Part | Steps of the README "Run it yourself" | Result |
+| ---- | ------------------------------------- | ------ |
+| 1    | 1 (sync, unit check, question check) and the chunks of step 3, with no API key | pass [run, contributor's laptop, 2026-12-07]: unit check 752 passed; dev 34 and test 40 questions valid; 82 baseline chunks. With no `.env`, `make index` stops with the names of the two missing keys. No step needed knowledge outside the README. |
+| 2    | 2 to 6 with the API keys: index, ask, the dev evaluation, the ask page | not run: it needs the owner's API keys and makes paid calls |
+
+Limit: the clone was on a laptop that had the project before. The uv cache and the Python 3.13 of that laptop were used; a new machine downloads them first.
+
 ## Failures and cards
 
 None yet. A failure gets a card on the Development board, and this file names it.
