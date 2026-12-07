@@ -107,8 +107,9 @@ class BaselineGenerator:
         self, question: str, chunks: Sequence[str], output: dict[str, Any]
     ) -> dict[str, Any]:
         """The arguments of `messages.create` for one answer: the prompt of this
-        generator and `output` as `output_config`."""
-        return {
+        generator, `output` as `output_config`, and `thinking` only when the config
+        sets `answer_thinking` (ARCHITECTURE.md §2.38)."""
+        arguments: dict[str, Any] = {
             "model": self.config.answer_model,
             "max_tokens": self.config.answer_max_tokens,
             "system": self.prompt.system,
@@ -117,6 +118,9 @@ class BaselineGenerator:
             ],
             "output_config": output,
         }
+        if self.config.answer_thinking is not None:
+            arguments["thinking"] = {"type": self.config.answer_thinking}
+        return arguments
 
     def request(
         self, question: str, chunks: Sequence[str], output: dict[str, Any]
