@@ -51,7 +51,7 @@ RUN_FILE = "run.json"
 SUPERSEDED_FOLDER = "superseded"
 USAGE = (
     "usage: uv run --locked python -m ragdemo.eval.runner VERSION SET [--force]"
-    " (SET is dev or test)"
+    " (SET is dev, test or test-v2)"
 )
 
 # git(arguments, root) -> stdout. It raises RunnerError when git fails.
@@ -161,7 +161,13 @@ def run(
     `results_root` (default: `root/results`).
     """
     if set_name not in SETS:
-        raise RunnerError(f"runner: unknown set {set_name!r} (dev or test)")
+        raise RunnerError(f"runner: unknown set {set_name!r} (dev, test or test-v2)")
+    if set_name == "test-v2":
+        # D-new-fixedv2-02: the runs on test-v2 and their guard come with card
+        # RAG 12.6. Until then, nothing runs on it.
+        raise RunnerError(
+            "runner: no run on test-v2 before card RAG 12.6 (D-new-fixedv2-02)"
+        )
     config_path = root / "config" / f"{version}.yaml"
     if not version or "/" in version or "\\" in version or not config_path.is_file():
         raise RunnerError(

@@ -315,6 +315,19 @@ def test_only_baseline_and_fixed_run_on_the_test_set(tmp_path):
     assert run_fake(root, version="fix1").answered_now == 3
 
 
+def test_no_run_on_test_v2(tmp_path):
+    """T-runner-14: D-new-fixedv2-02: no version runs on test-v2 before card
+    RAG 12.6; the runner stops before any answer() call or git command."""
+    root = make_root(tmp_path)
+
+    def no_git(arguments, root):
+        raise AssertionError(f"git was called: {arguments}")
+
+    for version in ("baseline", "fixed", "fix1"):
+        with pytest.raises(RunnerError, match="no run on test-v2 before card RAG 12.6"):
+            run(version, "test-v2", root=root, answer=no_call, git=no_git)
+
+
 def test_changed_commit_or_config_is_refused(tmp_path, caplog):
     """T-runner-08: D-new-eval-02: an incomplete run continues only with the same
     version, set, commit, config and question file; a change stops the run unless
