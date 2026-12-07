@@ -1,3 +1,5 @@
+from typing import get_args
+
 import numpy as np
 import pytest
 from fake_clients import (
@@ -17,11 +19,12 @@ from ragdemo.generate.grounded import (
     GroundedGenerator,
     GroundedV2Generator,
     GroundedV3Generator,
+    GroundedV4Generator,
 )
 from ragdemo.index.chunk import Chunk
 from ragdemo.index.embed import Embedder, VectorIndex
 from ragdemo.retrieve.vector import VectorRetriever
-from ragdemo.settings import load_config
+from ragdemo.settings import PipelineConfig, load_config
 
 URLS = [
     "https://www.gov.uk/rest-breaks-work",
@@ -259,11 +262,31 @@ def test_fix5_cites_with_no_rerank(fake_build, version):
 
 
 def test_fix7_generator():
-    """T-fix7-02: card RAG 7.9, D-new-fixedv1-12: fix7 answers with `GroundedV3Generator`; each prompt name of the settings has a generator."""
+    """T-fix7-02: card RAG 7.9, D-new-fixedv1-12: fix7 answers with `GroundedV3Generator`; each prompt name of the settings has a generator (5 names since D-new-fixedv2-07)."""
     assert pipeline.generator_type(load_config("fix7")) is GroundedV3Generator
+    assert set(pipeline.GENERATORS) == set(
+        get_args(PipelineConfig.model_fields["prompt"].annotation)
+    )
     assert set(pipeline.GENERATORS) == {
         "baseline",
         "grounded",
         "grounded-v2",
         "grounded-v3",
+        "grounded-v4",
     }
+
+
+@pytest.mark.parametrize("version", ["fix9a", "fix9b"])
+def test_fix9_answers_and_refuses(fake_build, version):
+    """T-fix9-07: card RAG 12.5, D-new-fixedv2-07 items A and B, ARCHITECTURE.md §2.2 and §2.38: fix9a and fix9b answer with `GroundedV4Generator`, pass the contract check, cite source 1, and give refused true and cited [] for the exact refusal sentence; the same through answer_stream() (the path of the eval, item C)."""
+    assert pipeline.generator_type(load_config(version)) is GroundedV4Generator
+    assert check_answer_function(pipeline.answer, version) == 5
+    result = check_result(pipeline.answer("How long is my break?", None, version))
+    assert result.answer == "You get a 20-minute break [1]."
+    assert (result.cited, result.refused) == ([result.sources[0].url], False)
+    fake_build.text = REFUSAL_TEXT
+    refused = check_result(pipeline.answer("Minimum wage in France?", None, version))
+    assert (refused.answer, refused.refused, refused.cited) == (REFUSAL_TEXT, True, [])
+    events = list(pipeline.answer_stream("Minimum wage in France?", None, version))
+    streamed = check_result(events[-1]["result"])
+    assert (streamed.answer, streamed.refused) == (REFUSAL_TEXT, True)

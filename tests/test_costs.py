@@ -169,9 +169,9 @@ def test_log_writes_prices_to_startup_log(prices, tmp_path, caplog):
     assert "'above_limit_output_usd_per_million': 2.5" in caplog.text
 
 
-@pytest.mark.parametrize("version", ["baseline", "fixed"])
+@pytest.mark.parametrize("version", ["baseline", "fixed", "fix9a", "fix9b"])
 def test_price_table_covers_pipeline_models(version):
-    """T-costs-09: RULES.md §6 step 4 integration: config/prices.yaml loads and prices each model of config/<version>.yaml and the judge model of config/eval.yaml."""
+    """T-costs-09: RULES.md §6 step 4 integration: config/prices.yaml loads and prices each model of config/<version>.yaml (also claude-sonnet-5-5 of fix9b, D-new-fixedv2-07) and the judge model of config/eval.yaml."""
     config = read_yaml_model(
         CONFIG_DIR / f"{version}.yaml", PipelineConfig, "test", ValueError
     )

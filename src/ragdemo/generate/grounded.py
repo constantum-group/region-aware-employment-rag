@@ -171,3 +171,37 @@ class GroundedV3Generator(GroundedGenerator):
     limit and document that the sources give for the question."""
 
     PROMPT: ClassVar[Path] = REPO_ROOT / "prompts" / "grounded-v3.txt"
+
+
+class GroundedV4Generator(GroundedGenerator):
+    """The grounded answer of fix9 (D-new-fixedv2-07 item B, ARCHITECTURE.md
+    §2.38): the prompt of `GroundedV3Generator` with no `refused` rule, and a
+    reply `{"answer": <text>}` with no `refused` field. A refusal is the exact
+    refusal sentence, so a model with no thinking cannot give a `refused` value
+    that does not agree with the text (the stop of fix6)."""
+
+    PROMPT: ClassVar[Path] = REPO_ROOT / "prompts" / "grounded-v4.txt"
+    SCHEMA: ClassVar[dict[str, Any]] = {
+        "type": "object",
+        "properties": {"answer": {"type": "string"}},
+        "required": ["answer"],
+        "additionalProperties": False,
+    }
+
+    @staticmethod
+    def reply(text: str) -> tuple[str, bool]:
+        """The answer of the JSON reply, and true when it is the refusal text."""
+        try:
+            data = json.loads(text)
+            answer = data["answer"]
+        except (json.JSONDecodeError, KeyError, TypeError) as cause:
+            raise GenerateError(
+                f"generate: the reply is not the JSON answer ({type(cause).__name__})"
+            ) from cause
+        if type(answer) is not str or set(data) != {"answer"}:
+            raise GenerateError(
+                "generate: the reply needs exactly one key, a text 'answer'"
+            )
+        if not answer.strip():
+            raise GenerateError("generate: the answer has no text")
+        return answer.strip(), answer.strip() == REFUSAL_TEXT

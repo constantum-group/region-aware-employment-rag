@@ -1,9 +1,12 @@
-"""The eval runner: run each question of a set through `answer()` and save the raw
+"""The eval runner: run each question of a set through the pipeline and save the raw
 results (card RAG 5.1, brief §5.7).
 
 Usage: uv run --locked python -m ragdemo.eval.runner VERSION SET [--force]
 
-The results go to `results/<version>/<set>/outputs.jsonl`, one line for each
+The runner gets each answer through `answer_stream()`, the stream path of the app
+(R-17: the steps and the result of `answer()`), and measures the time to the first
+text piece (D-new-fixedv2-07 item C). The results go to
+`results/<version>/<set>/outputs.jsonl`, one line for each
 question, and the run record to `results/<version>/<set>/run.json`. A run continues
 where it stopped. Before a run on the test set, the runner checks that the test set
 is the frozen one and refuses a second complete run of the same version (R-08,
@@ -18,15 +21,16 @@ import json
 import logging
 import subprocess
 import sys
-from collections.abc import Callable
+import time
+from collections.abc import Callable, Iterable
 from datetime import UTC, datetime
 from pathlib import Path
-from typing import NamedTuple
+from typing import Any, NamedTuple
 
-from pydantic import BaseModel, ConfigDict, ValidationError
+from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
 from ragdemo.command import ERROR_EXIT_CODE, USAGE_EXIT_CODE
-from ragdemo.contract import AnswerFunction, ContractError, check_result
+from ragdemo.contract import ContractError, StreamFunction, check_result
 from ragdemo.eval.frozen import TEST_FILE, FrozenError, check_frozen
 from ragdemo.eval.questions import (
     SETS,
@@ -81,7 +85,9 @@ class RunRecord(BaseModel):
 
 
 class OutputLine(BaseModel):
-    """One line of `outputs.jsonl`: the question and the raw `answer()` result."""
+    """One line of `outputs.jsonl`: the question, the raw `answer()` result, and
+    the time from the start of the call to the first text piece. A line of a run
+    before D-new-fixedv2-07 has no `first_text_ms`."""
 
     model_config = ConfigDict(extra="forbid", strict=True)
 
@@ -89,6 +95,15 @@ class OutputLine(BaseModel):
     asker_region: Region | None
     question: str
     result: dict
+    first_text_ms: int | None = Field(default=None, ge=0)
+
+
+class Timed(NamedTuple):
+    """The `result` event of one answer stream and the milliseconds to its first
+    `text` event; None when the stream did not give it."""
+
+    result: dict | None
+    first_text_ms: int | None
 
 
 class RunSummary(NamedTuple):
@@ -110,13 +125,43 @@ def run_git(arguments: list[str], root: Path) -> bytes:
     return completed.stdout
 
 
-def pipeline_answer() -> AnswerFunction:
-    """The real `answer()` of `src/ragdemo/pipeline.py` (card RAG 4.6)."""
+def pipeline_stream() -> StreamFunction:
+    """The real `answer_stream()` of `src/ragdemo/pipeline.py` (ARCHITECTURE.md
+    §2.37), with no retry (RULES.md §7)."""
     if importlib.util.find_spec(PIPELINE_MODULE) is None:
         raise RunnerError(
             "runner: src/ragdemo/pipeline.py does not exist yet (card RAG 4.6)"
         )
-    return importlib.import_module(PIPELINE_MODULE).answer
+    return importlib.import_module(PIPELINE_MODULE).answer_stream
+
+
+# The event types of answer_stream() (§2.37). Each event holds its value under the
+# key of its type: {"type": "text", "text": ...}.
+STREAM_EVENTS = ("sources", "text", "result")
+
+
+def measure(
+    question_id: str,
+    events: Iterable[dict[str, Any]],
+    start: float,
+    clock: Callable[[], float],
+) -> Timed:
+    """Read all the events of one answer stream. The time of the first `text`
+    event is `clock()` minus `start`, in whole milliseconds. An event with no
+    `type`, an unknown `type`, or no value key for its type (§2.37) stops the run."""
+    result = first_text_ms = None
+    for event in events:
+        kind = event.get("type")
+        if kind not in STREAM_EVENTS or kind not in event:
+            raise RunnerError(
+                f"runner: {question_id}: the answer stream gave an event that is "
+                f"not sources, text or result with its value: {sorted(event)}"
+            )
+        if kind == "text" and first_text_ms is None:
+            first_text_ms = round((clock() - start) * 1000)
+        elif kind == "result":
+            result = event["result"]
+    return Timed(result, first_text_ms)
 
 
 def changed_files(root: Path, git: GitFunction) -> list[str]:
@@ -150,12 +195,14 @@ def run(
     force: bool = False,
     root: Path = REPO_ROOT,
     results_root: Path | None = None,
-    answer: AnswerFunction | None = None,
+    stream: StreamFunction | None = None,
     git: GitFunction = run_git,
     questions: QuestionLoader = _load_questions,
     now: Callable[[], datetime] = lambda: datetime.now(UTC),
+    clock: Callable[[], float] = time.perf_counter,
 ) -> RunSummary:
-    """Run each question of `set_name` that has no saved result through `answer()`.
+    """Run each question of `set_name` that has no saved result through
+    `answer_stream()` (`stream`), and save the result and the first-text time.
 
     `root` holds `config/`, `questions/` and `eval/`. The results go under
     `results_root` (default: `root/results`).
@@ -178,7 +225,7 @@ def run(
             f"runner: version {version!r} cannot run on the test set; only "
             f"{', '.join(TEST_VERSIONS)} run on it (R-08)"
         )
-    answer_function = pipeline_answer() if answer is None else answer
+    stream_function = pipeline_stream() if stream is None else stream
     changed = changed_files(root, git)
     if set_name == "test":
         _check_test_set(root, git, changed)
@@ -211,7 +258,14 @@ def run(
         for question in question_list:
             if question.id in done:
                 continue
-            raw = answer_function(question.question, question.asker_region, version)
+            start = clock()
+            events = stream_function(question.question, question.asker_region, version)
+            raw, first_text_ms = measure(question.id, events, start, clock)
+            if raw is None or first_text_ms is None:
+                raise RunnerError(
+                    f"runner: {question.id}: the answer stream gave no "
+                    f"{'result' if raw is None else 'text'} event"
+                )
             try:
                 result = check_result(raw)
             except ContractError as cause:
@@ -221,6 +275,7 @@ def run(
                 asker_region=question.asker_region,
                 question=question.question,
                 result=raw,
+                first_text_ms=first_text_ms,
             )
             file.write(json.dumps(line.model_dump(), ensure_ascii=False) + "\n")
             file.flush()

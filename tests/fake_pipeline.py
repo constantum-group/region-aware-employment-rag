@@ -6,6 +6,7 @@ tests use it until the real pipeline exists (card RAG 4.6).
 
 from __future__ import annotations
 
+from collections.abc import Iterator
 from pathlib import Path
 from typing import Any
 
@@ -64,3 +65,23 @@ class FakePipeline:
             "cost_usd": 0.00003,
             "latency_ms": 7,
         }
+
+    def stream(
+        self,
+        question: str,
+        asker_region: str | None = None,
+        version: str = DEFAULT_VERSION,
+    ) -> Iterator[dict[str, Any]]:
+        """The fake `answer_stream()` (ARCHITECTURE.md §2.37): the input check at
+        once, then the events `sources`, two `text` pieces and `result` of the
+        fake `answer()` result."""
+        result = self(question, asker_region, version)
+        return self._events(result)
+
+    @staticmethod
+    def _events(result: dict[str, Any]) -> Iterator[dict[str, Any]]:
+        yield {"type": "sources", "sources": result["sources"]}
+        middle = len(result["answer"]) // 2
+        for piece in (result["answer"][:middle], result["answer"][middle:]):
+            yield {"type": "text", "text": piece}
+        yield {"type": "result", "result": result}
