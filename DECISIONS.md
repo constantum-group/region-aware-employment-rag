@@ -608,6 +608,22 @@ IDs: "D-new-<feature>-NN". The ID is permanent; there is no renumbering (owner, 
   - Item E adds an index-time model call for each chunk and a new chunk format.
 - Test that can show it is wrong: B: in a `fix9` dev run, more than 1 unanswerable question gets a refusal that is not the exact sentence (the judge label `refused` or `hedged`, `refused` false in the result). C: the first-words p50 of the eval and of the app (T-stream-06 after card RAG 12.3) differ by more than 0.5 s for the same version.
 
+### D-new-fixedv2-09: `fix9b` is the `fix9` candidate for card RAG 12.8; `fix9a` is dropped (card RAG 12.5)
+- Status: ACCEPTED 2026-12-07, owner (session 15: "fix9b forward"). The options were proposed by the agent.
+- Facts (means of 3 dev runs, 34 questions; `eval/ablation.md` §2.11):
+  - `fix9b` (Sonnet 5.5, thinking `between_tools`): correct 0.889, faithfulness 0.840 (0.839 to 0.842), 0 wrong-region answers in 24, exact refusal sentence for each unanswerable question in each run, first words p50 1,139 ms, full answer p95 4,097 ms (3,890 to 4,317), USD 0.007701 for each question [run].
+  - `fix9a` (Haiku 5.5, thinking `disabled`): correct 0.833, faithfulness 0.764, 2 of 7 unanswerable questions with a refusal in other words in each run, first words p50 1,286 ms, full answer p95 3,048 ms, USD 0.000382 [run].
+  - `fixed` (thinking on): correct 0.883, faithfulness 0.869, first words about 4.5 s in the app, full answer p95 9,676 ms, USD 0.000822 [run, §2.10].
+  - The test of D-new-fixedv2-01 holds: no candidate reaches a correct score of 0.90 and a faithfulness of 0.85. That decision says "then the thinking stays on, and the owner decides again". The owner decides here.
+  - The test of D-new-fixedv2-07 item B holds for `fix9a` (2 refusals in other words in each run) and not for `fix9b` (0 in each run).
+- Decision:
+  - `fix9b` goes on to card RAG 12.8: `fix10` (contextual chunks) starts from `config/fix9b.yaml`, and the final selection of `fixed-v2` is made there (D-new-fixedv2-07 item E).
+  - `fix9a` is dropped: faithfulness about 0.10 below `fixed` with no overlap of the runs, and R-02 does not hold. Its config and runs stay as the record.
+  - Handover 41 §4 item 1 (refusals in other words): no `grounded-v5`. The refusals in other words come from Haiku 5.5 with no thinking; with Sonnet 5.5 the reply with no `refused` field keeps R-02. Item B stays as it is.
+- Options: (a) `fix9b` goes on (this decision; it replaces the fallback of D-new-fixedv2-01 for `fixed-v2`); (b) keep `fixed` with thinking on, as D-new-fixedv2-01 says (quality as now; the speed targets are not met: first words about 4.5 s, full answer p95 9.7 s); (c) `fix9a` with `grounded-v5` and 3 new runs (low cost and fast, but faithfulness is far below the target).
+- Weak points: `fix9b` misses 3 targets by a small amount (correct by 0.011, faithfulness by 0.010, full answer p95 by 0.1 s); faithfulness is lower than `fixed` by about 0.03 with no overlap of the runs; the cost is 9.4 times `fixed`; `fix10` changes the search only, so it may not close the faithfulness gap.
+- Test that can show it is wrong: the 3 dev runs of the `fix10` candidate in card RAG 12.8 give a mean faithfulness below 0.85 and a correct score below 0.90 again. Then the owner decides between the speed of `fix9b` and the quality of `fixed` for `fixed-v2`, before the tag.
+
 ## Easy to reverse
 - D-new-setup-08: `make` is the command entry point. `check.sh` (from the CI setup) calls the `make` targets. Replaced 2026-11-28 by D-new-ci-09.
 - D-new-setup-09: Fact labels are [verified], [reported], [run], [unknown], with a source and a date.
