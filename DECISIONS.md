@@ -442,7 +442,7 @@ IDs: "D-new-<feature>-NN". The ID is permanent; there is no renumbering (owner, 
 - Test that can show it is wrong: the 35-question runs (RAG 7.8): if `fix6` or `fix7` is not better than `fix5-top8` by the rules above, `fixed` stays `fix5-top8`.
 
 ### D-new-fixedv1-10: The dev set grows from 15 to 35 questions (card RAG 3.9)
-- Status: ACCEPTED 2026-12-06, owner (plan C, D-new-fixedv1-09). The 20 new questions were drafted by the agent and reviewed by the agent at the owner's request (owner, 2026-12-06: "You provide the review of them and choose appropriately"); the owner did not check them. The review of each question is in `logs/commands/208-owner-review.txt` (local): 20 kept, 3 changed while drafting, 2 weak points (d-trap-07, d-multi-06).
+- Status: ACCEPTED 2026-12-06, owner (plan C, D-new-fixedv1-09). The 20 new questions were drafted by the agent and reviewed by the agent at the owner's request (owner, 2026-12-06: "You provide the review of them and choose appropriately"); the owner did not check them. The review of each question is in `logs/commands/208-owner-review.txt` (local): 20 kept, 3 changed while drafting, 2 weak points (d-trap-07, d-multi-06). Owner check 2026-12-07 (card RAG 3.10): 19 OK, d-trap-07 dropped; see D-new-fixedv1-14.
 - Facts: the test set uses 13 of the 20 topics of `data/topics.csv`; the other 7 are the dev topics (notice periods, parental bereavement leave, rest breaks, sunday working, time off for dependants, tribunal claims, discrimination at work) [run, agent check of `data/topics.csv` against the gold sources, 2026-12-06]. The check "dev and test share no id, question text or topic" (§2.8) stays.
 - Decision: `PLAN_COUNTS["dev"]` = 12 single, 9 trap, 7 multi, 7 unanswerable (the proportions of the test set: 15, 10, 8, 7). 20 new questions on the 7 dev topics: 7 single, 5 trap, 4 multi, 4 unanswerable; 11 GB and 9 NI askers. 5 of them use a section that an older dev question also uses, with a different question. Each unanswerable question was checked against all 44 corpus pages (no section covers it).
 - Options: (a) 35 on the 7 dev topics (this decision); (b) new topics from new pages: a new corpus version, so all chunks, indexes and runs change; (c) keep 15: a gain smaller than 2 answers stays inside the noise.
@@ -536,6 +536,21 @@ IDs: "D-new-<feature>-NN". The ID is permanent; there is no renumbering (owner, 
 | Mean cost for each answer | USD 0.01 or less |
 
 - Weak point: the first-words time is measured in the app (one question at a time), not by the eval runner; the card of `fixed-v2` adds the measurement.
+
+### D-new-fixedv1-14: Owner check of the 20 new dev questions: `d-trap-07` is dropped, the dev set has 34 questions
+- Status: ACCEPTED 2026-12-07, owner (card RAG 3.10).
+- Facts:
+  - The owner checked each of the 20 new questions of D-new-fixedv1-10 on a review page (the question, the gold answer, the other-region note and the text of each gold section) [owner, 2026-12-07]. Verdicts: OK for d-single-06 to d-single-12, d-trap-05, d-trap-06, d-trap-08, d-trap-09, d-multi-04 to d-multi-07 and d-unanswerable-04 to d-unanswerable-07 (19); "CHANGE: drop" for d-trap-07 (1).
+  - d-trap-07 (GB asker, a miscarriage at 10 weeks): the GB page gives the cases that the leave covers (a child under 18, a stillbirth after 24 weeks) and does not name a miscarriage. The gold answer "No" comes only from that list (the weak point of D-new-fixedv1-10).
+  - In the 3 `fix7` dev runs, the judge marked the answer to d-trap-07 correct 3 times. The correct score of `fix7` on dev without d-trap-07 is 0.815, 0.852 and 0.870 (mean 0.846); with it, 0.821, 0.857 and 0.875 (mean 0.851) [run, agent calculation from `results/fix7/dev/scores.jsonl` and the 2 `superseded/` runs, 2026-12-07; score = (correct + 0.5 × partial) / answerable].
+- Decision:
+  - Remove d-trap-07 from `questions/dev.jsonl`. Its id is not used again. `PLAN_COUNTS["dev"]` = 12 single, 8 trap, 7 multi, 7 unanswerable (34 questions, 27 answerable).
+  - 1 of the 20 questions changed. This is less than the limit of 5 of D-new-fixedv1-10, so the dev runs of card RAG 7.8 do not run again.
+  - The results of the 35-question runs (`eval/ablation.md` §2.8 and §2.9) stay as the record. They are not comparable with runs on the 34 questions.
+  - `fixed-v2` (D-new-fixedv2-01) is measured on the 34 dev questions. This replaces "the 35 dev questions" of D-new-fixedv2-01. Card RAG 12.4 gives the reference numbers of `fixed` on the 34 questions before the `fix8` rows.
+- Options: (a) drop the question (the owner's verdict); (b) change the gold answer to a hedged answer (the page does not support a hedge either); (c) replace it with a new GB trap question (35 questions again; it needs a new owner check).
+- Weak points: the dev trap group has 8 questions (3 with a GB asker), so one trap answer changes the trap score more than before; the dev numbers before and after this change are not on the same set.
+- Test that can show it is wrong: `make validate-questions SETS="dev test" COMPLETE=1` (T-fixedv1-06).
 
 ## Easy to reverse
 - D-new-setup-08: `make` is the command entry point. `check.sh` (from the CI setup) calls the `make` targets. Replaced 2026-11-28 by D-new-ci-09.

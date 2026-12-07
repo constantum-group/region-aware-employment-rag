@@ -495,7 +495,7 @@ def test_no_id_or_text_in_both_sets(root):
 
 def test_plan_counts(root):
     """T-questions-13: a count above the plan stops the check; `complete` needs the
-    plan counts (dev 12/9/7/7 since card RAG 3.9) and 5 GB and 5 NI test trap askers.
+    plan counts (dev 12/8/7/7 since card RAG 3.10) and 5 GB and 5 NI test trap askers.
 
     Requirement: PLAN.md R-07, cards RAG 3.2 and 3.4, ARCHITECTURE.md §2.8 (counts).
     """
@@ -546,7 +546,7 @@ def test_command_run(root, caplog):
     with caplog.at_level(logging.INFO, logger="ragdemo.eval.questions"):
         assert main(["--complete", "dev"], root=root) == 0
     assert (
-        "questions: dev: 35 questions: single 12, trap 9, multi 7, unanswerable 7"
+        "questions: dev: 34 questions: single 12, trap 8, multi 7, unanswerable 7"
         in caplog.messages
     )
     assert caplog.messages[-1] == "questions: done: dev (complete)"

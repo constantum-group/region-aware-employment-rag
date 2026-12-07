@@ -36,9 +36,10 @@ KINDS: tuple[Kind, ...] = get_args(Kind)
 
 # The number of questions of each kind in each set (PLAN.md R-07, cards RAG 3.2 to
 # 3.6). The dev set grew from 15 to 35 questions, in the proportions of the test
-# set (card RAG 3.9, D-new-fixedv1-10).
+# set (card RAG 3.9, D-new-fixedv1-10). The owner check dropped d-trap-07, so it
+# has 34 (card RAG 3.10, D-new-fixedv1-14).
 PLAN_COUNTS: dict[SetName, dict[Kind, int]] = {
-    "dev": {"single": 12, "trap": 9, "multi": 7, "unanswerable": 7},
+    "dev": {"single": 12, "trap": 8, "multi": 7, "unanswerable": 7},
     "test": {"single": 15, "trap": 10, "multi": 8, "unanswerable": 7},
 }
 # The askers of the test trap questions, by region (card RAG 3.4).
