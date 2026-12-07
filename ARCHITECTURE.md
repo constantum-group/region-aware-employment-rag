@@ -655,7 +655,7 @@ def render_compare_csv(comparison) -> str
 
 **Limits:**
 - The table shows what `scores.jsonl` holds. It does not check the labels again.
-- A mean of a small group has a large spread (dev: 12 single, 9 trap, 7 multi, 7 unanswerable since card RAG 3.9; 5, 4, 3 and 3 before). The README gives the group sizes.
+- A mean of a small group has a large spread (dev: 12 single, 8 trap, 7 multi, 7 unanswerable since card RAG 3.10; 9 trap from card RAG 3.9; 5, 4, 3 and 3 before). The README gives the group sizes.
 
 ### 2.25 Local API (`src/ragdemo/app.py`)
 Card RAG 9.1 and 9.4. FastAPI with uvicorn (D-new-app-01). Not an isolated component (D-new-app-03).
