@@ -143,3 +143,28 @@ def test_keyword_search_from_other_threads():
             pool.map(lambda _: index.search("Sunday shop worker notice", 3), range(8))
         )
     assert found == [expected] * 8
+
+
+def test_keyword_search_of_search_texts(tmp_path):
+    """T-fix10-09: card RAG 12.8, ARCHITECTURE.md §2.32 and §2.40: with search texts, the keyword index finds a chunk by a word that is only in its search line; the hits of the hybrid search keep the chunk text (the answer and the sources do not get the line); a count of texts that is not the count of chunks stops with KeywordError."""
+    chunks = chunks_of(TEXTS)
+    texts = [part.text for part in chunks]
+    texts[4] += "\n\nCan I get paid when I am called for a jury?"
+    assert KeywordIndex(chunks).search("called", 5) == []
+    assert KeywordIndex(chunks, texts).search("called", 5) == [4]
+    index = VectorIndex(
+        chunks, np.array([vector_of(part.text) for part in chunks], dtype=np.float32)
+    )
+    vector = VectorRetriever(
+        index,
+        Embedder(
+            FakeOpenAI(),
+            load_config("fix3a"),
+            CallLog(Prices.load(), tmp_path / "calls.jsonl"),
+        ),
+    )
+    found = HybridRetriever(vector, 20, 60, texts).retrieve("called", 5)
+    assert chunks[4].chunk_id in [hit.chunk_id for hit in found.hits]
+    assert {hit.text for hit in found.hits} <= {part.text for part in chunks}
+    with pytest.raises(KeywordError, match="keyword: 4 search texts for 5 chunks"):
+        KeywordIndex(chunks, texts[:4])

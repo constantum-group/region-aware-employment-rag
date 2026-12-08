@@ -6,6 +6,8 @@ The contract is in ARCHITECTURE.md §2.32.
 
 from __future__ import annotations
 
+from collections.abc import Sequence
+
 from ragdemo.index.embed import Hit
 from ragdemo.ingest.raw import Region
 from ragdemo.retrieve.keyword import KeywordIndex
@@ -16,11 +18,19 @@ class HybridRetriever:
     """The top `candidates` of each search, merged: each chunk gets the sum of
     1 / (`fusion_k` + rank) over the lists that hold it (rank 1 is the best)."""
 
-    def __init__(self, vector: VectorRetriever, candidates: int, fusion_k: int) -> None:
+    def __init__(
+        self,
+        vector: VectorRetriever,
+        candidates: int,
+        fusion_k: int,
+        keyword_texts: Sequence[str] | None = None,
+    ) -> None:
+        """`keyword_texts`: the search texts of the keyword search (fix10,
+        ARCHITECTURE.md §2.40); None: the chunk texts."""
         self.vector = vector
         self.chunks = vector.index.chunks
         self.rows = {part.chunk_id: row for row, part in enumerate(self.chunks)}
-        self.keyword = KeywordIndex(self.chunks)
+        self.keyword = KeywordIndex(self.chunks, keyword_texts)
         self.candidates = candidates
         self.fusion_k = fusion_k
 

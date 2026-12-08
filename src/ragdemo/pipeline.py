@@ -19,6 +19,7 @@ from ragdemo.generate.grounded import (
     GroundedV4Generator,
 )
 from ragdemo.index.chunk import Chunk
+from ragdemo.index.context import SearchLines
 from ragdemo.index.embed import Embedder, Hit, VectorIndex
 from ragdemo.ingest.raw import Region
 from ragdemo.retrieve.hybrid import HybridRetriever
@@ -118,14 +119,15 @@ def build(version: str, retry: Retry | None = None) -> Pipeline:
     settings = load(version)
     call_log = CallLog(Prices.load())
     config = settings.config
-    index = VectorIndex.load(Chunk.FOLDER / version, config.embedding_model)
+    search = SearchLines.of(config)
+    index = VectorIndex.load(Chunk.FOLDER / version, config.embedding_model, search)
     embedder = Embedder.connect(settings, call_log)
     generator = generator_type(config).connect(settings, call_log)
     if retry is not None:
         # Before `assemble`, so that the reranker gets the wrapped client too.
         embedder.client = retry.wrap(embedder.client)
         generator.client = retry.wrap(generator.client)
-    return assemble(config, VectorRetriever(index, embedder), generator)
+    return assemble(config, VectorRetriever(index, embedder), generator, search)
 
 
 GENERATORS: dict[str, type[BaselineGenerator]] = {
@@ -145,12 +147,22 @@ def generator_type(config: PipelineConfig) -> type[BaselineGenerator]:
 
 
 def assemble(
-    config: PipelineConfig, vector: VectorRetriever, generator: BaselineGenerator
+    config: PipelineConfig,
+    vector: VectorRetriever,
+    generator: BaselineGenerator,
+    search: SearchLines | None = None,
 ) -> Pipeline:
-    """The parts that the config of a version selects (ARCHITECTURE.md §5.5)."""
+    """The parts that the config of a version selects (ARCHITECTURE.md §5.5). With
+    `search` lines for the keyword search (fix10, §2.40), the keyword index holds
+    the search texts."""
     retriever: VectorRetriever | HybridRetriever = vector
     if config.fusion_candidates is not None and config.fusion_k is not None:
-        retriever = HybridRetriever(vector, config.fusion_candidates, config.fusion_k)
+        keyword_texts = (
+            search.texts(vector.index.chunks, "keyword") if search is not None else None
+        )
+        retriever = HybridRetriever(
+            vector, config.fusion_candidates, config.fusion_k, keyword_texts
+        )
     return Pipeline(retriever, generator, config)
 
 

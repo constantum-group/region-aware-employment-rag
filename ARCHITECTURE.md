@@ -9,13 +9,14 @@ region-aware-employment-rag/
 ├── README.md  ATTRIBUTION.md  LICENSE  CLAUDE.md  AGENTS.md
 ├── PLAN.md  DECISIONS.md  ARCHITECTURE.md  TESTS.md
 ├── pyproject.toml  uv.lock  Makefile  .env.example  .gitignore
-├── config/            baseline.yaml, fixed.yaml (= fix7, frozen at tag fixed-v1; + fix1…fix7 and fix9a, fix9b of the ablation), ingest.yaml, questions.yaml, eval.yaml, app.yaml (§5.6)
+├── config/            baseline.yaml, fixed.yaml (= fix7, frozen at tag fixed-v1; + fix1…fix7 and fix9a, fix9b, fix10 of the ablation), fixed-v2.yaml (= fix10, tag fixed-v2), ingest.yaml, questions.yaml, eval.yaml, app.yaml (§5.6)
 ├── prompts/           baseline.txt (§2.15), fixed.txt (§2.34), grounded-v2.txt (§2.35), grounded-v3.txt (§2.36), grounded-v4.txt (§2.38), judge_correctness.txt, judge_refusal.txt, judge_region.txt (§2.19)
 ├── data/
 │   ├── topics.csv     topic, gb_urls, ni_urls, difference
 │   ├── manifest.csv   slug, url, region, title, words, fetched_at, raw_sha256, processed_sha256 (§2.6, §3)
 │   ├── raw/{GB,NI}/   fetched pages and their .meta.json files (git-ignored, D-new-fetcher-01)
 │   ├── processed/{GB,NI}/   one JSON file for each page (§2.4, §3)
+│   ├── context/             <context_model>.jsonl: the search line of each chunk (§2.40); committed
 │   └── index/{version}/     chunks.jsonl (§2.11), vectors.npy and index.json (§2.13); git-ignored, made again with `make chunk` and `make index`
 ├── questions/         dev.jsonl, test.jsonl, spot-check.md
 ├── src/ragdemo/
@@ -25,7 +26,7 @@ region-aware-employment-rag/
 │   ├── costs.py       API call log and total spend (§2.7)
 │   ├── contract.py    the answer() contract: input check, result check (§2.2)
 │   ├── ingest/        raw and topics (§2.5), fetch (§2.3), parse (§2.4), manifest (§2.6)
-│   ├── index/         chunk (§2.11), embed (§2.13)
+│   ├── index/         chunk (§2.11), embed (§2.13), context (§2.40)
 │   ├── retrieve/      vector (§2.14), bm25, fusion, rerank, region
 │   ├── generate/      baseline (§2.15), structured output
 │   ├── pipeline.py    answer() (§2.2, §2.16); run() and answer_stream() for the app (§2.37)
@@ -837,6 +838,16 @@ Card RAG 12.3. D-new-fixedv2-01 item 4, D-new-fixedv2-07 item D, D-new-app-10. L
 - **Log:** `create()` with no stream function calls `logging.basicConfig(level=INFO)`, because uvicorn sets up only its own loggers; so the parameters (§5.6) and the load lines are in the output of `make app`.
 - **Limits:** the index is loaded only at the start: after `make index VERSION=...` the app must start again. The first request of each version after the start opens the connection of its clients: 1.5 to 2.6 s before the sources for the first version, 0.9 s for the second version (L-app-05). The next new questions take 0.2 to 0.4 s. Card RAG 12.9 examines the first request. Each loaded version uses memory for its index (437 chunks for `fixed`). One process. The locks let one keyword search and one cache write run at a time [unknown: the time of a keyword search on a large index].
 
+### 2.40 Search lines for the keyword search, fix10 (`src/ragdemo/index/context.py`, `prompts/context.txt`, `data/context/`, `config/fix10.yaml`, `config/fixed-v2.yaml`)
+Card RAG 12.8. D-new-fixedv2-07 item E, D-new-fixedv2-10. Target: the vocabulary misses of the retrieval (`d-single-07`: "next shift" against "Daily rest - a break between working days").
+- **Line writer:** `make context VERSION=<version>` (`python -m ragdemo.index.context VERSION`) reads `data/index/<version>/chunks.jsonl` (§2.11). For each chunk that has no line, it sends one request to `context_model` (§5): the system paragraph of `prompts/context.txt`, and its template with `{page}` (the texts of the chunks of the same page, in order, with an empty line between) and `{chunk}` (the chunk text), filled in one pass. The request has `max_tokens` = `context_max_tokens`, `thinking: {"type": "disabled"}` (Claude Haiku 5.5; another model can reject it with HTTP 400, §2.38), no effort field, no retry. Each call has a call log line with the purpose `context`. The line is the reply text with each run of white space made one space.
+- **Line file:** `data/context/<context_model>.jsonl` (committed, D-new-fixedv2-10): one JSON object for each line, `{"chunk_sha256", "prompt_sha256", "line"}`. A line is found by the sha256 of the chunk text and the sha256 of the bytes of `prompts/context.txt`, so a changed chunk or a changed prompt needs a new line. The writer keeps the lines that are in the file, adds the new lines, and writes the file (atomic) after each new line, so a stopped run keeps each line that it paid for. An INFO line every 50 new lines and a summary line at the end give the progress, the tokens and the cost.
+- **Search texts:** `SearchLines.of(config)` gives the lines and `context_use` of a config, or `None` with no `context_model`. The search text of a chunk is its text, an empty line and its line. `context_use` selects where: `keyword` (the keyword index, §2.32), `vector` (the vectors, §2.13) or `both`. `HybridRetriever` and `KeywordIndex` take the search texts of the keyword search; `VectorIndex.build` embeds the search texts of the vector search and writes their sha256 in `index.json` (`search_sha256`, only for an index of search texts, so the files of the other versions do not change). The chunks, the answer model and the sources keep the chunk text.
+- **Order of the commands:** `make chunk`, `make context` (paid only for chunks with no line; a fresh clone has all the lines of `fix10` and `fixed-v2`), `make index`.
+- **Errors:** `ContextError`: a version with no `context_model`; no chunks file; a prompt file with no system paragraph or with no `{page}` or `{chunk}`; a line file line that is not a record (with its line number); a chunks file line that is not a chunk (with its line number); a chunk with no line (`context: <file> has no search line for <chunk id> with prompts/context.txt: run make context with the version of this config`); a stop that is not `end_turn` or a reply with no text (after the call log line). `EmbedError`: an index of other search texts than those of the config. The command line (§2.16) and the app (§2.39) report a `ContextError` of `build` with its text, as the other errors of the pipeline. `KeywordError`: a count of search texts that is not the count of chunks. The settings refuse a config where the 3 `context_` keys are not all set or all null, and `context_use` `keyword` or `both` with no keyword search (`fusion_k`).
+- **Selection:** the offline sweep `logs/commands/242-sweep.py` selected `context_use: keyword` (`eval/ablation.md` §2.12): with `vector`, `d-trap-08` lost a gold section.
+- **Limits:** the lines are model text, written once (USD 0.17 for 437 chunks with Claude Haiku 5.5); the prompt asks for questions that the chunk answers, but a line can name a case that the chunk does not cover. Only the retrieval reads a line, never the answer model. The writer sends one request at a time (about 10 minutes for 437 chunks).
+
 ## 3. Data formats
 
 **Processed page** (`data/processed/{region}/{slug}.json`):
@@ -881,6 +892,8 @@ paternity-pay-leave,https://www.gov.uk/paternity-pay-leave,GB,Paternity pay and 
 | fix4 | Grounded prompt: numbered sources only, cite each claim [1], exact refusal sentence, state the region; JSON output |
 | fixed | The final configuration after the ablation. A fix that does not help is removed and reported. |
 | fix9a, fix9b | `fixed` + an answer model with no thinking (Haiku 5.5 `disabled`; Sonnet 5.5 `between_tools`) and the reply with no `refused` field (§2.38); candidates for `fixed-v2` (R-18) |
+| fix10 | `fix9b` + a search line for each chunk in the keyword search (§2.40) |
+| fixed-v2 | The values of `fix10` (D-new-fixedv2-11), frozen at tag `fixed-v2` before its one `test-v2` run (card RAG 12.6) |
 
 ## 5. Parameters
 
@@ -903,6 +916,9 @@ Each parameter is in `config/*.yaml`, in this table, and in the startup log.
 | `answer_model` | `claude-haiku-5-5` | D-new-setup-06: pinned snapshot, lowest cost. |
 | `answer_effort` | `medium` | D-new-setup-10: provider default; replaces temperature 0. |
 | `answer_thinking` | `null` | D-new-fixedv2-08: no `thinking` field in the request (the model default: the thinking is on). `disabled` or `between_tools` turns it off (§2.38); either value needs `answer_effort` `high` or lower. The configs before fix9 do not write the key. |
+| `context_model` | `null` | D-new-fixedv2-10: no search lines (§2.40). The configs before fix10 do not write the 3 `context_` keys. |
+| `context_use` | `null` | D-new-fixedv2-10: where the search line is used: `keyword`, `vector` or `both` (§2.40). |
+| `context_max_tokens` | `null` | D-new-fixedv2-10: the output limit of one line request (§2.40). |
 | `answer_max_tokens` | 4096 | D-new-setup-10: thinking counts toward the limit, so leave room. |
 | `embedding_batch_size` | 100 | The 82 baseline chunks go in 1 request; below the OpenAI limit of 2,048 inputs for each request. |
 | `api_max_retries` | 0 | RULES.md §7 and D-new-libraries-06: no automatic retry of a model API call. The config accepts only 0. |
@@ -990,6 +1006,10 @@ The 8 fix keys of §5 (`chunker` to `prompt`) default to their baseline value ("
 | fix9b | `prompt` | `grounded-v4` | As fix9a. fix9b starts from `fixed`, not from fix9a. |
 | fix9b | `answer_model` | `claude-sonnet-5-5` | D-new-fixedv2-01: the larger model, with no thinking before the reply (USD 2 / 10 for 1 million tokens, §5.2). |
 | fix9b | `answer_thinking` | `between_tools` | D-new-fixedv2-07 item A: Claude Sonnet 5.5 rejects `disabled`; `between_tools` turns off the thinking before the reply. |
+| fix10 | `context_model` | `claude-haiku-5-5` | D-new-fixedv2-10 (owner, 2026-12-08): writes the search lines; USD 0.17 for 437 chunks. fix10 starts from `fix9b` (D-new-fixedv2-09). |
+| fix10 | `context_use` | `keyword` | D-new-fixedv2-10: selected by the offline sweep (`eval/ablation.md` §2.12): `d-single-07` found, no loss; `vector` loses `d-trap-08`. |
+| fix10 | `context_max_tokens` | 300 | 3 to 5 short questions; the longest line has 119 tokens. A longer reply stops the run (no cut line). |
+| fixed-v2 | all keys | the values of `fix10` | D-new-fixedv2-11 (owner, 2026-12-08): selected after the 3+3 dev runs (`eval/ablation.md` §2.12). Frozen at tag `fixed-v2` for card RAG 12.6. |
 
 ### 5.6 App parameters (`config/app.yaml`)
 
@@ -1002,7 +1022,7 @@ Card RAG 9.5 and RAG 12.3. Only the app reads this file (§2.37, §2.39). The ve
 | `app_versions` | `[baseline, fixed]` | Card RAG 12.3 (§2.39): the app builds these versions one time at the start; they are the versions of the ask page. `/ask/stream` gives HTTP 422 for each other version. The config needs at least one version. |
 
 ## 6. Commands (`tools/check.py` and `make` targets)
-`install`, `test`, `lint`, `ingest` (fetch, then parse, then manifest), `chunk VERSION=` (§2.11), `index VERSION=`, `ask`, `validate-questions SETS= COMPLETE=` (§2.8), `spot-check` (§2.9), `check-frozen` (§2.10), `run VERSION= SET=`, `score VERSION= SET=` (§2.18), `eval VERSION= SET=`, `compare A= B= SET=`, `costs`, `app`.
+`install`, `test`, `lint`, `ingest` (fetch, then parse, then manifest), `chunk VERSION=` (§2.11), `context VERSION=` (§2.40), `index VERSION=`, `ask`, `validate-questions SETS= COMPLETE=` (§2.8), `spot-check` (§2.9), `check-frozen` (§2.10), `run VERSION= SET=`, `score VERSION= SET=` (§2.18), `eval VERSION= SET=`, `compare A= B= SET=`, `costs`, `app`.
 
 The `make` targets are optional shortcuts. Each one calls uv directly (D-new-ci-09). The check does not need `make`.
 
@@ -1027,5 +1047,6 @@ The `make` targets are optional shortcuts. Each one calls uv directly (D-new-ci-
 | `test-set-frozen` | Test questions frozen, before any run on the test set |
 | `baseline-v1` | Baseline code, before its test run |
 | `fixed-v1` | Final configuration, before its test run |
+| `fixed-v2` | `config/fixed-v2.yaml` (the values of `fix10`, D-new-fixedv2-11) and its search lines, before its one `test-v2` run (card RAG 12.6) |
 
 The runner (§2.12) refuses a test run when `questions/test.jsonl` does not agree with `eval/frozen.sha256` (`check_frozen`, §2.10) or with the file of the tag `test-set-frozen`, or when the working tree has changes outside `results/`. It refuses a second complete test run of the same version unless forced, and it logs the forced run as a WARNING.

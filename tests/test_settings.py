@@ -27,6 +27,9 @@ BASELINE = {
     "answer_model": "claude-haiku-5-5",
     "answer_effort": "medium",
     "answer_thinking": None,
+    "context_model": None,
+    "context_use": None,
+    "context_max_tokens": None,
     "answer_max_tokens": 4096,
     "embedding_batch_size": 100,
     "api_max_retries": 0,
@@ -142,10 +145,23 @@ FIX_KEYS = (
 
 # D-new-fixedv2-08: a key that only the configs from fix9 on write out.
 FIX9_KEYS = ("answer_thinking",)
+# D-new-fixedv2-10: the keys that only the configs from fix10 on write out.
+FIX10_KEYS = ("context_model", "context_use", "context_max_tokens")
+
+
+def written_keys(name: str) -> set[str]:
+    """The keys that a fix config writes out: each key, except the keys of the
+    fixes after it (T-fix1-12)."""
+    names = set(BASELINE)
+    if name.startswith(("fix10", "fixed-v2")):
+        return names
+    if name.startswith("fix9"):
+        return names - set(FIX10_KEYS)
+    return names - set(FIX9_KEYS) - set(FIX10_KEYS)
 
 
 def test_fix_keys_default_off(tmp_path, fake_keys, no_env_file):
-    """T-fix1-12: D-new-fixes-05: the baseline config has none of the 8 fix keys (its bytes stay those of the committed runs) and loads them as "off"; each fix config and the frozen fixed config (D-new-fixedv1-07) write out every key of the config, except `answer_thinking`, which only the configs from fix9 on write out (D-new-fixedv2-08)."""
+    """T-fix1-12: D-new-fixes-05: the baseline config has none of the 8 fix keys (its bytes stay those of the committed runs) and loads them as "off"; each fix config and the frozen fixed config (D-new-fixedv1-07) write out every key of the config, except `answer_thinking`, which only the configs from fix9 on write out (D-new-fixedv2-08), and the 3 `context_` keys, which only the configs from fix10 on write out (D-new-fixedv2-10)."""
     text = (REPO_ROOT / "config" / "baseline.yaml").read_text(encoding="utf-8")
     assert not any(line.startswith(FIX_KEYS) for line in text.splitlines())
     config = load("baseline", env_file=no_env_file).config
@@ -157,12 +173,12 @@ def test_fix_keys_default_off(tmp_path, fake_keys, no_env_file):
     assert config.chunk_min_tokens is None and config.fusion_k is None
     assert config.rerank_model is None
     assert config.answer_thinking is None
-    names = set(BASELINE)
-    paths = sorted((REPO_ROOT / "config").glob("fix[0-9]*.yaml"))
-    for path in [*paths, REPO_ROOT / "config" / "fixed.yaml"]:
+    assert config.context_model is None and config.context_use is None
+    paths = sorted((REPO_ROOT / "config").glob("fix*.yaml"))
+    assert REPO_ROOT / "config" / "fixed.yaml" in paths
+    for path in paths:
         written = set(yaml.safe_load(path.read_text(encoding="utf-8")))
-        expected = names if path.name.startswith("fix9") else names - set(FIX9_KEYS)
-        assert written == expected, path.name
+        assert written == written_keys(path.name), path.name
 
 
 def test_fixed_is_fix5_top8():
@@ -414,3 +430,53 @@ def test_answer_thinking_values(tmp_path, fake_keys, no_env_file, changes, accep
         return
     with pytest.raises(SettingsError, match="answer_thinking"):
         load("baseline", config_dir=tmp_path, env_file=no_env_file)
+
+
+def test_fix10_config():
+    """T-fix10-01: card RAG 12.8, D-new-fixedv2-09 and D-new-fixedv2-10: fix10 differs from fix9b only in the 3 context keys: context_model "claude-haiku-5-5", context_use "keyword" (selected by the sweep) and context_max_tokens 300."""
+    fix9b = load_config("fix9b").model_dump()
+    fix10 = load_config("fix10").model_dump()
+    changed = {key: value for key, value in fix10.items() if fix9b[key] != value}
+    assert set(changed) == {"context_model", "context_use", "context_max_tokens"}
+    assert changed["context_model"] == "claude-haiku-5-5"
+    assert changed["context_use"] == "keyword"  # the sweep, eval/ablation.md §2.12
+    assert changed["context_max_tokens"] == 300
+
+
+FIX10_ON = {"context_model": "claude-haiku-5-5", "context_max_tokens": 300}
+HYBRID = {
+    "chunker": "sections",
+    "chunk_min_tokens": 50,
+    "fusion_candidates": 20,
+    "fusion_k": 60,
+}
+
+
+@pytest.mark.parametrize(
+    ("changes", "accepted"),
+    [
+        ({**FIX10_ON, "context_use": "vector"}, True),
+        ({**FIX10_ON, **HYBRID, "context_use": "keyword"}, True),
+        ({**FIX10_ON, **HYBRID, "context_use": "both"}, True),
+        ({**FIX10_ON, "context_use": "keyword"}, False),
+        ({**FIX10_ON, "context_use": "both"}, False),
+        ({**FIX10_ON, **HYBRID, "context_use": "title"}, False),
+        ({"context_model": "claude-haiku-5-5"}, False),
+        ({"context_use": "vector", "context_max_tokens": 300}, False),
+        ({**FIX10_ON, "context_use": "vector", "context_max_tokens": 0}, False),
+    ],
+)
+def test_context_values(tmp_path, fake_keys, no_env_file, changes, accepted):
+    """T-fix10-02: ARCHITECTURE.md §5 and §2.40: context_model, context_use and context_max_tokens are all null or all set; context_use is "vector", "keyword" or "both"; "keyword" and "both" need the keyword search (fusion_k); context_max_tokens > 0; each other value stops with an error that names a context key."""
+    write_config(tmp_path, "baseline", {**BASELINE, **changes})
+    if accepted:
+        config = load("baseline", config_dir=tmp_path, env_file=no_env_file).config
+        assert config.context_use == changes["context_use"]
+        return
+    with pytest.raises(SettingsError, match="context_"):
+        load("baseline", config_dir=tmp_path, env_file=no_env_file)
+
+
+def test_fixed_v2_config():
+    """T-fix10-12: card RAG 12.8, D-new-fixedv2-11: the frozen fixed-v2 config has the values of fix10."""
+    assert load_config("fixed-v2") == load_config("fix10")

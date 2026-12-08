@@ -1,4 +1,4 @@
-.PHONY: install test lint ingest costs validate-questions spot-check check-frozen chunk run score index ask app eval table compare
+.PHONY: install test lint ingest costs validate-questions spot-check check-frozen chunk context run score index ask app eval table compare
 
 # Shortcuts for people who use make. The check for every machine is
 # `uv run --locked python tools/check.py <level>` (D-new-ci-08); make is not needed.
@@ -64,6 +64,12 @@ score:
 # (ARCHITECTURE.md §2.13). Real API calls; a vector in cache/embeddings/ costs no call.
 index:
 	uv run --locked python -m ragdemo.index.embed $(VERSION)
+
+# Write the missing search line of each chunk of data/index/<VERSION>/chunks.jsonl to
+# data/context/<context_model>.jsonl (fix10, ARCHITECTURE.md §2.40). Real API calls; a chunk
+# that has a line costs no call. Run it after make chunk and before make index.
+context:
+	uv run --locked python -m ragdemo.index.context $(VERSION)
 
 # Answer one question end to end (ARCHITECTURE.md §2.16). Real API calls.
 # Example: make ask QUESTION="How long is my rest break?" REGION=NI VERSION=baseline

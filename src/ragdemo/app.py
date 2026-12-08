@@ -35,6 +35,7 @@ from ragdemo.contract import (
 from ragdemo.costs import CostsError
 from ragdemo.files import REPO_ROOT
 from ragdemo.generate.baseline import GenerateError
+from ragdemo.index.context import ContextError
 from ragdemo.index.embed import EmbedError
 from ragdemo.ingest.manifest import MANIFEST_CSV
 from ragdemo.retry import AppConfig, Retry
@@ -48,6 +49,7 @@ PIPELINE_ERRORS = (
     EmbedError,
     GenerateError,
     ContractError,
+    ContextError,
 )
 PROVIDER_ERRORS = (openai.APIError, anthropic.APIError)
 
