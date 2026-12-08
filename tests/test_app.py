@@ -18,7 +18,7 @@ def fake():
 
 @pytest.fixture
 def client(fake):
-    return TestClient(app.create(fake))
+    return TestClient(app.create(fake, fake.stream))
 
 
 def test_ask_returns_the_answer_of_each_version(client, fake):
@@ -79,7 +79,9 @@ def test_ask_gives_a_pipeline_error_with_its_module_and_cause():
         calls.append(question)
         raise GenerateError("generate: the model stopped: max_tokens")
 
-    response = TestClient(app.create(failing)).post("/ask", json={"question": "Q?"})
+    response = TestClient(app.create(failing, FakePipeline().stream)).post(
+        "/ask", json={"question": "Q?"}
+    )
     assert response.status_code == 502
     assert response.json() == {"detail": "generate: the model stopped: max_tokens"}
     assert calls == ["Q?"]
@@ -87,7 +89,9 @@ def test_ask_gives_a_pipeline_error_with_its_module_and_cause():
     def broken(question, asker_region=None, version="fixed"):
         return {"answer": "A"}
 
-    response = TestClient(app.create(broken)).post("/ask", json={"question": "Q?"})
+    response = TestClient(app.create(broken, FakePipeline().stream)).post(
+        "/ask", json={"question": "Q?"}
+    )
     assert response.status_code == 502
     assert response.json()["detail"].startswith("contract: the result keys are wrong")
 
@@ -113,7 +117,9 @@ def test_ask_gives_a_provider_error_with_its_module_and_cause():
         def failing(question, asker_region=None, version="fixed", error=error):
             raise error
 
-        response = TestClient(app.create(failing)).post("/ask", json={"question": "Q"})
+        response = TestClient(app.create(failing, FakePipeline().stream)).post(
+            "/ask", json={"question": "Q"}
+        )
         assert response.status_code == 502
         assert response.json() == {"detail": detail}
 

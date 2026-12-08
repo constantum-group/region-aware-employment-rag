@@ -36,6 +36,13 @@ class AppConfig(BaseModel):
 
     app_max_retries: int = Field(ge=0, le=5)
     app_retry_wait_seconds: float = Field(gt=0, le=10)
+    app_versions: list[str] = Field(min_length=1)
+
+    @classmethod
+    def load(cls, path: Path = APP_CONFIG) -> AppConfig:
+        """`config/app.yaml`. A missing, unknown or wrong value is a
+        `SettingsError` that names the file and the key."""
+        return read_yaml_model(path, cls, f"settings: {path.name}", SettingsError)
 
 
 def retryable(error: Exception) -> bool:
@@ -68,11 +75,9 @@ class Retry:
     @classmethod
     def load(cls, path: Path = APP_CONFIG) -> Retry:
         """The retry of `config/app.yaml`. Each parameter goes to the log."""
-        config = read_yaml_model(
-            path, AppConfig, f"settings: {path.name}", SettingsError
-        )
-        for name, value in config.model_dump().items():
-            logger.info("retry: %s=%s", name, value)
+        config = AppConfig.load(path)
+        for name in ("app_max_retries", "app_retry_wait_seconds"):
+            logger.info("retry: %s=%s", name, getattr(config, name))
         return cls(config.app_max_retries, config.app_retry_wait_seconds)
 
     def call(self, request: Callable[[], Result], name: str) -> Result:
