@@ -29,7 +29,16 @@ class KeywordIndex:
 
     WORD: ClassVar[re.Pattern[str]] = re.compile(r"\w+")
 
-    def __init__(self, chunks: Sequence[Chunk]) -> None:
+    def __init__(
+        self, chunks: Sequence[Chunk], texts: Sequence[str] | None = None
+    ) -> None:
+        """`texts`: the search text of each chunk (fix10, ARCHITECTURE.md §2.40);
+        None: the chunk texts."""
+        if texts is not None and len(texts) != len(chunks):
+            raise KeywordError(
+                f"keyword: {len(texts)} search texts for {len(chunks)} chunks"
+            )
+        searched = texts if texts is not None else [part.text for part in chunks]
         self.database = sqlite3.connect(":memory:", check_same_thread=False)
         self.lock = threading.Lock()
         self.database.execute(
@@ -37,7 +46,10 @@ class KeywordIndex:
         )
         self.database.executemany(
             "INSERT INTO chunks (rowid, text, region) VALUES (?, ?, ?)",
-            [(row, part.text, part.region) for row, part in enumerate(chunks)],
+            [
+                (row, text, part.region)
+                for row, (part, text) in enumerate(zip(chunks, searched, strict=True))
+            ],
         )
         self.regions = {part.region for part in chunks}
 

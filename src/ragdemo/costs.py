@@ -19,7 +19,7 @@ from pydantic import BaseModel, ConfigDict, Field, ValidationError, model_valida
 from ragdemo.command import run_command
 from ragdemo.files import REPO_ROOT, problems, read_yaml_model
 
-Purpose = Literal["embed", "answer", "judge", "rerank"]
+Purpose = Literal["embed", "answer", "judge", "rerank", "context"]
 
 
 class CostsError(Exception):
