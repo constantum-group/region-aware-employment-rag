@@ -185,11 +185,27 @@ def answer_stream(
     return _stream(question, asker_region, version, retry)
 
 
+def stream_built(
+    built: Pipeline, question: str, asker_region: str | None
+) -> Iterator[dict[str, Any]]:
+    """The events of `answer_stream()` from a pipeline that is already built (the
+    app, card RAG 12.3, ARCHITECTURE.md §2.39). `latency_ms` starts at the first
+    event, with no build time. The caller checks the inputs first
+    (`check_answer_inputs`). The eval does not use this function."""
+    start = time.perf_counter()
+    yield from _timed(built.stream(question, asker_region), start)
+
+
 def _stream(
     question: str, asker_region: str | None, version: str, retry: Retry | None
 ) -> Iterator[dict[str, Any]]:
     start = time.perf_counter()
-    for event in build(version, retry).stream(question, asker_region):
+    yield from _timed(build(version, retry).stream(question, asker_region), start)
+
+
+def _timed(events: Iterator[dict[str, Any]], start: float) -> Iterator[dict[str, Any]]:
+    """The events, with `latency_ms` from `start` in the result."""
+    for event in events:
         if event["type"] == "result":
             event["result"]["latency_ms"] = round((time.perf_counter() - start) * 1000)
         yield event

@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import re
 import sqlite3
+import threading
 from collections.abc import Sequence
 from typing import ClassVar
 
@@ -20,12 +21,17 @@ class KeywordError(Exception):
 
 
 class KeywordIndex:
-    """An FTS5 table in memory, one row for each chunk, in the order of the chunks."""
+    """An FTS5 table in memory, one row for each chunk, in the order of the chunks.
+
+    The app shares one index between its request threads (card RAG 12.3,
+    ARCHITECTURE.md §2.39): the connection allows each thread, and a lock lets one
+    search run at a time."""
 
     WORD: ClassVar[re.Pattern[str]] = re.compile(r"\w+")
 
     def __init__(self, chunks: Sequence[Chunk]) -> None:
-        self.database = sqlite3.connect(":memory:")
+        self.database = sqlite3.connect(":memory:", check_same_thread=False)
+        self.lock = threading.Lock()
         self.database.execute(
             "CREATE VIRTUAL TABLE chunks USING fts5(text, region UNINDEXED)"
         )
@@ -55,9 +61,10 @@ class KeywordIndex:
         match = self.query(question)
         if match is None:
             return []
-        rows = self.database.execute(
-            "SELECT rowid FROM chunks WHERE chunks MATCH ? "
-            "AND (? IS NULL OR region = ?) ORDER BY bm25(chunks), rowid LIMIT ?",
-            (match, region, region, count),
-        )
+        with self.lock:
+            rows = self.database.execute(
+                "SELECT rowid FROM chunks WHERE chunks MATCH ? "
+                "AND (? IS NULL OR region = ?) ORDER BY bm25(chunks), rowid LIMIT ?",
+                (match, region, region, count),
+            ).fetchall()
         return [row for (row,) in rows]
