@@ -1,0 +1,11 @@
+{
+  "version": "fixed",
+  "set": "test-v2",
+  "git_commit": "17e39d34aba00991faa43ba50eff8de4d7bb8e2c",
+  "changed_files": [],
+  "config_sha256": "7a99b0859aca1639d0a1a4621721360d95c98cc4c0cb5697f47c6e433fd2262d",
+  "questions_sha256": "e05d4578050438daff0c1d9ebfbfe3b94a78200c42fb96bbc819a3f14fddf4f9",
+  "started_at": "2026-12-08T20:34:28.468858Z",
+  "finished_at": "2026-12-08T20:38:20.229768Z",
+  "forced": false
+}
