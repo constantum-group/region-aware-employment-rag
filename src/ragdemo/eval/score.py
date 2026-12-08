@@ -64,7 +64,7 @@ logger = logging.getLogger(__name__)
 SCORES_FILE = "scores.jsonl"
 EVAL_CONFIG = Path("config") / "eval.yaml"
 PROMPTS_FOLDER = Path("prompts")
-USAGE = "usage: uv run --locked python -m ragdemo.eval.score VERSION SET (SET is dev or test)"
+USAGE = "usage: uv run --locked python -m ragdemo.eval.score VERSION SET (SET is dev, test or test-v2)"
 
 QuestionLoader = Callable[[str, Path], list[Question]]
 CorpusLoader = Callable[[Path], Corpus]
