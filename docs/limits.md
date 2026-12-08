@@ -1,8 +1,8 @@
 # Known limits
 
-Card RAG 8.2. These limits apply to each number in `results/comparison.md`, in the README and in the video.
+Card RAG 8.2, card RAG 12.7. These limits apply to each number in `results/comparison.md`, in `results/compare/*_test-v2.md`, in the README and in the video.
 
-Status: 2026-12-07. Both test runs are done (`baseline`: card RAG 6.2; `fixed`: card RAG 8.1), and `results/comparison.md` is written (card RAG 8.2).
+Status: 2026-12-09. Both test runs are done (`baseline`: card RAG 6.2; `fixed`: card RAG 8.1), and `results/comparison.md` is written (card RAG 8.2). The three `test-v2` runs are done (`baseline`, `fixed`, `fixed-v2`: card RAG 12.6), and their comparisons are written (card RAG 12.7).
 
 ## 1. Limits of the measurement
 
@@ -17,6 +17,8 @@ Status: 2026-12-07. Both test runs are done (`baseline`: card RAG 6.2; `fixed`: 
 | LLM-judged metrics | Correctness, refusals and wrong-region answers come from an LLM judge. Faithfulness comes from Ragas with an LLM. A judge can be wrong. The judge agreed with the hand labels on 25 of 31 labels (81%) in a blind first pass, on the baseline dev run only. | `eval/judge-check.md`, D-new-judgecheck-01 |
 | Wrong region on multi questions | The judge gives a region label only to trap questions. A multi question that gives the rule of the other region counts as a wrong answer, not as a wrong-region answer. | `eval/error-analysis.md` §4.1 |
 | One labeller | One person made the hand labels and the error causes. There is no second labeller. | `eval/error-analysis.md` §6 |
+| The second test set (`test-v2`) | 40 new questions on the topics of the first test set, frozen before `fixed-v2` was tuned. Each of `baseline`, `fixed` and `fixed-v2` ran one time on it (R-18). The same team wrote it, and 4 of its 10 traps are on flexible working. Its spread is not measured. | `questions/test-v2.jsonl`, D-new-fixedv2-02, D-new-fixedv2-05, `eval/ablation.md` §8 |
+| Dev gain that does not hold on test | `fixed-v2` scored 0.950 on dev (3 runs) and 0.758 on `test-v2`; `fixed` scored 0.883 and 0.848. A version selected with many runs on the same 34 dev questions can show a dev gain that a new set does not repeat. | `eval/ablation.md` §8.2 |
 
 ## 2. Failures of the `fixed` version on the test set
 
@@ -50,3 +52,25 @@ The one test run of `fixed` (tag `fixed-v1`, 2026-12-06). A failed answer and it
 | Region from the question | When the asker gives no region, the region comes from a place name in the question (fix2, D-new-fixes-03). A place that is not in the list, or a question that names both regions, gets no region filter. |
 | External models | Each answer needs the API of two providers (OpenAI for the embeddings, Anthropic for the answers). The answers can change when a provider changes a model. |
 | Cost and time | Each answer has a cost and a latency. The values for each version are in `results/comparison.md`. |
+
+## 4. Failures of the `fixed-v2` version on test-v2
+
+The one `test-v2` run of `fixed-v2` (tag `fixed-v2`, run at `17e39d3`, 2026-12-08). The method is that of §2: the cause is the first pipeline step that went wrong, and the labels are the judge labels; no hand label exists for `test-v2` [run, `results/fixed-v2/test-v2/scores.jsonl` and `outputs.jsonl`, 2026-12-09]. The last column gives the label of `fixed` on the same question.
+
+| Question        | Kind   | Judge label | Cause | Evidence | `fixed` |
+| --------------- | ------ | ----------- | ----- | -------- | ------- |
+| `v-single-02`   | single | wrong       | Judge error (probable) | The answer gives the 8 days of the gold answer, then the cases in which the whole leave carries over, from its cited GOV.UK source [4]. The judge reads these cases as a contradiction. | partial |
+| `v-single-05`   | single | wrong       | Answer model: a condition that is not in the sources | It gives the gold answer (on call at home does not count), then adds "unless a contract treats that time as 'working time'", which the sources do not say. | correct |
+| `v-single-07`   | single | partial     | Answer model: incomplete answer | It gives the 30 days for 20 to 99 redundancies and no maximum, but not the 45 days for 100 or more. | correct |
+| `v-trap-01`     | trap   | wrong       | Judge error (probable) | It says the leave must end within 52 weeks of the birth "or of the due date if the baby is early". This is the text of its cited GOV.UK source [1], as in `t-trap-04` of §2. | correct |
+| `v-trap-02`     | trap   | wrong       | Answer model: a wrong total before the calculation | The first sentence gives £9,000 (10 × £900). The next sentences apply the cap of £751 and give the gold £7,510. The model has no thinking (`fix9b`, D-new-fixedv2-07 item A), so it wrote the total before the calculation. | correct |
+| `v-trap-07`     | trap   | partial     | Answer model: incomplete answer | It gives the rule of one request in 12 months (no request in December), but says only in general words that a person can ask informally. | partial |
+| `v-trap-08`     | trap   | partial     | Answer model: hedged answer | It gives the 26-week rule, but says "probably" and does not give the gold alternatives (time off from the employer, paid holiday). | wrong |
+| `v-trap-10`     | trap   | wrong       | Judge error (probable) | It gives the 28 days and the 14 days of the gold answer, and adds from its cited nidirect source [3] that the 28 days start when an absent decision maker returns. The judge reads this as a contradiction. | correct |
+| `v-trap-11`     | trap   | partial     | Answer model: incomplete answer | It gives the 2 months, the longer period by agreement and the discussion, but not "in a reasonable manner". | partial |
+| `v-multi-04`    | multi  | wrong       | Retrieval: one of the 2 gold sections is not in the top 8 | It calculates the 7 days, then says that the sources do not say whether the employer must pay for untaken leave. The section on pay for untaken leave was not retrieved (all gold sections: no). | partial |
+
+- Each unanswerable question is refused with the exact sentence (7/7), and no trap answer gives the rule of the wrong region (0/10).
+- Causes: answer model 6 of 10 (incomplete or hedged 4, a condition not in the sources 1, a wrong total 1), judge error (probable) 3, retrieval 1.
+- 3 of the 10 failures are probably judge errors: the answer adds a true detail of its cited source, and the judge reads it as a contradiction of the shorter gold answer. Their labels stay in the numbers, because the targets use the judge labels. A hand check of the `test-v2` answers was not done.
+- The `v-trap-02` reply shows a risk of an answer with no thinking: the first sentence can be wrong also when the rest of the answer is correct. The page shows the first sentence first.

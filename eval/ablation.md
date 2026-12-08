@@ -401,3 +401,48 @@ The targets were written before the test run (D-new-fixedv1-08). They do not cha
 - The test difference of the correct score (+0.121, 4 answer points of 33) is larger than each spread on the 34- and 35-question dev sets (0.036 to 0.055). It is smaller than the spread of the first 15-question baseline runs (0.167); that set was replaced by the 35-question set because of this spread (D-new-fixedv1-10). By the test of D-new-fixedv1-02 the result is "clear". The test spread itself is not measured: each version runs one time on test.
 - **Changed labels:** the correctness label changes for 14 of the 33 answerable test questions: 10 are better (`t-single-13`, `t-trap-02`, `t-trap-06`, `t-trap-07`, `t-trap-08`, `t-trap-09`, `t-trap-10`, `t-multi-02`, `t-multi-06`, `t-multi-07`) and 4 are worse (`t-single-03`, `t-single-04`, `t-single-05`, `t-multi-04`). 6 of the 10 better answers are trap questions, where the region filter (fix2) applies. Each of the 7 unanswerable questions changes from `answered` or `hedged` to `refused` [run, `results/baseline/test/scores.jsonl`, `results/fixed/test/scores.jsonl`, 2026-12-07].
 - The 4 worse answers are 3 answer points. 2 of them are the retrieval misses of the small `fix1` sections (`t-single-03`, `t-single-04`; Hit@4 section 31/33 against 32/33 for `baseline`). Each failure of `fixed` with its cause is in `docs/limits.md` §2.
+
+## 8. The test-v2 runs: `baseline`, `fixed` and `fixed-v2` (card RAG 12.7)
+
+Source: the one `test-v2` run of each version (card RAG 12.6, D-new-fixedv2-02, D-new-testv2-01): `results/baseline/test-v2/`, `results/fixed/test-v2/`, `results/fixed-v2/test-v2/`, all at `17e39d3` with `forced: false` (2026-12-08), and the comparisons of the three pairs, `results/compare/baseline_vs_fixed_test-v2.md`, `fixed_vs_fixed-v2_test-v2.md` and `baseline_vs_fixed-v2_test-v2.md` (`make compare`, no API call) [run, contributor's laptop, 2026-12-09]. `test-v2` has 40 new questions (33 answerable: 15 single, 10 trap, 8 multi; 7 unanswerable). The versions do not change after this section.
+
+### 8.1 The targets of D-new-fixedv2-03
+
+The targets were written before the runs (D-new-fixedv2-03). They do not change after them.
+
+| Metric (test-v2)                      | Target          | `baseline`    | `fixed`       | `fixed-v2`    | `fixed-v2` result |
+| ------------------------------------- | --------------- | ------------- | ------------- | ------------- | ----------------- |
+| Correct score (33 answerable)         | 0.90 or more    | 0.712         | 0.848         | 0.758         | **fail**          |
+| False refusals (33)                   | 1 or fewer      | 0/33          | 0/33          | 0/33          | pass              |
+| Wrong-region answers (10 trap)        | 0               | 4/10          | 0/10          | 0/10          | pass              |
+| Correct refusals (7 unanswerable)     | all             | 0/7           | 7/7           | 7/7           | pass              |
+| Faithfulness                          | 0.85 or more    | 0.700         | 0.757         | 0.784         | **fail**          |
+| First words p50 (runner, D-new-fixedv2-07 item C) | 1,500 ms or less | 4,142 ms     | 5,246 ms      | 1,516 ms      | **fail** (16 ms)  |
+| Full answer p95                       | 4,000 ms or less | 10,052 ms    | 9,328 ms      | 4,079 ms      | **fail** (79 ms)  |
+| Mean cost for each question           | USD 0.01 or less | USD 0.000909 | USD 0.000779  | USD 0.007701  | pass              |
+
+- `fixed-v2` meets 4 of the 8 targets. `fixed` would meet 4 of them (false refusals, wrong region, refusals, cost).
+- **Against `fixed`** (`results/compare/fixed_vs_fixed-v2_test-v2.md`): `fixed-v2` is faster (first words p50 −3,730 ms, full answer p95 −5,249 ms), has more supported citations (0.853 against 0.810) and a higher faithfulness (+0.028). It is less correct (−0.091, 3 answer points of 33), mostly in the trap group (0.550 against 0.800), and costs about 10 times more for each question.
+- **The test of D-new-fixedv2-11 holds:** "`fixed-v2` has a lower correct score than `fixed`, or a faithfulness below 0.80" (0.758 against 0.848; 0.784). The owner decides what follows. The README shows both versions with these facts and names no best version (D-new-testv2-02).
+
+### 8.2 Noise statement
+
+| Correct score                              | Dev (mean of 3 runs, spread)      | test-v2 (one run) | Difference |
+| ------------------------------------------ | --------------------------------- | ----------------- | ---------- |
+| `fixed`, 34 dev questions (§2.10)          | 0.883 (0.852 to 0.907)            | 0.848             | −0.035     |
+| `fixed-v2` = `fix10`, 34 dev questions (§2.12) | 0.950 (0.944 to 0.963)        | 0.758             | −0.192     |
+
+- `fixed` on `test-v2` is in line with its dev runs: 0.004 below the low end of its dev spread, less than 1 answer of 33. The test of D-new-testv2-01 does not hold.
+- `fixed-v2` on `test-v2` is 0.186 below the low end of its dev spread (about 6 answer points of 33), more than 3 times the dev spread of `fixed` (0.055). The difference of `fixed` and `fixed-v2` on `test-v2` (0.091) is larger than each dev spread. By the test of D-new-fixedv1-02 the result "`fixed-v2` is less correct than `fixed` on `test-v2`" is clear. The test spread itself is not measured: each version runs one time.
+- A probable cause [unknown, not tested]: `fix9b` and `fix10` were selected on the same 34 dev questions with 6 paid runs; the test of D-new-fixedv2-09 already named that the dev gain can be partly noise. A second cause [unknown]: the answer model with no thinking writes the total before it calculates it (`v-trap-02`, `docs/limits.md` §4).
+- **Changed labels** (`fixed` → `fixed-v2`, 33 answerable): 5 better (`v-single-08`, `v-single-10`, `v-multi-05`, `v-multi-07` partial → correct; `v-trap-08` wrong → partial) and 7 worse (`v-single-05`, `v-trap-01`, `v-trap-02`, `v-trap-10` correct → wrong; `v-single-07` correct → partial; `v-single-02`, `v-multi-04` partial → wrong) [run, `results/fixed/test-v2/scores.jsonl`, `results/fixed-v2/test-v2/scores.jsonl`, 2026-12-09]. Each failure of `fixed-v2` with its cause is in `docs/limits.md` §4.
+
+### 8.3 The other tests of the decisions
+
+| Decision | Test that can show it is wrong | Result on test-v2 |
+| --- | --- | --- |
+| D-new-fixedv2-05 | the run of `fixed` gives a gold answer that the page does not support | not found: no failure of `fixed` or `fixed-v2` has an unsupported gold answer as its cause |
+| D-new-fixedv2-06 | more than 2 answerable questions miss their gold section because one page fills the top 8 (`fixed`) | does not hold: `fixed` Hit@4 section 33/33, so each gold section is also in the top 8 |
+| D-new-fixedv2-10 | a question loses its gold section because a search line of another chunk matches its words | does not hold: `fixed-v2` section hit 33/33; `v-multi-04` misses one of its 2 gold sections (all gold sections 7/8, the same as `fixed`) |
+| D-new-fixedv2-11 | `fixed-v2` has a lower correct score than `fixed`, or a faithfulness below 0.80 | **holds** (§8.1) |
+| D-new-testv2-01 | the `fixed` score far below its dev spread | does not hold (§8.2) |
