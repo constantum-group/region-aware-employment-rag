@@ -624,6 +624,41 @@ IDs: "D-new-<feature>-NN". The ID is permanent; there is no renumbering (owner, 
 - Weak points: `fix9b` misses 3 targets by a small amount (correct by 0.011, faithfulness by 0.010, full answer p95 by 0.1 s); faithfulness is lower than `fixed` by about 0.03 with no overlap of the runs; the cost is 9.4 times `fixed`; `fix10` changes the search only, so it may not close the faithfulness gap.
 - Test that can show it is wrong: the 3 dev runs of the `fix10` candidate in card RAG 12.8 give a mean faithfulness below 0.85 and a correct score below 0.90 again. Then the owner decides between the speed of `fix9b` and the quality of `fixed` for `fixed-v2`, before the tag.
 
+### D-new-fixedv2-10: `fix10`: a search line for each chunk, used in the keyword search only (card RAG 12.8)
+- Status: ACCEPTED 2026-12-08. The owner decided the model of the lines (Claude Haiku 5.5) and to commit the lines to the repository (session 17: "Haiku 5.5", "Commit them"). The agent decided the design (easy to reverse, the owner can change it in the diff) and `context_use` by the selection rule of D-new-fixedv2-06, written before the sweep.
+- Facts:
+  - 1 of 27 answerable dev questions (`d-single-07`, "next shift" against "Daily rest - a break between working days") is lost to the retrieval in each run of `fixed`, `fix9a` and `fix9b`: its gold section is at rank 10 [run, `eval/ablation.md` §2.10].
+  - The lines: `make context VERSION=fix10` wrote 437 lines with Claude Haiku 5.5 (thinking disabled, the whole page as context, `prompts/context.txt`): 1,466,787 input and 46,696 output tokens, USD 0.170027; a line has 42 to 119 tokens (mean 75), 4 or 5 questions [run, `logs/commands/242-context.txt`, `242-sweep.txt`, 2026-12-08].
+  - The sweep (`logs/commands/242-sweep.py`, the code of the project, no answer call) reproduced the `fixed` top 8 for all 34 dev questions, then scored `context_use` off / keyword / vector / both on the 27 answerable questions [run, `242-sweep.txt`, 2026-12-08]:
+
+| `context_use` | Section hit | All gold sections | Sum of first-gold ranks | Gains | Losses |
+| --- | --- | --- | --- | --- | --- |
+| off (= `fixed`) | 26 | 24 | 61 | — | — |
+| keyword | 27 | 25 | 48 | d-single-07 (rank 10 → 2) | — |
+| vector | 26 | 23 | 59 | — | d-trap-08 |
+| both | 27 | 25 | 51 | d-single-07 | — |
+
+- Decision:
+  - At index time, Claude Haiku 5.5 writes for each chunk one line of 3 to 5 plain questions that the chunk answers (`ragdemo.index.context`, `make context`, ARCHITECTURE.md §2.40). The lines are in `data/context/claude-haiku-5-5.jsonl` (committed), keyed by the sha256 of the chunk text and of the prompt.
+  - `fix10` = `fix9b` + `context_model: claude-haiku-5-5`, `context_use: keyword`, `context_max_tokens: 300`. The keyword index (BM25) holds the chunk text and its line; the vectors, the answer model and the sources use the chunk text only.
+  - `context_use: keyword` is the result of the selection rule of D-new-fixedv2-06 (no loss against `fixed`; then the most "all gold sections", the most section hits, the lowest rank sum; then the simplest setting).
+  - Keep rule of `fix10`, written before its paid runs (card RAG 12.8): 3 dev runs of `fix9b` and 3 of `fix10` on the same day. `fix10` is dropped when (a) no metric is better than `fix9b` (correct score, faithfulness, false refusals, wrong-region answers; means of 3 runs), or (b) its correct answers (correct + 0.5 × partial, sum of 3 runs, 81 answers) are 3 or more lower, or (c) its mean faithfulness is more than 0.02 lower, or (d) a run has a wrong-region answer more than the `fix9b` runs or an unanswerable question with no exact refusal sentence.
+  - Selection of `fixed-v2`, written before the paid runs: the kept candidate (`fix10`, else `fix9b`) is `fixed-v2` when its dev means meet all the targets of D-new-fixedv2-03. Else the owner decides between that candidate and `fixed` before `config/fixed-v2.yaml` and the tag (owner, session 17: "decide after the numbers").
+- Options: (a) lines in the keyword search only (this decision); (b) in both searches (the same hits, rank sum 51 against 48); (c) in the vectors only (loses `d-trap-08`); (d) no lines (`fix10` dropped); (e) lines that are not committed (each clone writes other lines, so a fresh clone cannot give the measured retrieval).
+- Weak points: the sweep measures the retrieval only, and its gain is one dev question; the keyword search changes the top 8 of each question (the order and some chunks), so an answer can change for a question that the sweep scores the same; the lines are model text in the public repository (questions only, from the OGL corpus, ATTRIBUTION.md); a new chunk or a new prompt needs `make context` (USD 0.17 for all chunks) before `make index`.
+- Test that can show it is wrong: the keep rule above drops `fix10` in its 3 dev runs; or, on `test-v2` (card RAG 12.6), a question loses its gold section because a search line of another chunk matches its words.
+
+### D-new-fixedv2-11: `fixed-v2` = `fix10` (card RAG 12.8)
+- Status: ACCEPTED 2026-12-08 (owner, session 17: "fix10").
+- Facts (`eval/ablation.md` §2.12; 3 dev runs of each version on 2026-12-08):
+  - The keep rule of D-new-fixedv2-10 keeps `fix10`: correct score 0.950 against 0.858 for `fix9b`, false refusals 0 against 1 in each run, faithfulness 0.847 against 0.843, no wrong-region answer, 7/7 exact refusals in each run [run].
+  - `fix10` meets each target of D-new-fixedv2-03 except faithfulness: 0.847 (runs 0.851, 0.853, 0.838) against 0.85 [run].
+  - `fixed` (§2.10) meets faithfulness (0.869) and misses the correct score (0.883), the full-answer p95 (9,676 ms) and the first words (about 4,500 ms in the app) [run].
+- Decision: `fixed-v2` has the values of `fix10` (`config/fixed-v2.yaml`, T-fix10-12). Tag `fixed-v2` on the merge commit of this card, before the one `test-v2` run (card RAG 12.6). The README and the result of card RAG 12.6 say that the dev faithfulness is 0.003 below its target.
+- Options: (a) `fix10` (this decision); (b) `fixed` (the faithfulness target, but 3 targets missed and about 2.5 times slower); (c) no `fixed-v2` yet, another change for the faithfulness first (new paid runs).
+- Weak points: the faithfulness target is missed on dev; the correct score of `fix10` comes from 3 runs on one day, and the `fix9b` runs of the same day are lower than its runs of the day before, so a part of the gain can be noise; the dev set was used for the tuning, so only `test-v2` gives a clean number.
+- Test that can show it is wrong: on `test-v2` (card RAG 12.6), `fixed-v2` has a lower correct score than `fixed`, or a faithfulness below 0.80.
+
 ## Easy to reverse
 - D-new-setup-08: `make` is the command entry point. `check.sh` (from the CI setup) calls the `make` targets. Replaced 2026-11-28 by D-new-ci-09.
 - D-new-setup-09: Fact labels are [verified], [reported], [run], [unknown], with a source and a date.
