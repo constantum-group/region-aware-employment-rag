@@ -120,11 +120,26 @@ def test_app_config_is_loaded_and_logged(tmp_path, caplog):
     logged = {record.getMessage() for record in caplog.records}
     assert {"retry: app_max_retries=2", "retry: app_retry_wait_seconds=1.0"} <= logged
 
+    versions = "app_versions: [baseline, fixed]\n"
     cases = [
-        ("app_retry_wait_seconds: 1.0\n", "app_max_retries"),
-        ("app_max_retries: 2\napp_retry_wait_seconds: 1.0\nextra: 1\n", "extra"),
-        ("app_max_retries: -1\napp_retry_wait_seconds: 1.0\n", "app_max_retries"),
-        ("app_max_retries: 2\napp_retry_wait_seconds: 0\n", "app_retry_wait_seconds"),
+        ("app_retry_wait_seconds: 1.0\n" + versions, "app_max_retries"),
+        (
+            "app_max_retries: 2\napp_retry_wait_seconds: 1.0\nextra: 1\n" + versions,
+            "extra",
+        ),
+        (
+            "app_max_retries: -1\napp_retry_wait_seconds: 1.0\n" + versions,
+            "app_max_retries",
+        ),
+        (
+            "app_max_retries: 2\napp_retry_wait_seconds: 0\n" + versions,
+            "app_retry_wait_seconds",
+        ),
+        ("app_max_retries: 2\napp_retry_wait_seconds: 1.0\n", "app_versions"),
+        (
+            "app_max_retries: 2\napp_retry_wait_seconds: 1.0\napp_versions: []\n",
+            "app_versions",
+        ),
     ]
     for text, key in cases:
         path = tmp_path / "app.yaml"
@@ -227,26 +242,29 @@ def test_build_wraps_the_clients_only_with_a_retry(monkeypatch):
     assert plain.retriever.vector.embedder.client.max_retries == 0
 
 
-def test_app_retries_only_the_stream(monkeypatch):
-    """T-api-12: D-new-app-07, RULES.md §7: app.create() with no function sends
-    POST /ask to pipeline.answer() with no retry (as the eval), and POST
-    /ask/stream to pipeline.answer_stream() with the Retry of config/app.yaml."""
+def test_app_retries_only_the_stream(tmp_path, monkeypatch):
+    """T-api-12: D-new-app-07, RULES.md §7, card RAG 12.3: app.create() with no
+    function sends POST /ask to pipeline.answer() with no retry (as the eval), and
+    builds the versions of app_versions (baseline, fixed) one time, each with the
+    Retry of config/app.yaml, for POST /ask/stream."""
     calls = []
+    fake_build = FakeBuild(tmp_path)
 
     def answer(question, asker_region=None, version="fixed"):
         calls.append(("answer", question))
         return FakePipeline()(question, asker_region, version)
 
-    def answer_stream(question, asker_region=None, version="fixed", retry=None):
-        calls.append(("stream", retry.max_retries, retry.wait_seconds))
-        result = FakePipeline()(question, asker_region, version)
-        return iter(
-            [{"type": "sources", "sources": []}, {"type": "result", "result": result}]
-        )
+    def build(version, retry=None):
+        calls.append(("build", version, retry.max_retries, retry.wait_seconds))
+        return fake_build(version, retry)
 
     monkeypatch.setattr(pipeline, "answer", answer)
-    monkeypatch.setattr(pipeline, "answer_stream", answer_stream)
+    monkeypatch.setattr(pipeline, "build", build)
     client = TestClient(app.create())
     assert client.post("/ask", json={"question": "Q?"}).status_code == 200
     assert client.post("/ask/stream", json={"question": "Q?"}).status_code == 200
-    assert calls == [("answer", "Q?"), ("stream", 2, 1.0)]
+    assert calls == [
+        ("build", "baseline", 2, 1.0),
+        ("build", "fixed", 2, 1.0),
+        ("answer", "Q?"),
+    ]

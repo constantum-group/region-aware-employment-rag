@@ -1,3 +1,5 @@
+from concurrent.futures import ThreadPoolExecutor
+
 import numpy as np
 import pytest
 from fake_clients import FakeOpenAI, vector_of
@@ -127,3 +129,17 @@ def test_fusion_keeps_the_region_filter(tmp_path):
         chunks[1].chunk_id,
         chunks[3].chunk_id,
     }
+
+
+def test_keyword_search_from_other_threads():
+    """T-fix3a-10: card RAG 12.3, ARCHITECTURE.md §2.32 and §2.39: the app shares
+    one index between its request threads; a search in a thread that did not make
+    the index, and 8 searches at the same time, give the rows of a search in the
+    thread that made it."""
+    index = KeywordIndex(chunks_of(TEXTS))
+    expected = index.search("Sunday shop worker notice", 3)
+    with ThreadPoolExecutor(max_workers=8) as pool:
+        found = list(
+            pool.map(lambda _: index.search("Sunday shop worker notice", 3), range(8))
+        )
+    assert found == [expected] * 8

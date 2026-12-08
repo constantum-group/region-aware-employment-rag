@@ -11,6 +11,7 @@ import io
 import json
 import logging
 import sys
+import threading
 import time
 from collections.abc import Sequence
 from dataclasses import dataclass
@@ -49,6 +50,10 @@ class Embedder:
     the cache costs no call."""
 
     FOLDER: ClassVar[Path] = REPO_ROOT / "cache" / "embeddings"
+    # The cache file of a text has one temporary name (`write_atomic`), and the
+    # versions of the app embed the same new question in two threads at the same
+    # time (side by side). The lock lets one write run at a time (card RAG 12.3).
+    WRITE_LOCK: ClassVar[threading.Lock] = threading.Lock()
 
     def __init__(self, client: Any, config: PipelineConfig, call_log: CallLog) -> None:
         self.client = client
@@ -94,8 +99,9 @@ class Embedder:
     def _store(self, text: str, vector: np.ndarray) -> None:
         buffer = io.BytesIO()
         np.save(buffer, vector)
-        self.FOLDER.mkdir(parents=True, exist_ok=True)
-        write_atomic(self._path(text), buffer.getvalue())
+        with self.WRITE_LOCK:
+            self.FOLDER.mkdir(parents=True, exist_ok=True)
+            write_atomic(self._path(text), buffer.getvalue())
 
     def _request(self, batch: list[str]) -> tuple[Call, list[np.ndarray]]:
         start = time.perf_counter()

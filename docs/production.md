@@ -28,5 +28,5 @@ Card RAG 9.5. This file gives what the local app does to be usable (streaming, r
 | A new eval when the documents change | GOV.UK and nidirect change their guidance; an answer can then be out of date, and the gold answers of the question sets also change. | A scheduled fetch of the pages; when a page changes, a new index and a new eval run on a new frozen test set (the frozen test set of this demo ran only for `baseline` and `fixed`). |
 | A new eval when the model changes | A new model snapshot changes the answers and the thinking time. | A pinned model name (the demo pins `claude-haiku-5-5`), and an eval run before each change of the model or of `answer_effort`. |
 | Access and a public endpoint | The demo binds only to `127.0.0.1` (PLAN.md R-15). | Authentication, a rate limit for each user, and HTTPS in front of the app. |
-| Load | The demo app loads the index again for each question and runs in one process. | Load the index one time at the start; more than one worker process. |
+| Load | The demo app loads each version one time at the start (card RAG 12.3, `ARCHITECTURE.md` §2.39) and runs in one process. | More than one worker process; a new start of the app (or a reload) after a new index. |
 | Logs and personal data | A question can hold personal details. | A retention period for the logs of the questions, and no question text in the metrics. |
