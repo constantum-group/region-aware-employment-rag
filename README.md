@@ -4,7 +4,7 @@ A document assistant over UK employment guidance, built two times: a realistic b
 
 The documents are public guidance from two regions with different employment law: Great Britain (GOV.UK) and Northern Ireland (nidirect). A question from a worker in one region must get the rule of that region, with links to the passages that support the answer. When the documents do not answer a question, the assistant must say so.
 
-**Status:** in development. The corpus and the test questions are frozen, the baseline and the fix versions are built, and the evaluation runs on the development questions. The baseline test run is done; the test run of the fixed version and the results come next. No result is published yet.
+**Status:** in development. The corpus and the two test sets are frozen. `baseline` and `fixed` ran on the first test set, and `baseline`, `fixed` and `fixed-v2` ran on the second test set (`test-v2`). The results below are final for these runs. The video is not made yet.
 
 Video: not made yet.
 
@@ -31,7 +31,31 @@ The test set has 40 questions (33 answerable: 15 single, 10 trap, 8 multi; 7 una
 - `fixed` refuses each question that the documents do not cover; `baseline` refused none.
 - Costs: 2 false refusals (one is a disagreement of two judges), 2 gold sections not found because the chunks are smaller (Hit@4 section 31/33 against 32/33), and slower answers (p50 5258 ms against 4721 ms).
 - `eval/ablation.md` §7 compares each number with the targets written before the run, and gives the run-to-run spread. `docs/limits.md` §2 gives each failed test answer with its cause.
-- A second version, `fixed-v2`, is measured later on a second frozen test set (PLAN.md R-18). Its numbers are not in this table. It was selected on dev (`eval/ablation.md` §2.12): `fixed` + Claude Sonnet 5.5 with no thinking + a search line for each chunk in the keyword search (`data/context/`, written by Claude Haiku 5.5; `make chunk`, `make context` and `make index` with `VERSION=fixed-v2` need no line request on a fresh clone). Its dev faithfulness (0.847) is 0.003 below its target.
+
+### Second test set: `test-v2`, with `fixed-v2`
+
+A second fixed version, `fixed-v2`, aims at faster and more precise answers (PLAN.md R-18): `fixed` + Claude Sonnet 5.5 with no thinking + a search line for each chunk in the keyword search (`data/context/`, written by Claude Haiku 5.5; `make chunk`, `make context` and `make index` with `VERSION=fixed-v2` need no line request on a fresh clone). It was selected on dev (`eval/ablation.md` §2.12). There, its faithfulness (0.847) was 0.003 below its target. It is measured on a second test set, `test-v2`. This set has 40 new questions with the same kinds and counts. It was frozen before `fixed-v2` was tuned. Each of the three versions ran one time on it (R-18). Each number of the table comes from `results/<version>/test-v2/table.md` and from the comparisons of the three pairs (`make compare A=<a> B=<b> SET=test-v2`, `results/compare/*_test-v2.md`).
+
+| Metric (test-v2)                               | `baseline`    | `fixed`       | `fixed-v2`    | Target of `fixed-v2` |
+| ---------------------------------------------- | ------------- | ------------- | ------------- | -------------------- |
+| Correctness (mean, 33 answerable)              | 0.712         | 0.848         | 0.758         | 0.90                 |
+| Correct / partial / wrong                      | 22 / 3 / 8    | 24 / 8 / 1    | 23 / 4 / 6    | —                    |
+| Correctness on trap questions (10)             | 0.400         | 0.800         | 0.550         | —                    |
+| Wrong-region answers (10 trap)                 | 4/10          | 0/10          | 0/10          | 0                    |
+| Correct refusals (7 unanswerable)              | 0/7           | 7/7           | 7/7           | all                  |
+| False refusals (33 answerable)                 | 0/33          | 0/33          | 0/33          | 1 or fewer           |
+| Faithfulness (mean)                            | 0.700         | 0.757         | 0.784         | 0.85                 |
+| Supported citations                            | none judged   | 158/195       | 180/211       | —                    |
+| Hit@4 (section)                                | 32/33         | 33/33         | 33/33         | —                    |
+| Cost per question (mean, USD)                  | 0.000909      | 0.000779      | 0.007701      | 0.01                 |
+| First words p50 (ms, eval runner)              | 4142          | 5246          | 1516          | 1,500                |
+| Full answer p50 / p95 (ms)                     | 5750 / 10052  | 5696 / 9328   | 2620 / 4079   | p95 4,000            |
+
+- `fixed-v2` is faster: the first words come after about 1.5 s against 5.2 s, and the full answer p95 is 4.1 s against 9.3 s.
+- `fixed-v2` is less correct than `fixed` on `test-v2` (0.758 against 0.848), mostly on the trap questions (0.550 against 0.800). On dev it was more correct (0.950 against 0.883, `eval/ablation.md` §2.10 and §2.12); the dev gain did not hold on the new questions (§8.2).
+- `fixed-v2` costs about 10 times more for each answer (USD 0.0077 against 0.0008), still below its target of USD 0.01.
+- `fixed-v2` meets 4 of its 8 targets; it misses the correctness, the faithfulness, and the two speed targets by 16 ms and 79 ms. Which fixed version the demo shows is an open decision of the owner (D-new-fixedv2-11, D-new-testv2-02). `docs/limits.md` §4 gives each failed `test-v2` answer of `fixed-v2` with its cause.
+- In the app (`make app`), the first question after the start or after an idle period shows its sources after about 2 s, the next ones after 0.2 to 0.4 s (`docs/production.md` §1.1).
 
 ## What changed and why
 
@@ -207,4 +231,4 @@ Each tool and model in this table allows commercial use. No package in this tabl
 
 ## Known limits
 
-`docs/limits.md` gives the full list. In short: the test set has 40 questions and the development set 34, so one question changes a rate by several points; the same config gives different numbers on two runs; the team wrote the questions; the judge is an LLM, checked by hand on one run by one person; the documents are public guidance (a snapshot of 2026-11-29), not legal advice or a company policy; only Great Britain and Northern Ireland, only English.
+`docs/limits.md` gives the full list. In short: each test set has 40 questions and the development set 34, so one question changes a rate by several points; the same config gives different numbers on two runs; a gain on the development set may not hold on new questions (`fixed-v2`: 0.950 on dev, 0.758 on `test-v2`, `eval/ablation.md` §8.2); the team wrote the questions; the judge is an LLM, checked by hand on one run by one person; the documents are public guidance (a snapshot of 2026-11-29), not legal advice or a company policy; only Great Britain and Northern Ireland, only English.
