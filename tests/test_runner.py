@@ -20,6 +20,7 @@ from ragdemo.eval.runner import RunnerError, changed_files, main, run
 from ragdemo.files import REPO_ROOT, sha256
 
 TEST_SET = b'{"id": "t-single-01"}\n'
+TEST_V2_SET = b'{"id": "v-single-01"}\n'
 REGIONS = ("GB", "NI", None)
 
 
@@ -105,7 +106,25 @@ def make_repo(tmp_path, tag=True):
     git(root, "add", ".")
     git(root, "commit", "-q", "-m", "freeze")
     if tag:
-        git(root, "tag", runner.FROZEN_TAG)
+        git(root, "tag", runner.TEST_SETS["test"].frozen_tag)
+    return root
+
+
+def make_v2_repo(tmp_path):
+    """A git repository with the frozen test-v2 set and the tags of test-v2: the
+    freeze tag and the config tag of each version."""
+    root = make_root(tmp_path)
+    (root / "config" / "fixed-v2.yaml").write_bytes(b"top_k: 8\n")
+    (root / "questions" / "test-v2.jsonl").write_bytes(TEST_V2_SET)
+    (root / "eval" / "frozen-test-v2.sha256").write_text(
+        f"{sha256(TEST_V2_SET)}  questions/test-v2.jsonl\n", encoding="utf-8"
+    )
+    git(root, "init", "-q")
+    git(root, "add", ".")
+    git(root, "commit", "-q", "-m", "freeze")
+    test_v2 = runner.TEST_SETS["test-v2"]
+    for tag in (test_v2.frozen_tag, *test_v2.versions.values()):
+        git(root, "tag", tag)
     return root
 
 
@@ -317,17 +336,78 @@ def test_only_baseline_and_fixed_run_on_the_test_set(tmp_path):
     assert run_fake(root, version="fix1").answered_now == 3
 
 
-def test_no_run_on_test_v2(tmp_path):
-    """T-runner-14: D-new-fixedv2-02: no version runs on test-v2 before card
-    RAG 12.6; the runner stops before any answer() call or git command."""
-    root = make_root(tmp_path)
+def run_v2(root, version, **options):
+    return run(
+        version,
+        "test-v2",
+        root=root,
+        stream=options.pop("stream", FakePipeline(root / "config").stream),
+        questions=loader,
+        now=Clock(),
+        **options,
+    )
+
+
+def test_only_three_versions_run_on_test_v2(tmp_path):
+    """T-runner-14: D-new-fixedv2-02 and R-18 (card RAG 12.6): only baseline, fixed
+    and fixed-v2 run on test-v2; another version (fix1) is refused before any
+    answer() call or git command, with the rule R-18."""
+    root = make_v2_repo(tmp_path)
 
     def no_git(arguments, root):
         raise AssertionError(f"git was called: {arguments}")
 
-    for version in ("baseline", "fixed", "fix1"):
-        with pytest.raises(RunnerError, match="no run on test-v2 before card RAG 12.6"):
-            run(version, "test-v2", root=root, stream=no_call, git=no_git)
+    with pytest.raises(RunnerError, match="'fix1' cannot run on the test-v2 set.*R-18"):
+        run_v2(root, "fix1", stream=no_call, git=no_git)
+    for version in ("baseline", "fixed", "fixed-v2"):
+        assert run_v2(root, version).answered_now == 3
+        record = json.loads(
+            (root / "results" / version / "test-v2" / "run.json").read_text("utf-8")
+        )
+        assert record["set"] == "test-v2" and record["finished_at"] is not None
+
+
+def test_test_v2_guards(tmp_path):
+    """T-runner-16: D-new-fixedv2-05 and D-new-testv2-01 (card RAG 12.6): a test-v2
+    run stops before any answer() call when test-v2.jsonl does not agree with
+    eval/frozen-test-v2.sha256; when a changed set and hash are committed (not the
+    file of the tag test-v2-frozen); when the config of the version is not the file
+    of its tag (fixed: fixed-v1); and when the working tree is not clean. A second
+    complete test-v2 run is refused with the rule R-18."""
+    root = make_v2_repo(tmp_path / "a")
+    (root / "questions" / "test-v2.jsonl").write_bytes(TEST_V2_SET + b"changed\n")
+    with pytest.raises(RunnerError, match="test-v2.jsonl changed after the freeze"):
+        run_v2(root, "baseline", stream=no_call)
+    assert not (root / "results").exists()
+
+    root = make_v2_repo(tmp_path / "b")
+    changed = TEST_V2_SET + b"changed\n"
+    (root / "questions" / "test-v2.jsonl").write_bytes(changed)
+    (root / "eval" / "frozen-test-v2.sha256").write_text(
+        f"{sha256(changed)}  questions/test-v2.jsonl\n", encoding="utf-8"
+    )
+    git(root, "commit", "-q", "-am", "change test-v2")
+    with pytest.raises(RunnerError, match="test-v2.jsonl is not the file of the tag"):
+        run_v2(root, "baseline", stream=no_call)
+    assert not (root / "results").exists()
+
+    root = make_v2_repo(tmp_path / "c")
+    (root / "config" / "fixed.yaml").write_bytes(b"top_k: 5\n")
+    git(root, "commit", "-q", "-am", "change fixed")
+    with pytest.raises(
+        RunnerError, match="config/fixed.yaml is not the file of the tag fixed-v1"
+    ):
+        run_v2(root, "fixed", stream=no_call)
+    assert not (root / "results").exists()
+    (root / "new.txt").write_bytes(b"x")
+    with pytest.raises(RunnerError, match="clean working tree.*new.txt"):
+        run_v2(root, "fixed-v2", stream=no_call)
+    assert not (root / "results").exists()
+
+    root = make_v2_repo(tmp_path / "d")
+    assert run_v2(root, "fixed-v2").answered_now == 3
+    with pytest.raises(RunnerError, match="a complete test run exists.*R-18"):
+        run_v2(root, "fixed-v2", stream=no_call)
 
 
 def test_changed_commit_or_config_is_refused(tmp_path, caplog):
