@@ -22,6 +22,7 @@ Status: each version ran on dev on 2026-12-05: `fix4` in card RAG 7.5 (commit `a
 | `fix8`       | `fixed` with a page cap and a section-title list in the fusion (card RAG 12.4). Tested offline only; no setting passed the selection rule, so it was not built (§2.10) | none |
 | `fix9a`      | `fixed` with `claude-haiku-5-5`, thinking `disabled`, and the reply `{"answer"}` only (`grounded-v4`); first words measured through `answer_stream()` (card RAG 12.5). Dropped (§2.11) | §2.38 |
 | `fix9b`      | `fix9a` with `claude-sonnet-5-5`, thinking `between_tools` (card RAG 12.5). Selected as the candidate for card RAG 12.8 (§2.11, D-new-fixedv2-09) | §2.38 |
+| `fix10`      | `fix9b` with a search line for each chunk (Claude Haiku 5.5) in the keyword search (card RAG 12.8). Kept; its values are `fixed-v2` (§2.12, D-new-fixedv2-11) | §2.40 |
 
 ## 2. Results on dev
 
@@ -253,6 +254,40 @@ Each version ran 3 times on the 34 dev questions at commit `5811dac` [run, `logs
 - `fix9b` cost: 9.4 times `fixed` (Sonnet 5.5 price USD 2 / 10 for 1 million tokens), below the target of USD 0.01.
 - Test of D-new-fixedv2-01 ("no candidate reaches a correct score of 0.90 and a faithfulness of 0.85"): it holds for both candidates. Owner decision (D-new-fixedv2-09): `fix9b` goes on to card RAG 12.8 (`fix10`); `fix9a` is dropped; no `grounded-v5`.
 - Spend of the 6 runs and the scores: USD 0.67 (the model check and fix9a runs 1 to 3, handover 41) and USD 1.73 (score of fix9a run 3 and the fix9b runs) [run, `make costs` in `229-fix9a.txt` and `230-fix9.txt`].
+
+### 2.12 `fix10`: search lines in the keyword search, and the selection of `fixed-v2` (card RAG 12.8, D-new-fixedv2-10, D-new-fixedv2-11)
+
+**Search lines.** `make context VERSION=fix10` wrote one line of 4 or 5 plain questions for each of the 437 chunks with Claude Haiku 5.5 (thinking disabled, the whole page as context): 1,466,787 input and 46,696 output tokens, USD 0.170027; 42 to 119 tokens for each line (mean 75) [run, `logs/commands/242-context.txt`, `242-sweep.txt`, 2026-12-08].
+
+**Offline sweep** (`logs/commands/242-sweep.py`, the code of the project, no answer call; 27 answerable dev questions, top 8). The retrieval with no lines gave the top 8 of the committed `fixed` run for all 34 questions. The selection rule of D-new-fixedv2-06 was written before the sweep; as in that rule, a loss is a question that loses its section hit or its "all gold sections" [run, `242-sweep.txt`, `242-sweep.json`]:
+
+| `context_use` | Section hit | All gold sections | Sum of first-gold ranks | First gold better / worse | Gains | Losses |
+| --- | --- | --- | --- | --- | --- | --- |
+| off (= `fixed`) | 26 | 24 | 61 | — | — | — |
+| keyword (selected) | 27 | 25 | 48 | 6 / 3 | `d-single-07` (rank 10 → 2) | — |
+| vector | 26 | 23 | 59 | 4 / 3 | — | `d-trap-08` |
+| both | 27 | 25 | 51 | 6 / 4 | `d-single-07` | — |
+
+**Dev runs.** 3 runs of `fix9b` and 3 of `fix10` (`context_use: keyword`) on the 34 dev questions, one after the other on 2026-12-08, at commit `bd5aa6c` with the fix10 files not yet committed (their sha256 was the same before and after the runs, `logs/commands/243-hashes.txt`) [run, `243-runs.txt`, `244-resume.txt`, `results/fix9b/dev/`, `results/fix10/dev/` and their `superseded/` folders]. The OpenAI judge stopped on HTTP 429 (no credits) in the score of `fix10` run 2; after new credits, the score went on from the judge cache (`244-resume.txt`).
+
+| Mean of 3 runs (spread) | `fix9b` (2026-12-08) | `fix10` | Target (D-new-fixedv2-03) |
+| --- | --- | --- | --- |
+| Correct score | 0.858 (0.833 to 0.889) | 0.950 (0.944 to 0.963) | 0.90: met by `fix10` |
+| Correct / partial / wrong (sum of 3 runs, 81 answers) | 63 / 13 / 5 | 75 / 4 / 2 | — |
+| Faithfulness | 0.843 (0.827 to 0.855) | 0.847 (0.838 to 0.853) | 0.85: not met (`fix10` 0.003 below) |
+| Supported citations | 578/662 (0.873) | 589/678 (0.869) | — |
+| Section hit (27 answerable) | 26 in each run | 27 in each run | — |
+| Correct refusals and the exact refusal sentence (7 unanswerable) | 7/7 in each run | 7/7 in each run | all: met |
+| False refusals (27 answerable) | 1 in each run (`d-single-07`) | 0 in each run | 1 or fewer: met |
+| Wrong-region answers (8 trap) | 0 in 24 | 0 in 24 | 0: met |
+| Mean cost for each question (USD) | 0.007645 | 0.007599 | 0.01: met |
+| Full answer p50 / p95 (ms) | 2,386 / 3,975 | 2,574 / 3,900 | p95 4,000: met (`fix10` runs 4,139, 3,841, 3,719) |
+| First words p50 / p95 (ms) | 1,130 / 1,383 | 1,137 / 1,516 | p50 1,500: met |
+
+- Keep rule of D-new-fixedv2-10 (written before the runs): `fix10` makes the correct score (+7.5 correct answers in 81, partial = 0.5) and the false refusals better; its faithfulness is not lower (+0.004); no wrong-region answer; 7/7 exact refusals in each run. `fix10` is kept.
+- The gain is larger than `d-single-07` alone (1 answer in 27 = 0.037): the keyword search changes the top 8 of each question. The 3 `fix9b` runs of 2026-12-08 (0.858) are below its 3 runs of 2026-12-07 (0.889), so a part of the difference can be run noise (§4 rule 4).
+- Selection of `fixed-v2`: `fix10` meets each target except faithfulness (0.847 against 0.85). By D-new-fixedv2-10 the owner decided: `fixed-v2` = `fix10` (D-new-fixedv2-11). `config/fixed-v2.yaml` has its values; tag `fixed-v2`.
+- Spend of card RAG 12.8: USD 3.230941 (`make costs` USD 9.750257 → 12.981198): the lines USD 0.17, the 6 runs, their scores and the sweep embeddings USD 3.06 [run, `make costs` in `242-start.txt`, `243-runs.txt`, `244-resume.txt`].
 
 ## 3. Commands (owner, with the API keys)
 
