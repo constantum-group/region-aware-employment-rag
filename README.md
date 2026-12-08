@@ -31,7 +31,7 @@ The test set has 40 questions (33 answerable: 15 single, 10 trap, 8 multi; 7 una
 - `fixed` refuses each question that the documents do not cover; `baseline` refused none.
 - Costs: 2 false refusals (one is a disagreement of two judges), 2 gold sections not found because the chunks are smaller (Hit@4 section 31/33 against 32/33), and slower answers (p50 5258 ms against 4721 ms).
 - `eval/ablation.md` §7 compares each number with the targets written before the run, and gives the run-to-run spread. `docs/limits.md` §2 gives each failed test answer with its cause.
-- A second version, `fixed-v2`, is measured later on a second frozen test set (PLAN.md R-18). Its numbers are not in this table.
+- A second version, `fixed-v2`, is measured later on a second frozen test set (PLAN.md R-18). Its numbers are not in this table. It was selected on dev (`eval/ablation.md` §2.12): `fixed` + Claude Sonnet 5.5 with no thinking + a search line for each chunk in the keyword search (`data/context/`, written by Claude Haiku 5.5; `make chunk`, `make context` and `make index` with `VERSION=fixed-v2` need no line request on a fresh clone). Its dev faithfulness (0.847) is 0.003 below its target.
 
 ## What changed and why
 

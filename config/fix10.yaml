@@ -1,0 +1,24 @@
+# fix10 (card RAG 12.8, D-new-fixedv2-07 item E, D-new-fixedv2-10): the values of config/fix9b.yaml (D-new-fixedv2-09),
+# plus a search line for each chunk (contextual chunks). The answer model and the sources keep the chunk text.
+chunk_size_tokens: 500  # card RAG 7.1: a section is cut at paragraph borders above about 500 tokens
+chunk_overlap_tokens: 0  # chunker "sections" cuts at paragraph borders, with no overlap
+chunker: sections  # card RAG 7.1: one chunk for each h2 or h3 section, with a header
+chunk_min_tokens: 50  # card RAG 7.1: a section below about 2 short sentences joins the next section
+region_filter: true  # card RAG 7.2: retrieval only from the pages of the asker region (parameter, else found in the question)
+fusion_candidates: 20  # card RAG 7.3: the top 20 of the vector search and the top 20 of the keyword search
+fusion_k: 60  # card RAG 7.3: the usual constant of reciprocal rank fusion (Cormack, Clarke and Büttcher, 2009)
+rerank_model: null  # no rerank (D-new-libraries-03)
+rerank_candidates: null  # no rerank (D-new-libraries-03)
+prompt: grounded-v4  # D-new-fixedv2-07 item B: grounded-v3 with no `refused` field; a refusal is the exact sentence
+top_k: 8  # card RAG 7.6: more source text for the small fix1 chunks (mean 149 tokens; baseline 742)
+embedding_model: text-embedding-3-small  # D-new-setup-06: low cost, no shutdown announced
+answer_model: claude-sonnet-5-5  # D-new-fixedv2-09: as fix9b
+answer_effort: medium  # as fix9b
+answer_thinking: between_tools  # as fix9b: Sonnet 5.5 rejects disabled; between_tools turns off the thinking before the reply
+context_model: claude-haiku-5-5  # D-new-fixedv2-10 (owner, 2026-12-08): writes the search line of each chunk; USD 0.17 for 437 chunks (logs/commands/242-context.txt)
+context_use: keyword  # D-new-fixedv2-10: the offline sweep (logs/commands/242-sweep.py) selected the keyword search: d-single-07 found, no loss
+context_max_tokens: 300  # 3 to 5 short questions are about 60 to 120 tokens; a longer reply stops the run (no cut line)
+answer_max_tokens: 4096  # as fix9b
+embedding_batch_size: 100  # below the OpenAI limit of 2,048 inputs for each request; the fix1 chunks need fewer than 15 requests
+api_max_retries: 0  # RULES.md section 7 and D-new-libraries-06: no automatic retry of a model API call
+api_timeout_seconds: 120  # RULES.md section 7: no hidden timeout (the SDK default is 600 s); 1 answer of 4,096 tokens ends well before it

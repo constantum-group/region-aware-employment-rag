@@ -17,6 +17,7 @@ The list of pages is in `data/topics.csv`. The processed text is in `data/proces
 - We kept only the main text of each page. We removed navigation, footers, forms, related links, images and contact boxes.
 - We split the text into sections at the headings. GB bank holidays are lines of dates from the GOV.UK calendar data.
 - We did not change the words of the guidance text. The GB bank holiday sections are the exception: their lines (date and name of each holiday) are made from the GOV.UK calendar data.
+- `data/context/` has one line of search questions for each part of the text, written by a model (Claude Haiku 5.5) from that part. The search uses these lines to find a part; they are not guidance text, and the answers do not use them.
 
 ## What is not included
 - No logos, crests, images or other third-party material.

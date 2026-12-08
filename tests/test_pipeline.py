@@ -22,6 +22,7 @@ from ragdemo.generate.grounded import (
     GroundedV4Generator,
 )
 from ragdemo.index.chunk import Chunk
+from ragdemo.index.context import ContextLines, ContextPrompt
 from ragdemo.index.embed import Embedder, VectorIndex
 from ragdemo.retrieve.vector import VectorRetriever
 from ragdemo.settings import PipelineConfig, load_config
@@ -290,3 +291,43 @@ def test_fix9_answers_and_refuses(fake_build, version):
     events = list(pipeline.answer_stream("Minimum wage in France?", None, version))
     streamed = check_result(events[-1]["result"])
     assert (streamed.answer, streamed.refused) == (REFUSAL_TEXT, True)
+
+
+def test_build_of_fix10_uses_the_search_lines(tmp_path, monkeypatch):
+    """T-fix10-10: card RAG 12.8, ARCHITECTURE.md §2.16 and §2.40: the real pipeline.build of fix10 loads the index with the search lines of its config and gives the keyword search the search texts when context_use is "keyword" or "both"; the answer gets the chunk texts only. Fake API keys, a fake index and fake lines; no API call."""
+    monkeypatch.setenv("OPENAI_API_KEY", "test-openai-key")
+    monkeypatch.setenv("ANTHROPIC_API_KEY", "test-anthropic-key")
+    config = load_config("fix10").model_copy(update={"context_use": "both"})
+    monkeypatch.setattr(pipeline, "load", lambda version: SimpleSettings(config))
+    chunks = chunks_of(URLS, config)
+    lines = ContextLines.load("claude-haiku-5-5", ContextPrompt.read().sha256, tmp_path)
+    for part in chunks:
+        lines.add(part, "When do I stop for lunch?")
+    lines.save()
+    monkeypatch.setattr(ContextLines, "FOLDER", tmp_path)
+    loaded = []
+
+    def index(folder, model, search=None):
+        loaded.append(search)
+        vectors = np.array([vector_of(part.text) for part in chunks], dtype=np.float32)
+        return VectorIndex(chunks, vectors)
+
+    monkeypatch.setattr(pipeline.VectorIndex, "load", staticmethod(index))
+    built = pipeline.build("fix10")
+    assert loaded[0].use == "both" and loaded[0].lines.has(chunks[0])
+    assert built.retriever.keyword.search("lunch", 5) == [0, 1]
+    built.retriever.vector.embedder.client = FakeOpenAI()
+    built.retriever.vector.embedder.call_log = CallLog(
+        Prices.load(), tmp_path / "calls.jsonl"
+    )
+    hits, _ = built.retrieve("lunch", "GB")
+    assert [hit.text for hit in hits] == [chunks[0].text]
+
+
+class SimpleSettings:
+    """The settings of `pipeline.build` with a changed config and fake keys."""
+
+    def __init__(self, config: PipelineConfig) -> None:
+        self.config = config
+        self.openai_api_key = "test-openai-key"
+        self.anthropic_api_key = "test-anthropic-key"

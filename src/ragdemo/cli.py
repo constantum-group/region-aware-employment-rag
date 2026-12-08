@@ -13,6 +13,7 @@ from ragdemo.command import run_command
 from ragdemo.contract import DEFAULT_VERSION, AnswerInputError
 from ragdemo.costs import CostsError
 from ragdemo.generate.baseline import GenerateError
+from ragdemo.index.context import ContextError
 from ragdemo.index.embed import EmbedError
 from ragdemo.ingest.raw import REGIONS
 from ragdemo.pipeline import answer
@@ -51,6 +52,13 @@ def main(arguments: list[str] | None = None) -> int:
         [],
         commands.format_usage(),
         lambda: print(show(answer(parsed.question, parsed.region, parsed.version))),
-        (AnswerInputError, SettingsError, CostsError, EmbedError, GenerateError),
+        (
+            AnswerInputError,
+            SettingsError,
+            CostsError,
+            EmbedError,
+            GenerateError,
+            ContextError,
+        ),
         logging.getLogger(__name__),
     )
