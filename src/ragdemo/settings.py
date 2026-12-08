@@ -3,8 +3,9 @@
 The version name selects the file `config/<version>.yaml`. The API keys come from the
 environment (or a `.env` file). Every problem stops the program with a `SettingsError`
 that names the cause. A missing value is an error, except the 8 fix keys, which
-default to "off" (ARCHITECTURE.md §5.5, D-new-fixes-05), and `answer_thinking`, which
-defaults to null (no `thinking` field in the request, D-new-fixedv2-08).
+default to "off" (ARCHITECTURE.md §5.5, D-new-fixes-05), `answer_thinking`, which
+defaults to null (no `thinking` field in the request, D-new-fixedv2-08), and the 3
+`context_` keys, which default to null (no search lines, D-new-fixedv2-10).
 """
 
 from __future__ import annotations
@@ -32,6 +33,9 @@ Effort = Literal["low", "medium", "high", "xhigh", "max"]
 # Sonnet 5.5. The provider accepts both only at effort "high" or lower.
 Thinking = Literal["disabled", "between_tools"]
 THINKING_EFFORTS = ("low", "medium", "high")
+# Where the search line of each chunk is used (fix10, ARCHITECTURE.md §2.40): the
+# text of the vector search, the text of the keyword search, or both.
+ContextUse = Literal["vector", "keyword", "both"]
 
 
 class SettingsError(Exception):
@@ -66,6 +70,11 @@ class PipelineConfig(BaseModel):
     # Null: no `thinking` field (the model default); the configs before fix9 do not
     # write the key, so they keep their bytes (D-new-fixedv2-08).
     answer_thinking: Thinking | None = None
+    # Null: no search lines; the configs before fix10 do not write the 3 keys, so
+    # they keep their bytes (D-new-fixedv2-10).
+    context_model: str | None = Field(default=None, min_length=1)
+    context_use: ContextUse | None = None
+    context_max_tokens: int | None = Field(default=None, gt=0)
     answer_max_tokens: int = Field(gt=0)
     embedding_batch_size: int = Field(gt=0)
     api_max_retries: Literal[0]
@@ -116,6 +125,23 @@ class PipelineConfig(BaseModel):
             raise ValueError(
                 f"answer_thinking {self.answer_thinking!r} needs answer_effort "
                 "'high' or lower"
+            )
+        return self
+
+    @model_validator(mode="after")
+    def _context_values_together(self) -> PipelineConfig:
+        values = (self.context_model, self.context_use, self.context_max_tokens)
+        if any(value is None for value in values) != all(
+            value is None for value in values
+        ):
+            raise ValueError(
+                "context_model, context_use and context_max_tokens must all be set "
+                "(search lines) or all be null"
+            )
+        if self.context_use in ("keyword", "both") and self.fusion_k is None:
+            raise ValueError(
+                f"context_use {self.context_use!r} needs the keyword search "
+                "(fusion_candidates and fusion_k)"
             )
         return self
 

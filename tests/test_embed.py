@@ -6,6 +6,7 @@ from fake_clients import FakeOpenAI, vector_of
 
 from ragdemo.costs import CallLog, Prices
 from ragdemo.index import chunk, embed
+from ragdemo.index.context import ContextLines, SearchLines
 from ragdemo.index.embed import Embedder, EmbedError, VectorIndex, main
 from ragdemo.settings import Settings, load_config
 
@@ -177,3 +178,44 @@ def test_baseline_index_builds_and_second_run_costs_nothing(caplog):
     index = VectorIndex.load(folder, MODEL)
     assert index.vectors.shape == (len(index.chunks), 1536)
     assert f"{len(index.chunks)} cache hits, 0 API calls" in caplog.text
+
+
+def test_index_of_search_texts(tmp_path, call_log, chunk_folder):
+    """T-fix10-08: card RAG 12.8, ARCHITECTURE.md §2.13 and §2.40: with search lines for the vector search, build embeds the search texts (the chunk text, an empty line, the line), the chunks keep their text, and index.json has the sha256 of the search texts; load needs the same search texts, so an index of the chunk texts, of other lines or of no lines raises EmbedError; an index of the chunk texts has no search_sha256 key (the files of the other versions do not change)."""
+    VectorIndex.build(chunk_folder, make_embedder(FakeOpenAI(), call_log))
+    assert "search_sha256" not in json.loads((chunk_folder / "index.json").read_text())
+    chunks = VectorIndex._parse((chunk_folder / "chunks.jsonl").read_bytes())
+    lines = ContextLines.load("claude-haiku-5-5", "a" * 64, tmp_path / "context")
+    for part in chunks:
+        lines.add(part, f"Question about {part.text}")
+    search = SearchLines(lines, "vector")
+    with pytest.raises(EmbedError, match="other search texts"):
+        VectorIndex.load(chunk_folder, MODEL, search)
+
+    client = FakeOpenAI()
+    built, embedded = VectorIndex.build(
+        chunk_folder, make_embedder(client, call_log), search
+    )
+    assert [text for request in client.requests for text in request] == [
+        "Text 0.\n\nQuestion about Text 0.",
+        "Text 1.\n\nQuestion about Text 1.",
+        "Text 2.\n\nQuestion about Text 2.",
+    ]
+    assert [part.text for part in built.chunks] == ["Text 0.", "Text 1.", "Text 2."]
+    assert (
+        len(json.loads((chunk_folder / "index.json").read_text())["search_sha256"])
+        == 64
+    )
+    loaded = VectorIndex.load(chunk_folder, MODEL, search)
+    np.testing.assert_array_equal(loaded.vectors, embedded.vectors)
+    np.testing.assert_array_equal(
+        loaded.vectors[0], vector_of("Text 0.\n\nQuestion about Text 0.")
+    )
+    with pytest.raises(EmbedError, match="other search texts"):
+        VectorIndex.load(chunk_folder, MODEL)
+    lines.add(chunks[0], "Another line.")
+    with pytest.raises(EmbedError, match="other search texts"):
+        VectorIndex.load(chunk_folder, MODEL, search)
+    keyword_only = SearchLines(lines, "keyword")
+    with pytest.raises(EmbedError, match="other search texts"):
+        VectorIndex.load(chunk_folder, MODEL, keyword_only)

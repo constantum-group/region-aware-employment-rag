@@ -1,0 +1,13 @@
+You write search lines for a search index of UK employment guidance. A search line helps a search to find a part of a page when a worker asks a question in their own words.
+
+The page:
+<page>
+{page}
+</page>
+
+One part of that page:
+<part>
+{chunk}
+</part>
+
+Write 3 to 5 short questions that a worker could ask and that this part answers. Use plain, everyday words, as a worker who has not read the page would say them. Use other words than the page where a worker would use them. Do not add a fact, a number or a rule that the part does not give. Write all the questions on one line, separated by a space. Give no numbers, no list marks and no other text.

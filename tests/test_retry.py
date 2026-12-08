@@ -220,7 +220,7 @@ def test_build_wraps_the_clients_only_with_a_retry(monkeypatch):
     monkeypatch.setenv("OPENAI_API_KEY", "test-openai-key")
     monkeypatch.setenv("ANTHROPIC_API_KEY", "test-anthropic-key")
 
-    def index(folder, model):
+    def index(folder, model, search=None):
         config = load_config(folder.name)
         chunks = chunks_of(URLS, config)
         vectors = np.array([vector_of(part.text) for part in chunks], dtype=np.float32)

@@ -26,6 +26,7 @@ from ragdemo.command import USAGE_EXIT_CODE, run_command
 from ragdemo.costs import Call, CallLog, CostsError, Prices
 from ragdemo.files import REPO_ROOT, problems, sha256, write_atomic
 from ragdemo.index.chunk import Chunk
+from ragdemo.index.context import ContextError, SearchLines
 from ragdemo.ingest.raw import Region
 from ragdemo.settings import PipelineConfig, Settings, SettingsError, load
 
@@ -137,6 +138,16 @@ class IndexMetadata(BaseModel):
     embedding_model: str = Field(min_length=1)
     chunks_sha256: str = Field(min_length=64, max_length=64)
     chunks: int = Field(ge=0)
+    # Only an index of search texts (fix10, §2.40) has this key; the files of the
+    # other versions do not change.
+    search_sha256: str | None = Field(default=None, min_length=64, max_length=64)
+
+
+def texts_sha256(texts: Sequence[str] | None) -> str | None:
+    """The sha256 of the search texts of an index, or None for the chunk texts."""
+    if texts is None:
+        return None
+    return sha256(json.dumps(list(texts), ensure_ascii=False).encode("utf-8"))
 
 
 @dataclass(frozen=True)
@@ -150,30 +161,43 @@ class VectorIndex:
     vectors: np.ndarray
 
     @classmethod
-    def build(cls, folder: Path, embedder: Embedder) -> tuple[VectorIndex, Embedded]:
-        """Embed each chunk of `folder/chunks.jsonl` and write the index next to it."""
+    def build(
+        cls, folder: Path, embedder: Embedder, search: SearchLines | None = None
+    ) -> tuple[VectorIndex, Embedded]:
+        """Embed each chunk of `folder/chunks.jsonl` and write the index next to it.
+        With `search` lines for the vector search (fix10, §2.40), the vector of a
+        chunk is the vector of its search text; the chunks keep their text."""
         data = cls._chunks_bytes(folder)
         chunks = cls._parse(data)
-        embedded = embedder.embed([part.text for part in chunks])
+        texts = search.texts(chunks, "vector") if search is not None else None
+        embedded = embedder.embed(
+            texts if texts is not None else [part.text for part in chunks]
+        )
         buffer = io.BytesIO()
         np.save(buffer, embedded.vectors)
         metadata = IndexMetadata(
             embedding_model=embedder.model,
             chunks_sha256=sha256(data),
             chunks=len(chunks),
+            search_sha256=texts_sha256(texts),
         )
         write_atomic(folder / cls.VECTORS, buffer.getvalue())
         write_atomic(
-            folder / cls.METADATA, metadata.model_dump_json(indent=2).encode("utf-8")
+            folder / cls.METADATA,
+            metadata.model_dump_json(indent=2, exclude_none=True).encode("utf-8"),
         )
         return cls(chunks, embedded.vectors), embedded
 
     @classmethod
-    def load(cls, folder: Path, model: str) -> VectorIndex:
+    def load(
+        cls, folder: Path, model: str, search: SearchLines | None = None
+    ) -> VectorIndex:
         """The index of `folder`. A wrong `index.json`, an index of a different
-        model, or an index that is older than `chunks.jsonl` raises `EmbedError`."""
+        model, an index that is older than `chunks.jsonl`, or an index of other
+        search texts than those of `search` raises `EmbedError`."""
         data = cls._chunks_bytes(folder)
         metadata = cls._metadata(folder)
+        chunks = cls._parse(data)
         if metadata.embedding_model != model:
             raise EmbedError(
                 f"embed: the index in {folder} has the model "
@@ -185,7 +209,14 @@ class VectorIndex:
                 f"embed: the index in {folder} is older than {Chunk.FILE}: "
                 f"run make index VERSION={folder.name}"
             )
-        return cls(cls._parse(data), np.load(folder / cls.VECTORS))
+        texts = search.texts(chunks, "vector") if search is not None else None
+        if metadata.search_sha256 != texts_sha256(texts):
+            raise EmbedError(
+                f"embed: the index in {folder} was built from other search texts "
+                f"than the search lines of the config: run make index "
+                f"VERSION={folder.name}"
+            )
+        return cls(chunks, np.load(folder / cls.VECTORS))
 
     def search(
         self, vector: np.ndarray, count: int, region: Region | None = None
@@ -248,7 +279,9 @@ def run(version: str, *, index_dir: Path = Chunk.FOLDER) -> Path:
     settings = load(version)
     call_log = CallLog(Prices.load())
     folder = index_dir / version
-    index, embedded = VectorIndex.build(folder, Embedder.connect(settings, call_log))
+    index, embedded = VectorIndex.build(
+        folder, Embedder.connect(settings, call_log), SearchLines.of(settings.config)
+    )
     logging.getLogger(__name__).info(
         "embed: %s: %d chunks, %d cache hits, %d API calls, %d tokens, USD %.6f, "
         "written to %s",
@@ -272,7 +305,7 @@ def main(arguments: list[str]) -> int:
         [],
         usage,
         lambda: run(arguments[0]),
-        (EmbedError, SettingsError, CostsError),
+        (EmbedError, SettingsError, CostsError, ContextError),
         logging.getLogger(__name__),
     )
 
