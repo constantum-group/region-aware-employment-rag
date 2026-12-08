@@ -1,0 +1,101 @@
+metric,group,value,part,whole,text
+questions,overall,40,,40,40
+questions,single,15,,15,15
+questions,trap,10,,10,10
+questions,multi,8,,8,8
+questions,unanswerable,7,,7,7
+hit_page,overall,1.0,33,33,1.000 (33/33)
+hit_page,single,1.0,15,15,1.000 (15/15)
+hit_page,trap,1.0,10,10,1.000 (10/10)
+hit_page,multi,1.0,8,8,1.000 (8/8)
+hit_page,unanswerable,,,,—
+hit_section,overall,0.9696969696969697,32,33,0.970 (32/33)
+hit_section,single,1.0,15,15,1.000 (15/15)
+hit_section,trap,1.0,10,10,1.000 (10/10)
+hit_section,multi,0.875,7,8,0.875 (7/8)
+hit_section,unanswerable,,,,—
+all_sections,overall,0.875,7,8,0.875 (7/8)
+all_sections,single,,,,—
+all_sections,trap,,,,—
+all_sections,multi,0.875,7,8,0.875 (7/8)
+all_sections,unanswerable,,,,—
+correctness,overall,0.7121212121212122,23.5,33,0.712 (33)
+correctness,single,0.9,13.5,15,0.900 (15)
+correctness,trap,0.4,4.0,10,0.400 (10)
+correctness,multi,0.75,6.0,8,0.750 (8)
+correctness,unanswerable,,,,—
+correctness_labels,overall,,,33,22 / 3 / 8
+correctness_labels,single,,,15,13 / 1 / 1
+correctness_labels,trap,,,10,3 / 2 / 5
+correctness_labels,multi,,,8,6 / 0 / 2
+correctness_labels,unanswerable,,,,—
+refusal_correct,overall,0.0,0,7,0.000 (0/7)
+refusal_correct,single,,,,—
+refusal_correct,trap,,,,—
+refusal_correct,multi,,,,—
+refusal_correct,unanswerable,0.0,0,7,0.000 (0/7)
+refusal_labels_unanswerable,overall,,,7,0 / 7 / 0
+refusal_labels_unanswerable,single,,,,—
+refusal_labels_unanswerable,trap,,,,—
+refusal_labels_unanswerable,multi,,,,—
+refusal_labels_unanswerable,unanswerable,,,7,0 / 7 / 0
+refusal_false,overall,0.0,0,33,0.000 (0/33)
+refusal_false,single,0.0,0,15,0.000 (0/15)
+refusal_false,trap,0.0,0,10,0.000 (0/10)
+refusal_false,multi,0.0,0,8,0.000 (0/8)
+refusal_false,unanswerable,,,,—
+wrong_region,overall,0.4,4,10,0.400 (4/10)
+wrong_region,single,,,,—
+wrong_region,trap,0.4,4,10,0.400 (4/10)
+wrong_region,multi,,,,—
+wrong_region,unanswerable,,,,—
+other_region_sources,overall,2.0,20,10,2.000 (10)
+other_region_sources,single,,,,—
+other_region_sources,trap,2.0,20,10,2.000 (10)
+other_region_sources,multi,,,,—
+other_region_sources,unanswerable,,,,—
+faithfulness,overall,0.6996392183638999,23.088094206008694,33,0.700 (33)
+faithfulness,single,0.768517622728149,11.527764340922236,15,0.769 (15)
+faithfulness,trap,0.6091640221396813,6.091640221396814,10,0.609 (10)
+faithfulness,multi,0.6835862054612054,5.468689643689643,8,0.684 (8)
+faithfulness,unanswerable,,,,—
+faithfulness_no_value,overall,,,33,0
+faithfulness_no_value,single,,,15,0
+faithfulness_no_value,trap,,,10,0
+faithfulness_no_value,multi,,,8,0
+faithfulness_no_value,unanswerable,,,,—
+cited_answers,overall,0.0,0,33,0.000 (0/33)
+cited_answers,single,0.0,0,15,0.000 (0/15)
+cited_answers,trap,0.0,0,10,0.000 (0/10)
+cited_answers,multi,0.0,0,8,0.000 (0/8)
+cited_answers,unanswerable,,,,—
+supported_citations,overall,,,0,none judged
+supported_citations,single,,,0,none judged
+supported_citations,trap,,,0,none judged
+supported_citations,multi,,,0,none judged
+supported_citations,unanswerable,,,,—
+cost_mean,overall,0.0009085269999999999,0.03634108,40,$0.000909
+cost_mean,single,0.0007285826666666666,0.01092874,15,$0.000729
+cost_mean,trap,0.001162706,0.01162706,10,$0.001163
+cost_mean,multi,0.00100929,0.00807432,8,$0.001009
+cost_mean,unanswerable,0.0008158514285714286,0.00571096,7,$0.000816
+latency_p50,overall,5750,,40,5750
+latency_p50,single,3703,,15,3703
+latency_p50,trap,7441,,10,7441
+latency_p50,multi,6310,,8,6310
+latency_p50,unanswerable,6303,,7,6303
+latency_p95,overall,10052,,40,10052
+latency_p95,single,6790,,15,6790
+latency_p95,trap,11040,,10,11040
+latency_p95,multi,9476,,8,9476
+latency_p95,unanswerable,8292,,7,8292
+first_text_p50,overall,4142,,40,4142
+first_text_p50,single,2693,,15,2693
+first_text_p50,trap,5050,,10,5050
+first_text_p50,multi,4476,,8,4476
+first_text_p50,unanswerable,4096,,7,4096
+first_text_p95,overall,7080,,40,7080
+first_text_p95,single,4485,,15,4485
+first_text_p95,trap,8348,,10,8348
+first_text_p95,multi,6333,,8,6333
+first_text_p95,unanswerable,5121,,7,5121

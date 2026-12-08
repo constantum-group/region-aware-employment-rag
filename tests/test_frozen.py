@@ -73,6 +73,26 @@ def test_wrong_frozen_file_is_refused(tmp_path, frozen_text):
         check_frozen(make_root(tmp_path, frozen_text=frozen_text))
 
 
+def test_test_v2_set(tmp_path):
+    """T-frozen-06: Card RAG 12.6 (D-new-fixedv2-05): check_frozen(root, "test-v2")
+    compares questions/test-v2.jsonl with eval/frozen-test-v2.sha256 and gives its
+    hash; a changed test-v2.jsonl stops the check and names that file; a set that
+    is not frozen (dev) stops the check with a frozen: error."""
+    test_v2 = b'{"id": "v-single-01"}\n'
+    (tmp_path / "questions").mkdir()
+    (tmp_path / "eval").mkdir()
+    (tmp_path / "questions" / "test-v2.jsonl").write_bytes(test_v2)
+    (tmp_path / "eval" / "frozen-test-v2.sha256").write_text(
+        f"{sha256(test_v2)}  questions/test-v2.jsonl\n", encoding="utf-8"
+    )
+    assert check_frozen(tmp_path, "test-v2") == sha256(test_v2)
+    (tmp_path / "questions" / "test-v2.jsonl").write_bytes(b"changed\n")
+    with pytest.raises(FrozenError, match="questions/test-v2.jsonl changed after"):
+        check_frozen(tmp_path, "test-v2")
+    with pytest.raises(FrozenError, match="frozen: 'dev' is not a frozen test set"):
+        check_frozen(tmp_path, "dev")
+
+
 def test_command_exit_codes(tmp_path, capsys, caplog):
     """T-frozen-05: Freeze command: exit code 0 and an INFO line when the test set
     agrees; exit code 1 and the cause in the log when it changed; exit code 2 for
