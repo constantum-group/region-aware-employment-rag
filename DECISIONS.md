@@ -659,6 +659,17 @@ IDs: "D-new-<feature>-NN". The ID is permanent; there is no renumbering (owner, 
 - Weak points: the faithfulness target is missed on dev; the correct score of `fix10` comes from 3 runs on one day, and the `fix9b` runs of the same day are lower than its runs of the day before, so a part of the gain can be noise; the dev set was used for the tuning, so only `test-v2` gives a clean number.
 - Test that can show it is wrong: on `test-v2` (card RAG 12.6), `fixed-v2` has a lower correct score than `fixed`, or a faithfulness below 0.80.
 
+### D-new-testv2-01: The three `test-v2` runs use the code of card RAG 12.6 with the config of each tag
+- Status: PROPOSED 2026-12-09, decided by the agent for the second contributor (the owner gave card RAG 12.6 to the second contributor with handover 44). The owner accepts or changes it.
+- Facts:
+  - The code at the tags `baseline-v1` (`325e8fe`) and `fixed-v1` (`1c6ed61`) has no `test-v2` in `src/ragdemo/eval/questions.py` and no `answer_stream()` in the runner [run, `git show <tag>:<file>`, 2026-12-09]. So these versions cannot run on `test-v2` with the code of their tag.
+  - `config/baseline.yaml` at `baseline-v1`, `config/fixed.yaml` at `fixed-v1`, and `config/fixed-v2.yaml` and `data/context/` at `fixed-v2` are equal to the files of `main` `d6d87e9` [run, `git diff --quiet <tag> HEAD -- <files>`, 2026-12-09]. The prompts of `baseline` and `fixed` did not change after their tags.
+  - The `fixed` reference numbers on dev (`eval/ablation.md` §2.10) and the `fix9b`/`fix10` selection come from the newer code (stream path, D-new-fixedv2-07 item C) [run].
+- Decision: the runner of card RAG 12.6 runs each version on `test-v2` with the code of the branch, and refuses the run when `config/<version>.yaml` is not, byte for byte, the file of the tag of the version (`baseline-v1`, `fixed-v1`, `fixed-v2`). `run.json` gives the commit of the run.
+- Options: (a) this decision; (b) put the `test-v2` code into a copy of each old tag and run there (code that is in no commit of `main`, and the first-words time is not measured there); (c) run only `fixed-v2` on `test-v2` (a change of D-new-fixedv2-02).
+- Weak points: the answers of `baseline` and `fixed` go through code that is newer than their tags (the stream path and the settings of D-new-fixedv2-07); the check compares the config file only, not the prompt and code files.
+- Test that can show it is wrong: the `fixed` correct score on `test-v2` is below the spread of its 3 dev runs (0.852 to 0.907, `eval/ablation.md` §2.10) by more than 1 answer of 33, or `fixed` gives a reply that the runner or the contract refuses; then the code difference is checked as a cause before the numbers are published.
+
 ## Easy to reverse
 - D-new-setup-08: `make` is the command entry point. `check.sh` (from the CI setup) calls the `make` targets. Replaced 2026-11-28 by D-new-ci-09.
 - D-new-setup-09: Fact labels are [verified], [reported], [run], [unknown], with a source and a date.

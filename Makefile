@@ -49,14 +49,14 @@ chunk:
 	uv run --locked python -m ragdemo.index.chunk $(VERSION)
 
 # Run each question of SET through answer() of VERSION and save the raw results to
-# results/<VERSION>/<SET>/ (ARCHITECTURE.md §2.12). SET is dev or test and has no
+# results/<VERSION>/<SET>/ (ARCHITECTURE.md §2.12). SET is dev, test or test-v2 and has no
 # default. A run on test checks the freeze and runs one time for each version.
 # FORCE=1 (only the value 1) starts again and keeps the old results in superseded/
 run:
 	uv run --locked python -m ragdemo.eval.runner $(VERSION) $(SET) $(if $(filter 1,$(FORCE)),--force)
 
 # Score the saved answers of a complete run and write results/<VERSION>/<SET>/scores.jsonl
-# (ARCHITECTURE.md §2.18). No answer() call. SET is dev or test and has no default.
+# (ARCHITECTURE.md §2.18). No answer() call. SET is dev, test or test-v2 and has no default.
 score:
 	uv run --locked python -m ragdemo.eval.score $(VERSION) $(SET)
 
@@ -82,7 +82,7 @@ app:
 	uv run --locked uvicorn ragdemo.app:create --factory --host 127.0.0.1
 
 # Run, score and tabulate one version on one set in one command (card RAG 5.8,
-# ARCHITECTURE.md §2.12, §2.18, §2.21). SET is dev or test and has no default. Writes
+# ARCHITECTURE.md §2.12, §2.18, §2.21). SET is dev, test or test-v2 and has no default. Writes
 # results/<VERSION>/<SET>/table.md and table.csv. Saved answers and judge replies are
 # not paid for again. A run on test runs one time for each version (FORCE=1: see run).
 eval:

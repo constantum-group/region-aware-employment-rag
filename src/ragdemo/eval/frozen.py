@@ -3,9 +3,10 @@
 Usage: uv run --locked python -m ragdemo.eval.frozen
 
 `eval/frozen.sha256` holds the SHA-256 of `questions/test.jsonl` at the tag
-`test-set-frozen`, in the `sha256sum` format. `check_frozen` stops with an error
-when the file does not agree. The eval runner (milestone 5, card RAG 5.1) must call
-it before each run on the test set. The contract is in ARCHITECTURE.md §2.10.
+`test-set-frozen`, in the `sha256sum` format; `eval/frozen-test-v2.sha256` does the
+same for `questions/test-v2.jsonl` (card RAG 12.6). `check_frozen` stops with an
+error when the file does not agree. The eval runner calls it before each run on a
+test set. The contract is in ARCHITECTURE.md §2.10.
 """
 
 from __future__ import annotations
@@ -20,13 +21,13 @@ from ragdemo.files import REPO_ROOT, sha256
 
 logger = logging.getLogger(__name__)
 
-FROZEN_FILE = Path("eval") / "frozen.sha256"
-TEST_FILE = Path("questions") / "test.jsonl"
-# One line of `sha256sum questions/test.jsonl`: the hash, a space, a space or a
-# "*" (binary mode), then the path.
-LINE_PATTERN = re.compile(
-    r"(?P<hash>[0-9a-f]{64}) [ *]" + re.escape(TEST_FILE.as_posix())
-)
+FROZEN_FILES = {
+    "test": (Path("eval") / "frozen.sha256", Path("questions") / "test.jsonl"),
+    "test-v2": (
+        Path("eval") / "frozen-test-v2.sha256",
+        Path("questions") / "test-v2.jsonl",
+    ),
+}
 USAGE = "usage: uv run --locked python -m ragdemo.eval.frozen"
 
 
@@ -35,13 +36,19 @@ class FrozenError(Exception):
     or not correct. The text gives the file and the cause."""
 
 
-def check_frozen(root: Path = REPO_ROOT) -> str:
-    """Return the SHA-256 of `questions/test.jsonl` when it agrees with
-    `eval/frozen.sha256`. Raise `FrozenError` when it does not."""
-    frozen_label = FROZEN_FILE.as_posix()
-    test_label = TEST_FILE.as_posix()
-    frozen_path = root / FROZEN_FILE
-    test_path = root / TEST_FILE
+def check_frozen(root: Path = REPO_ROOT, set_name: str = "test") -> str:
+    """Return the SHA-256 of the question file of `set_name` when it agrees with
+    its hash file. Raise `FrozenError` when it does not."""
+    if set_name not in FROZEN_FILES:
+        raise FrozenError(f"frozen: {set_name!r} is not a frozen test set")
+    frozen_file, test_file = FROZEN_FILES[set_name]
+    frozen_label = frozen_file.as_posix()
+    test_label = test_file.as_posix()
+    frozen_path = root / frozen_file
+    test_path = root / test_file
+    # One line of `sha256sum <question file>`: the hash, a space, a space or a "*"
+    # (binary mode), then the path.
+    pattern = re.compile(r"(?P<hash>[0-9a-f]{64}) [ *]" + re.escape(test_label))
     if not frozen_path.is_file():
         raise FrozenError(
             f"frozen: {frozen_label}: file not found (the test set is not frozen)"
@@ -49,7 +56,7 @@ def check_frozen(root: Path = REPO_ROOT) -> str:
     if not test_path.is_file():
         raise FrozenError(f"frozen: {test_label}: file not found")
     lines = frozen_path.read_text(encoding="utf-8").splitlines()
-    match = LINE_PATTERN.fullmatch(lines[0]) if len(lines) == 1 else None
+    match = pattern.fullmatch(lines[0]) if len(lines) == 1 else None
     if match is None:
         raise FrozenError(
             f"frozen: {frozen_label}: must be one line "
@@ -67,10 +74,11 @@ def check_frozen(root: Path = REPO_ROOT) -> str:
 
 def _run(root: Path) -> None:
     digest = check_frozen(root)
+    frozen_file, test_file = FROZEN_FILES["test"]
     logger.info(
         "frozen: %s agrees with %s (sha256 %s)",
-        TEST_FILE.as_posix(),
-        FROZEN_FILE.as_posix(),
+        test_file.as_posix(),
+        frozen_file.as_posix(),
         digest,
     )
 

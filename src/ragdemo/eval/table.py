@@ -689,7 +689,7 @@ COMPARE_FOLDER = "compare"
 USAGE = (
     "usage: uv run --locked python -m ragdemo.eval.table VERSION SET\n"
     "       uv run --locked python -m ragdemo.eval.table --compare A B SET\n"
-    "(SET is dev or test)"
+    "(SET is dev, test or test-v2)"
 )
 
 

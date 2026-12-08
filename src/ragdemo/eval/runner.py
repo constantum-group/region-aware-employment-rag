@@ -8,9 +8,10 @@ The runner gets each answer through `answer_stream()`, the stream path of the ap
 text piece (D-new-fixedv2-07 item C). The results go to
 `results/<version>/<set>/outputs.jsonl`, one line for each
 question, and the run record to `results/<version>/<set>/run.json`. A run continues
-where it stopped. Before a run on the test set, the runner checks that the test set
-is the frozen one and refuses a second complete run of the same version (R-08,
-D-new-eval-02). The contract is in ARCHITECTURE.md §2.12.
+where it stopped. Before a run on a test set (`test` or `test-v2`), the runner
+checks that the set is the frozen one and refuses a second complete run of the same
+version (R-08, R-18, D-new-eval-02). On `test-v2` the config of the version must be
+the file of its tag (D-new-testv2-01). The contract is in ARCHITECTURE.md §2.12.
 """
 
 from __future__ import annotations
@@ -31,7 +32,7 @@ from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
 from ragdemo.command import ERROR_EXIT_CODE, USAGE_EXIT_CODE
 from ragdemo.contract import ContractError, StreamFunction, check_result
-from ragdemo.eval.frozen import TEST_FILE, FrozenError, check_frozen
+from ragdemo.eval.frozen import FROZEN_FILES, FrozenError, check_frozen
 from ragdemo.eval.questions import (
     SETS,
     Question,
@@ -44,10 +45,28 @@ from ragdemo.ingest.raw import Region
 
 logger = logging.getLogger(__name__)
 
-FROZEN_TAG = "test-set-frozen"
-# R-08: the test set runs one time for the baseline and one time for the fixed
-# version. No other version runs on it.
-TEST_VERSIONS = ("baseline", "fixed")
+
+class TestSet(NamedTuple):
+    """A frozen test set: the tag of its question file, the plan rule, and each
+    version that runs on it, with the tag whose config file it must use (None: no
+    config check)."""
+
+    frozen_tag: str
+    rule: str
+    versions: dict[str, str | None]
+
+
+TEST_SETS = {
+    "test": TestSet("test-set-frozen", "R-08", {"baseline": None, "fixed": None}),
+    # The code at baseline-v1 and fixed-v1 cannot read test-v2, so each version runs
+    # with this code and the config file of its tag (D-new-testv2-01).
+    "test-v2": TestSet(
+        "test-v2-frozen",
+        "R-18",
+        {"baseline": "baseline-v1", "fixed": "fixed-v1", "fixed-v2": "fixed-v2"},
+    ),
+}
+TEST_VERSIONS = tuple(TEST_SETS["test"].versions)
 PIPELINE_MODULE = "ragdemo.pipeline"
 RESULTS_FOLDER = "results"
 OUTPUTS_FILE = "outputs.jsonl"
@@ -209,26 +228,21 @@ def run(
     """
     if set_name not in SETS:
         raise RunnerError(f"runner: unknown set {set_name!r} (dev, test or test-v2)")
-    if set_name == "test-v2":
-        # D-new-fixedv2-02: the runs on test-v2 and their guard come with card
-        # RAG 12.6. Until then, nothing runs on it.
-        raise RunnerError(
-            "runner: no run on test-v2 before card RAG 12.6 (D-new-fixedv2-02)"
-        )
     config_path = root / "config" / f"{version}.yaml"
     if not version or "/" in version or "\\" in version or not config_path.is_file():
         raise RunnerError(
             f"runner: no config for version {version!r} (config/{version}.yaml)"
         )
-    if set_name == "test" and version not in TEST_VERSIONS:
+    test_set = TEST_SETS.get(set_name)
+    if test_set is not None and version not in test_set.versions:
         raise RunnerError(
-            f"runner: version {version!r} cannot run on the test set; only "
-            f"{', '.join(TEST_VERSIONS)} run on it (R-08)"
+            f"runner: version {version!r} cannot run on the {set_name} set; only "
+            f"{', '.join(test_set.versions)} run on it ({test_set.rule})"
         )
     stream_function = pipeline_stream() if stream is None else stream
     changed = changed_files(root, git)
-    if set_name == "test":
-        _check_test_set(root, git, changed)
+    if test_set is not None:
+        _check_test_set(root, git, changed, set_name, version)
     try:
         question_list = questions(set_name, root)
     except QuestionsError as cause:
@@ -303,23 +317,33 @@ def run(
     return summary
 
 
-def _check_test_set(root: Path, git: GitFunction, changed: list[str]) -> None:
-    """Stop unless the test set is the frozen one and the working tree is clean
-    outside `results/` (D-new-eval-02)."""
+def _check_test_set(
+    root: Path, git: GitFunction, changed: list[str], set_name: str, version: str
+) -> None:
+    """Stop unless the test set is the frozen one, the config of the version is
+    the file of its tag (test-v2), and the working tree is clean outside
+    `results/` (D-new-eval-02, D-new-testv2-01)."""
+    test_set = TEST_SETS[set_name]
     try:
-        check_frozen(root)
+        check_frozen(root, set_name)
     except FrozenError as cause:
         raise RunnerError(f"runner: {cause}") from cause
-    tagged = git(["show", f"{FROZEN_TAG}:{TEST_FILE.as_posix()}"], root)
-    if (root / TEST_FILE).read_bytes() != tagged:
-        raise RunnerError(
-            f"runner: {TEST_FILE.as_posix()} is not the file of the tag {FROZEN_TAG}"
-        )
+    _check_tagged(root, git, FROZEN_FILES[set_name][1], test_set.frozen_tag)
+    config_tag = test_set.versions[version]
+    if config_tag is not None:
+        _check_tagged(root, git, Path("config") / f"{version}.yaml", config_tag)
     if changed:
         raise RunnerError(
             "runner: a test run needs a clean working tree outside results/; "
             f"changed: {', '.join(changed)}"
         )
+
+
+def _check_tagged(root: Path, git: GitFunction, path: Path, tag: str) -> None:
+    """Stop unless the file `path` is, byte for byte, the file of `tag`."""
+    tagged = git(["show", f"{tag}:{path.as_posix()}"], root)
+    if (root / path).read_bytes() != tagged:
+        raise RunnerError(f"runner: {path.as_posix()} is not the file of the tag {tag}")
 
 
 def _start_record(
@@ -334,7 +358,7 @@ def _start_record(
     record_path = run_dir / RUN_FILE
     outputs_path = run_dir / OUTPUTS_FILE
     if force:
-        level = logging.WARNING if current.set == "test" else logging.INFO
+        level = logging.WARNING if current.set in TEST_SETS else logging.INFO
         moved_text = "no old results"
         if record_path.is_file() or outputs_path.is_file():
             stamp = now().strftime("%Y%m%dT%H%M%S%fZ")
@@ -350,12 +374,12 @@ def _start_record(
     elif record_path.is_file():
         old = _read_record(record_path, label)
         differing = _differing_keys(old, current)
-        if old.finished_at is not None and current.set == "test":
+        if old.finished_at is not None and current.set in TEST_SETS:
             raise RunnerError(
                 f"runner: {label}: a complete test run exists (commit "
                 f"{old.git_commit}, finished {old.finished_at.isoformat()}); "
-                "the test set runs one time for each version (R-08); "
-                "a second run needs --force"
+                "the test set runs one time for each version "
+                f"({TEST_SETS[current.set].rule}); a second run needs --force"
             )
         # A complete test run stopped above, so this is a dev run.
         if differing == {"git_commit"} and old.finished_at is not None:
