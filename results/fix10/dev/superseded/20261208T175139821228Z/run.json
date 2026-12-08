@@ -1,0 +1,30 @@
+{
+  "version": "fix10",
+  "set": "dev",
+  "git_commit": "bd5aa6cc0ec37c736271d48605dc6db41d7401b4",
+  "changed_files": [
+    "DECISIONS.md",
+    "Makefile",
+    "src/ragdemo/costs.py",
+    "src/ragdemo/index/embed.py",
+    "src/ragdemo/pipeline.py",
+    "src/ragdemo/retrieve/hybrid.py",
+    "src/ragdemo/retrieve/keyword.py",
+    "src/ragdemo/settings.py",
+    "tests/test_embed.py",
+    "tests/test_hybrid.py",
+    "tests/test_pipeline.py",
+    "tests/test_retry.py",
+    "tests/test_settings.py",
+    "config/fix10.yaml",
+    "data/context/claude-haiku-5-5.jsonl",
+    "prompts/context.txt",
+    "src/ragdemo/index/context.py",
+    "tests/test_context.py"
+  ],
+  "config_sha256": "f5874e787d6199751dac0504d0aca1864e91fdf6dfa37f874e128ded2cdd8a2f",
+  "questions_sha256": "28e603e20463985b7d27eeaa39176abfc3e83ab4af15b5b07b6e3a8727366df1",
+  "started_at": "2026-12-08T16:32:16.210133Z",
+  "finished_at": "2026-12-08T16:33:38.005845Z",
+  "forced": true
+}
