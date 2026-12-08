@@ -102,10 +102,10 @@ Requirements: [uv](https://docs.astral.sh/uv/) 0.13.9 or newer, and `make`. On W
 
    ```bash
    make eval VERSION=baseline SET=dev               # run, score, and write results/baseline/dev/table.md and table.csv
-   make compare A=baseline B=fix1 SET=dev           # write results/compare/baseline_vs_fix1_dev.md and .csv
+   make compare A=baseline B=fixed SET=dev          # write results/compare/baseline_vs_fixed_dev.md and .csv
    ```
 
-   Saved answers and cached judge replies are not paid for again. The test set runs one time for `baseline` and one time for `fixed`. `make compare A=baseline B=fixed SET=test` writes `results/comparison.md`.
+   The repository has the saved answers of each version, so `make eval` makes no new answer call for a saved run. The judge replies are not in the repository (`cache/` is git-ignored): on a new clone, `make eval` pays for the judge again (about USD 0.37 for `baseline` on dev, 2026-12-07), and a few judge labels can be different from the saved table. After that, the cached judge replies are not paid for again. The runs A and B of `make compare` must use the same question file. The test set runs one time for `baseline` and one time for `fixed`. `make compare A=baseline B=fixed SET=test` writes `results/comparison.md`.
 
 6. Start the local ask page (`make chunk` and `make index` first for `baseline` and `fixed`):
 
