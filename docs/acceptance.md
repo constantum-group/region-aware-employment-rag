@@ -2,7 +2,7 @@
 
 Card RAG 10.1. The acceptance criteria are in PLAN.md §5 and in the project brief §9. Each row gives the result, the evidence and the date.
 
-Status: 2026-12-07, on `main` `7eab10a`. Both test runs are done (cards RAG 6.2 and 8.1). Criteria 1, 2, 4 and 5 pass (5 again on `7eab10a`). Criterion 3 passes for the README; the video is not made yet (Product operations board), so its part of criterion 3 is checked when the video is made.
+Status: 2026-12-07, on `main` `7eab10a`. Both test runs are done (cards RAG 6.2 and 8.1). Criteria 1, 2, 4 and 5 pass (5 again on `7eab10a`). Criterion 3 passes for the README; the video is not made yet (Product operations board), so its part of criterion 3 is checked when the video is made. Fresh clone (card RAG 10.2), 2026-12-07, `main` `d8ba386`: run 1 failed at README step 5; run 2 passes with the fix of card RAG 10.3. A check on a new clone of `main` after that merge is open.
 
 | # | Criterion | Result | Evidence |
 | - | --------- | ------ | -------- |
@@ -19,10 +19,12 @@ Live test L-fresh-01 (`TESTS.md`): a clone in a new folder, with only the README
 | Part | Steps of the README "Run it yourself" | Result |
 | ---- | ------------------------------------- | ------ |
 | 1    | 1 (sync, unit check, question check) and the chunks of step 3, with no API key | pass [run, contributor's laptop, 2026-12-07]: unit check 752 passed; dev 34 and test 40 questions valid; 82 baseline chunks. With no `.env`, `make index` stops with the names of the two missing keys. No step needed knowledge outside the README. |
-| 2    | 2 to 6 with the API keys: index, ask, the dev evaluation, the ask page | not run: it needs the owner's API keys and makes paid calls |
+| 2    | 2 to 6 with the API keys: index, ask, the dev evaluation, the ask page | run 1 **fail** [run, owner's laptop, Linux, 2026-12-07, clone of `main` `d8ba386`]: steps 2 to 4 pass (index, `make ask` gives an answer with sources). Step 5 fails: the saved baseline dev run used the 35-question dev file, and `make eval` stops; the README compare example used `fix1` (15-question file). Step 6 not run. Fix: card RAG 10.3. Run 2 **pass** for steps 5 and 6 [run, owner's laptop, Linux, uv 0.13.10, 2026-12-07; the clone of run 1, with the baseline dev results of branch `fix/baseline-dev-34` copied in]: `make eval VERSION=baseline SET=dev` made no answer call and wrote `results/baseline/dev/table.md`; `make compare A=baseline B=fixed SET=dev` passes; `make app` shows the ask page, and a GB question with the version Fixed gives an answer with GB sources and the cost line. A clone pays for the judge again (no judge cache): USD 0.37 for runs 1 and 2 together. |
 
-Limit: the clone was on a laptop that had the project before. The uv cache and the Python 3.13 of that laptop were used; a new machine downloads them first.
+Limit: each clone was on a laptop that had the project before. The uv cache and the Python of that laptop were used; a new machine downloads them first. Run 2 used the clone of run 1, with the results of the fix copied in.
 
 ## Failures and cards
 
-None yet. A failure gets a card on the Development board, and this file names it.
+A failure gets a card on the Development board, and this file names it.
+
+- RAG 10.3 (2026-12-07): README step 5 failed on a fresh clone of `main` `d8ba386`. `results/baseline/dev/` came from the 35-question dev file, so `make eval VERSION=baseline SET=dev` stopped; `make compare A=baseline B=fix1 SET=dev` cannot run (`fix1` used the 15-question file). Fix: one baseline dev run on the 34 questions (the old run is in `results/baseline/dev/superseded/`), and the README compare example `A=baseline B=fixed`. Run 2 passes with the fix.
