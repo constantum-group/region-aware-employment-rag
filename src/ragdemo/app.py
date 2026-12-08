@@ -1,16 +1,17 @@
 """The local app: the HTTP API around `answer()` and the ask page.
 
 Start: `make app` (uvicorn on 127.0.0.1 only, PLAN.md R-15). The contract is in
-ARCHITECTURE.md §2.25, §2.26 and §2.37 (streaming and retries, card RAG 9.5).
+ARCHITECTURE.md §2.25, §2.26, §2.37 (streaming and retries, card RAG 9.5) and
+§2.39 (the versions are built one time at the start, card RAG 12.3).
 """
 
 from __future__ import annotations
 
 import csv
-import functools
 import itertools
 import json
 import logging
+import time
 from collections.abc import Iterator
 from typing import Any, Literal
 
@@ -28,6 +29,7 @@ from ragdemo.contract import (
     AnswerResult,
     ContractError,
     StreamFunction,
+    check_answer_inputs,
     check_result,
 )
 from ragdemo.costs import CostsError
@@ -35,7 +37,7 @@ from ragdemo.files import REPO_ROOT
 from ragdemo.generate.baseline import GenerateError
 from ragdemo.index.embed import EmbedError
 from ragdemo.ingest.manifest import MANIFEST_CSV
-from ragdemo.retry import Retry
+from ragdemo.retry import AppConfig, Retry
 from ragdemo.settings import SettingsError
 
 logger = logging.getLogger(__name__)
@@ -67,12 +69,16 @@ def create(
 ) -> FastAPI:
     """The app that serves `answer` and `stream` (uvicorn: `ragdemo.app:create
     --factory`). With no function: `pipeline.answer` for `/ask` (no retry, as
-    the eval), and `pipeline.answer_stream` with the retry of `config/app.yaml`
-    for `/ask/stream` (§2.37). The tests give fake functions."""
+    the eval), and for `/ask/stream` the versions of `app_versions`, each built
+    one time here with the retry of `config/app.yaml` (§2.37, §2.39). The tests
+    give fake functions."""
     if answer is None:
         answer = pipeline.answer
     if stream is None:
-        stream = functools.partial(pipeline.answer_stream, retry=Retry.load())
+        # uvicorn sets up only its own loggers; this shows the INFO lines of the
+        # app (the parameters and the load time of each version, RULES.md §7).
+        logging.basicConfig(level=logging.INFO, format="%(levelname)s %(message)s")
+        stream = LoadedVersions.build(AppConfig.load().app_versions, Retry.load())
     api = FastAPI(title="ragdemo")
     api.add_exception_handler(AnswerInputError, _input_error)
     for error in (*PIPELINE_ERRORS, AppError):
@@ -116,6 +122,41 @@ def create(
         return FileResponse(REPO_ROOT / "app" / "index.html")
 
     return api
+
+
+class LoadedVersions:
+    """The stream function of the app (ARCHITECTURE.md §2.39, card RAG 12.3): the
+    pipeline of each app version is built one time at the start (its index and
+    its API clients), not one time for each request. A version that is not
+    loaded is an `AnswerInputError` (HTTP 422); there is no build on demand."""
+
+    def __init__(self, pipelines: dict[str, pipeline.Pipeline]) -> None:
+        self.pipelines = pipelines
+
+    @classmethod
+    def build(cls, versions: list[str], retry: Retry) -> LoadedVersions:
+        logger.info("app: app_versions=%s", versions)
+        pipelines = {}
+        for version in versions:
+            start = time.perf_counter()
+            pipelines[version] = pipeline.build(version, retry)
+            elapsed = round((time.perf_counter() - start) * 1000)
+            logger.info("app: version %s loaded in %d ms", version, elapsed)
+        return cls(pipelines)
+
+    def __call__(
+        self,
+        question: str,
+        asker_region: str | None = None,
+        version: str = DEFAULT_VERSION,
+    ) -> Iterator[dict[str, Any]]:
+        check_answer_inputs(question, asker_region, version)
+        if version not in self.pipelines:
+            raise AnswerInputError(
+                f"app: version {version!r} is not loaded "
+                f"(config/app.yaml app_versions: {', '.join(self.pipelines)})"
+            )
+        return pipeline.stream_built(self.pipelines[version], question, asker_region)
 
 
 def _lines(events: Iterator[dict[str, Any]]) -> Iterator[str]:
