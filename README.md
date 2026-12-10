@@ -4,7 +4,7 @@ A document assistant over UK employment guidance, built two times: a realistic b
 
 The documents are public guidance from two regions with different employment law: Great Britain (GOV.UK) and Northern Ireland (nidirect). A question from a worker in one region must get the rule of that region, with links to the passages that support the answer. When the documents do not answer a question, the assistant must say so.
 
-**Status:** in development. The corpus and the two test sets are frozen. `baseline` and `fixed` ran on the first test set, and `baseline`, `fixed` and `fixed-v2` ran on the second test set (`test-v2`). The results below are final for these runs. The fixed version that the demo shows is `fixed-v2` (D-new-fixedv2-12); the app page shows `baseline` and `fixed` until card RAG 12.10. The video is not made yet.
+**Status:** in development. The corpus and the two test sets are frozen. `baseline` and `fixed` ran on the first test set, and `baseline`, `fixed` and `fixed-v2` ran on the second test set (`test-v2`). The results below are final for these runs. The fixed version that the demo shows is `fixed-v2` (D-new-fixedv2-12); the app page shows it as its first choice (card RAG 12.10). The video is not made yet.
 
 Video: not made yet.
 
@@ -134,13 +134,13 @@ Requirements: [uv](https://docs.astral.sh/uv/) 0.13.9 or newer, and `make`. On W
 
    The repository has the saved answers of each version, so `make eval` makes no new answer call for a saved run. The judge replies are not in the repository (`cache/` is git-ignored): on a new clone, `make eval` pays for the judge again (about USD 0.37 for `baseline` on dev, 2026-12-07), and a few judge labels can be different from the saved table. After that, the cached judge replies are not paid for again. The runs A and B of `make compare` must use the same question file. The test set runs one time for `baseline` and one time for `fixed`. `make compare A=baseline B=fixed SET=test` writes `results/comparison.md`.
 
-6. Start the local ask page (`make chunk` and `make index` first for `baseline` and `fixed`):
+6. Start the local ask page. First make the index of each version of the page: `make chunk` and `make index` for `baseline` and `fixed`; for `fixed-v2`, `make chunk`, `make context` (the search lines are in the repository, so it makes no request) and `make index`, each with `VERSION=fixed-v2`.
 
    ```bash
    make app                                         # http://127.0.0.1:8000, real API calls
    ```
 
-   The page uses `POST /ask/stream`: the sources show first, then the answer text while the model writes it. Only this stream route retries a model API call (after a connection error, HTTP 429 or HTTP 5xx). `POST /ask`, `answer()` and the evaluation have no retry.
+   The page shows `fixed-v2`, the fixed version of the demo, as its first choice. It can also show `fixed` (Fixed v1), `baseline`, or `baseline` and `fixed-v2` side by side. The page uses `POST /ask/stream`: the sources show first, then the answer text while the model writes it. Only this stream route retries a model API call (after a connection error, HTTP 429 or HTTP 5xx). `POST /ask`, `answer()` and the evaluation have no retry.
 
 `docs/production.md` gives what a production system needs in addition to this local app. `make costs` prints the number of API calls and their cost. `docs/interface.md` gives the `answer()` and HTTP interfaces. `ARCHITECTURE.md` gives the module contracts and the data formats, `DECISIONS.md` the technical decisions and `TESTS.md` the tests.
 
