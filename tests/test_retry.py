@@ -245,8 +245,8 @@ def test_build_wraps_the_clients_only_with_a_retry(monkeypatch):
 def test_app_retries_only_the_stream(tmp_path, monkeypatch):
     """T-api-12: D-new-app-07, RULES.md §7, card RAG 12.3: app.create() with no
     function sends POST /ask to pipeline.answer() with no retry (as the eval), and
-    builds the versions of app_versions (baseline, fixed) one time, each with the
-    Retry of config/app.yaml, for POST /ask/stream."""
+    builds the versions of app_versions (baseline, fixed, fixed-v2; card RAG
+    12.10) one time, each with the Retry of config/app.yaml, for POST /ask/stream."""
     calls = []
     fake_build = FakeBuild(tmp_path)
 
@@ -266,5 +266,6 @@ def test_app_retries_only_the_stream(tmp_path, monkeypatch):
     assert calls == [
         ("build", "baseline", 2, 1.0),
         ("build", "fixed", 2, 1.0),
+        ("build", "fixed-v2", 2, 1.0),
         ("answer", "Q?"),
     ]
