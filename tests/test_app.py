@@ -1,3 +1,5 @@
+import re
+
 import anthropic
 import httpx2
 import openai
@@ -9,6 +11,7 @@ from ragdemo import app
 from ragdemo.contract import REFUSAL_TEXT, RESULT_KEYS
 from ragdemo.files import REPO_ROOT
 from ragdemo.generate.baseline import GenerateError
+from ragdemo.retry import AppConfig
 
 
 @pytest.fixture
@@ -176,6 +179,44 @@ def test_page_has_the_attribution_and_no_images(client):
     assert '<option value="GB">' in page and '<option value="NI">' in page
     assert "<img" not in page and "logo" not in page.lower()
     assert "<script src" not in page and "<link" not in page
+
+
+def test_page_versions_are_the_app_versions():
+    """T-app-07: card RAG 12.10, D-new-fixedv2-12, ARCHITECTURE.md §2.26 and §2.39:
+    the version choices of the ask page are the versions of config/app.yaml
+    app_versions (baseline, fixed, fixed-v2) and "both"; the first (default)
+    choice is fixed-v2; each version has a name and a wait text; "both" is
+    baseline and fixed-v2; only the versions that think say "Thinking…"."""
+    page = (REPO_ROOT / "app" / "index.html").read_text(encoding="utf-8")
+    select = re.search(r'<select name="version">(.*?)</select>', page, re.DOTALL)
+    choices = re.findall(r'<option value="([^"]+)">', select.group(1))
+    versions = AppConfig.load().app_versions
+    assert versions == ["baseline", "fixed", "fixed-v2"]
+    assert choices[0] == "fixed-v2"
+    assert sorted(choices) == sorted([*versions, "both"])
+    names = re.search(r"static #names = \{(.*?)\};", page).group(1)
+    waits = re.search(r"static #waits = \{(.*?)\};", page, re.DOTALL).group(1)
+    key = r'"?([\w-]+)"?: "'
+    assert re.findall(key, names) == versions
+    assert re.findall(key, waits) == versions
+    assert 'static #sideBySide = ["baseline", "fixed-v2"];' in page
+    assert '"fixed-v2": "Writing the answer…"' in waits
+    assert waits.count("Thinking…") == 2
+
+
+def test_page_links_each_number_of_a_citation_group():
+    """T-app-08: card RAG 12.10, ARCHITECTURE.md §2.26: fixed-v2 writes citation
+    groups such as [3, 6]; the page splits the answer on [n] and on [n, m, …], so
+    each number of a group is a link to its source card (#citation) and the text of
+    the answer does not change; a single [n] stays one link "[n]". The render is
+    checked in L-app-06."""
+    page = (REPO_ROOT / "app" / "index.html").read_text(encoding="utf-8")
+    assert r"text.split(/\[(\d+(?:,\s*\d+)*)\]/)" in page
+    assert r"text.split(/\[(\d+)\]/)" not in page
+    assert "static #citation(version, number, text, count)" in page
+    assert "AskPage.#citation(version, piece, piece, count)" in page
+    assert "part.split(/(,\\s*)/)" in page
+    assert "AskPage.#citation(version, part, `[${part}]`, count)" in page
 
 
 @pytest.mark.model

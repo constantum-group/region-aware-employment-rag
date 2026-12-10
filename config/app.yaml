@@ -1,4 +1,4 @@
 # App parameters (card RAG 9.5): only the app reads this file; the versions, the eval and the command line keep 0 retries. Reasons: ARCHITECTURE.md §5.6.
 app_max_retries: 2  # RULES.md section 7 (exception for the app, owner, 2026-12-06): a 429 or a 5xx (529 "overloaded") usually ends within a few seconds; a third failure goes to the page
 app_retry_wait_seconds: 1.0  # the wait before the first retry; it doubles (1 s, 2 s), so 2 retries add at most 3 s of waiting
-app_versions: [baseline, fixed]  # card RAG 12.3: the app builds these versions one time at the start (the versions of the ask page); /ask/stream refuses each other version
+app_versions: [baseline, fixed, fixed-v2]  # card RAG 12.3: the app builds these versions one time at the start (the versions of the ask page); /ask/stream refuses each other version. Card RAG 12.10: fixed-v2, the fixed version of the demo (D-new-fixedv2-12)
