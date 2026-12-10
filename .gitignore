@@ -4,7 +4,16 @@
 
 # Python
 __pycache__/
+*.py[cod]
 .venv/
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+.coverage
+htmlcov/
+*.egg-info/
+build/
+dist/
 
 # Caches, logs and temporary results
 cache/
@@ -21,13 +30,16 @@ RULES.md
 STATE.md
 CONTRIBUTING.md
 handovers/
-2026-11-rag-demo/
 
 # Personal Claude Code settings
 .claude/settings.local.json
 
-# Personal Obsidian settings
+# Personal editor and system files
 .obsidian/
+.idea/
+.vscode/
+.DS_Store
+Thumbs.db
 
 # Chunks and index files: made again from corpus-v1 with make chunk (D-new-chunker-01)
 data/index/

@@ -42,25 +42,25 @@ The judge is an LLM from a different model family from the answer models (OpenAI
 - On a development run: 29 of 31 judge labels agreed with the hand labels after review (94%).
 - On `test-v2`: each answer of the fixed versions that the judge did not mark correct. 3 answers of `fixed-v2` marked wrong were correct: each adds a true detail from its cited source, and the judge read it as a contradiction. The published numbers keep the judge labels; the hand-checked score is given beside them.
 
-[`judge-check.md`](judge-check.md) gives each label and each difference.
+[`eval/judge-check.md`](../eval/judge-check.md) gives each label and each difference.
 
 ## What the numbers can and can't show
 
 - **Small sets.** 40 questions for each test set, 7 to 15 for each kind, so one answer moves a rate by several points.
-- **Run to run.** The same version gives slightly different answers on two runs. Each test set ran one time for each version, so the spread is measured on the development questions ([`ablation.md`](ablation.md)).
+- **Run to run.** The same version gives slightly different answers on two runs. Each test set ran one time for each version, so the spread is measured on the development questions ([`eval/ablation.md`](../eval/ablation.md)).
 - **New questions are harder.** `fixed-v2` scored 0.950 on the development questions and 0.758 (judge) on the new `test-v2` questions. That is why the published numbers come only from frozen test questions.
-- **The team wrote the questions.** They are public here, so anyone can read them.
+- **The team wrote the questions.** They are in this repository, so anyone can read them.
 
-[`limits.md`](limits.md) gives every limit and each failed answer with its cause.
+[`docs/limits.md`](limits.md) gives every limit and each failed answer with its cause.
 
 ## Where each number comes from
 
 | File | Content |
 | --- | --- |
-| [`results/summary-test-v2.md`](../results/summary-test-v2.md) | Baseline against `fixed-v2` on `test-v2`, each metric for each kind of question |
-| [`results/summary-test-v2-fixed.md`](../results/summary-test-v2-fixed.md) | Baseline against `fixed` on `test-v2` |
-| [`results/summary-test.md`](../results/summary-test.md) | Baseline against `fixed` on `test` |
-| [`results/test-v2.md`](../results/test-v2.md), [`results/test.md`](../results/test.md) | Each question with the label of each version |
-| [`results/failures-test-v2.md`](../results/failures-test-v2.md), [`results/failures-test.md`](../results/failures-test.md) | Each failed answer of the fixed version, with the full text |
+| [`results/compare/baseline_vs_fixed-v2_test-v2.md`](../results/compare/baseline_vs_fixed-v2_test-v2.md) | Baseline against `fixed-v2` on `test-v2`, each metric for each kind of question |
+| [`results/compare/baseline_vs_fixed_test-v2.md`](../results/compare/baseline_vs_fixed_test-v2.md), [`results/compare/fixed_vs_fixed-v2_test-v2.md`](../results/compare/fixed_vs_fixed-v2_test-v2.md) | The other two pairs on `test-v2` |
+| [`results/comparison.md`](../results/comparison.md) | Baseline against `fixed` on `test` |
+| `results/<version>/<set>/scores.jsonl` and `table.md` | Each question with its label, for each version and set |
+| [`docs/limits.md`](limits.md) §2 and §4 | Each failed answer of the fixed version on `test` and `test-v2`, with its cause |
 
-These files are made by one command from the saved answers and scores. No number in them is typed by hand.
+`make compare A=<a> B=<b> SET=<set>` makes each comparison file from the saved answers and scores. No number in them is typed by hand.
