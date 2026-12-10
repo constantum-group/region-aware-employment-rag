@@ -79,9 +79,10 @@
 				</label>
 				<label>Version
 					<select name="version">
-						<option value="fixed">Fixed</option>
+						<option value="fixed-v2">Fixed v2</option>
+						<option value="fixed">Fixed v1</option>
 						<option value="baseline">Baseline</option>
-						<option value="both">Baseline and fixed, side by side</option>
+						<option value="both">Baseline and fixed v2, side by side</option>
 					</select>
 				</label>
 			</div>
@@ -94,7 +95,15 @@
 	</footer>
 	<script type="module">
 		class AskPage {
-			static #names = { baseline: "Baseline", fixed: "Fixed" };
+			// The versions of config/app.yaml app_versions (T-app-07); "both" is the side-by-side choice.
+			static #names = { baseline: "Baseline", fixed: "Fixed v1", "fixed-v2": "Fixed v2" };
+			static #sideBySide = ["baseline", "fixed-v2"];
+			// The state after the sources: baseline and fixed v1 think before they write; fixed v2 does not think (§2.38).
+			static #waits = {
+				baseline: "Thinking… The model thinks before it writes, so the first words take a few seconds.",
+				fixed: "Thinking… The model thinks before it writes, so the first words take a few seconds.",
+				"fixed-v2": "Writing the answer…",
+			};
 
 			static async main() {
 				const formAsk = document.querySelector("#form-ask");
@@ -113,7 +122,7 @@
 			static async #ask(formAsk, divResults, pages) {
 				const fields = new FormData(formAsk);
 				const choice = fields.get("version");
-				const versions = choice === "both" ? ["baseline", "fixed"] : [choice];
+				const versions = choice === "both" ? AskPage.#sideBySide : [choice];
 				const body = { question: fields.get("question"), region: fields.get("region") || null };
 				const buttonAsk = formAsk.querySelector("button");
 				buttonAsk.disabled = true;
@@ -172,7 +181,7 @@
 
 			static #event(version, event, live, show, pages) {
 				if (event.type === "sources") {
-					live.pAnswer = AskPage.#state("loading", "Thinking… The model thinks before it writes, so the first words take a few seconds.");
+					live.pAnswer = AskPage.#state("loading", AskPage.#waits[version]);
 					const olSources = AskPage.#element("ol", "sources");
 					olSources.append(...event.sources.map((source, index) => AskPage.#source(version, index + 1, source, pages)));
 					show(AskPage.#column(version, [live.pAnswer, AskPage.#element("h3", "", "Sources"), olSources]));
@@ -240,22 +249,35 @@
 				return AskPage.#column(version, [pAnswer, pMeta, h3Sources, olSources]);
 			}
 
+			// A citation is [n] or a group [n, m, …] (fixed-v2 writes groups, card RAG 12.10). [n] is one link "[n]";
+			// in a group, each number is a link and the brackets and commas are text. A number with no source card stays text.
 			static #answer(version, text, count) {
 				const pAnswer = AskPage.#element("p", "answer");
-				for (const [index, part] of text.split(/\[(\d+)\]/).entries()) {
+				for (const [index, part] of text.split(/\[(\d+(?:,\s*\d+)*)\]/).entries()) {
 					if (index % 2 === 0) {
 						pAnswer.append(part);
 						continue;
 					}
-					if (Number(part) < 1 || Number(part) > count) {
-						pAnswer.append(`[${part}]`);
+					// The numbers and, between them, the separators of the model text (", " or ",").
+					const pieces = part.split(/(,\s*)/);
+					if (pieces.length === 1) {
+						pAnswer.append(AskPage.#citation(version, part, `[${part}]`, count));
 						continue;
 					}
-					const aCitation = AskPage.#element("a", "", `[${part}]`);
-					aCitation.href = `#${version}-source-${part}`;
-					pAnswer.append(aCitation);
+					pAnswer.append("[");
+					for (const [position, piece] of pieces.entries()) {
+						pAnswer.append(position % 2 === 0 ? AskPage.#citation(version, piece, piece, count) : piece);
+					}
+					pAnswer.append("]");
 				}
 				return pAnswer;
+			}
+
+			static #citation(version, number, text, count) {
+				if (Number(number) < 1 || Number(number) > count) return text;
+				const aCitation = AskPage.#element("a", "", text);
+				aCitation.href = `#${version}-source-${number}`;
+				return aCitation;
 			}
 
 			static #source(version, number, source, pages) {
