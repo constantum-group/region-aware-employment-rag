@@ -99,3 +99,37 @@ None.
 - The labels apply to one baseline dev run. The answers change between runs (D-new-setup-10).
 - The faithfulness sample is 30 of 219 statements. 4 are unsure.
 - Only the baseline version was checked.
+
+## test-v2: hand check of the failures of `fixed` and `fixed-v2` (session 18, 2026-12-09)
+
+**Result.** 4 of the 10 non-correct labels of `fixed-v2` change; none of the 9 of `fixed` changes (D-new-judgecheck-02).
+
+| Version | Judge labels (correct / partial / wrong) | Correct score (judge) | With the hand labels | Correct score (hand labels) |
+| --- | --- | ---: | --- | ---: |
+| `fixed` | 24 / 8 / 1 | 0.848 | 24 / 8 / 1 | 0.848 |
+| `fixed-v2` | 23 / 4 / 6 | 0.758 | 26 / 5 / 2 | 0.864 |
+
+On the trap questions, `fixed-v2` goes from 0.550 (4 / 3 / 3) to 0.750 (6 / 3 / 1); `fixed` stays 0.800. These hand labels check the judge. The published numbers stay the judge numbers (D-new-eval-04).
+
+### Method
+- Run: the one `test-v2` run of each version (`results/fixed/test-v2/`, `results/fixed-v2/test-v2/`, commit `17e39d3`).
+- Checked: each answerable answer that the judge did not label `correct` (9 of `fixed`, 10 of `fixed-v2`). The `correct` labels were not checked.
+- The agent read each answer with the question, the gold answer, the judge reason and the text of the cited source, and proposed a label. The owner accepted each proposal. Not blind.
+
+### Changed labels (`fixed-v2`)
+
+| Question | Judge | Hand | Cause |
+| --- | --- | --- | --- |
+| `v-single-02` | wrong | correct | **Judge error.** The answer gives the gold answer (a maximum of 8 days; the contract says how many days). Then it gives the cases in which the whole leave carries over, from its cited GOV.UK source [4]. These cases do not contradict the gold answer; the judge read them as a contradiction. |
+| `v-trap-01` | wrong | correct | **Judge error.** "Within 52 weeks of the baby's birth, or of the due date if the baby is early" is the text of its cited GOV.UK source [1]. The same error as `t-trap-04` on the first test set (`docs/limits.md` §2). |
+| `v-trap-10` | wrong | correct | **Judge error.** The answer gives the 28 days and the 14 days of the gold answer, and adds from its cited nidirect source [3] that the 28 days start when an absent decision maker returns. |
+| `v-multi-04` | wrong | partial | **Inconsistent label.** The answer calculates the 7 days and says that the sources do not say whether the employer must pay for untaken leave. `fixed` gives the same answer and has the label `partial`. |
+
+### Labels that stay
+- `fixed-v2`: `v-single-05` (wrong: a condition that is not in the sources), `v-trap-02` (wrong: the first sentence gives £9,000), `v-single-07`, `v-trap-07`, `v-trap-08`, `v-trap-11` (partial: an omitted or hedged part of the gold answer).
+- `fixed`: `v-trap-08` (wrong: "you may be able to take paternity leave" after 2 months of service), and 8 partial labels (`v-single-02`, `v-single-08`, `v-single-10`, `v-trap-07`, `v-trap-11`, `v-multi-04`, `v-multi-05`, `v-multi-07`): each omits a part of the gold answer.
+
+### Limits of this check
+- One labeller (the agent's proposal, accepted by the owner); not blind.
+- Only the non-correct labels were checked, so the check can only raise a score. A check of the `correct` labels is the test of D-new-fixedv2-12.
+- No judge prompt changed: `test-v2` is spent.
