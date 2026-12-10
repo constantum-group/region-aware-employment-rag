@@ -4,7 +4,7 @@ A document assistant over UK employment guidance, built two times: a realistic b
 
 The documents are public guidance from two regions with different employment law: Great Britain (GOV.UK) and Northern Ireland (nidirect). A question from a worker in one region must get the rule of that region, with links to the passages that support the answer. When the documents do not answer a question, the assistant must say so.
 
-**Status:** in development. The corpus and the two test sets are frozen. `baseline` and `fixed` ran on the first test set, and `baseline`, `fixed` and `fixed-v2` ran on the second test set (`test-v2`). The results below are final for these runs. The video is not made yet.
+**Status:** in development. The corpus and the two test sets are frozen. `baseline` and `fixed` ran on the first test set, and `baseline`, `fixed` and `fixed-v2` ran on the second test set (`test-v2`). The results below are final for these runs. The fixed version that the demo shows is `fixed-v2` (D-new-fixedv2-12); the app page shows `baseline` and `fixed` until card RAG 12.10. The video is not made yet.
 
 Video: not made yet.
 
@@ -54,7 +54,10 @@ A second fixed version, `fixed-v2`, aims at faster and more precise answers (PLA
 - `fixed-v2` is faster: the first words come after about 1.5 s against 5.2 s, and the full answer p95 is 4.1 s against 9.3 s.
 - `fixed-v2` is less correct than `fixed` on `test-v2` (0.758 against 0.848), mostly on the trap questions (0.550 against 0.800). On dev it was more correct (0.950 against 0.883, `eval/ablation.md` §2.10 and §2.12); the dev gain did not hold on the new questions (§8.2).
 - `fixed-v2` costs about 10 times more for each answer (USD 0.0077 against 0.0008), still below its target of USD 0.01.
-- `fixed-v2` meets 4 of its 8 targets; it misses the correctness, the faithfulness, and the two speed targets by 16 ms and 79 ms. Which fixed version the demo shows is an open decision of the owner (D-new-fixedv2-11, D-new-testv2-02). `docs/limits.md` §4 gives each failed `test-v2` answer of `fixed-v2` with its cause.
+- `fixed-v2` meets 4 of its 8 targets; it misses the correctness, the faithfulness, and the two speed targets by 16 ms and 79 ms. `docs/limits.md` §4 gives each failed `test-v2` answer of `fixed-v2` with its cause.
+- Hand check of the failures (`eval/judge-check.md` §"test-v2"): 3 `wrong` labels of `fixed-v2` are judge errors (the answer adds a true detail of its cited source), and one more is `partial`, as for `fixed`. With these labels the correct score is 0.864 for `fixed-v2` and 0.848 for `fixed` (no label of `fixed` changes). The table keeps the judge numbers. Only the answers that the judge did not label `correct` were checked.
+- Faithfulness counts a fact of the question as unsupported, also the town of the asker that each answer names to give the region (`docs/limits.md` §1). This lowers the faithfulness of short, correct answers.
+- The demo shows `fixed-v2` (D-new-fixedv2-12): it is as correct as `fixed` after the hand check, faster, and a little more faithful, for about 10 times the cost. Its answer model has no thinking, so a first sentence can be wrong when the rest of the answer is correct (`v-trap-02`).
 - In the app (`make app`), the first question after the start or after an idle period shows its sources after about 2 s, the next ones after 0.2 to 0.4 s (`docs/production.md` §1.1).
 
 ## What changed and why
@@ -93,7 +96,7 @@ This project uses small parts (numpy, SQLite FTS5, the provider SDKs) so that ea
 
 - **Questions.** 34 development questions (35 when `fixed` was selected; one was removed after the owner's check) and 40 test questions, written by the team with a gold answer and a gold source for each one. Each question has a kind: single page, trap (the rule is different in the two regions), multi page, or unanswerable. The test questions were committed and tagged `test-set-frozen` before any pipeline ran on them; `eval/frozen.sha256` holds their hash, and the runner refuses a changed test file. Only the development questions were used to select the fixes.
 - **Metrics.** Answer correctness (an LLM judge against the gold answer: correct 1, partial 0.5, wrong 0), faithfulness (Ragas), Hit@4 of the gold page and section, citations (answers with a citation, citations that support their claim), correct and false refusals, wrong-region answers on trap questions, cost and latency (p50 and p95) for each question.
-- **Judge check.** The judge labels were checked by hand on the baseline development run (card RAG 5.9). The target is 80% agreement or more with the hand labels. `eval/judge-check.md` gives the agreement, the method, the reviewed result and each difference.
+- **Judge check.** The judge labels were checked by hand on the baseline development run (card RAG 5.9). The target is 80% agreement or more with the hand labels. `eval/judge-check.md` gives the agreement, the method, the reviewed result and each difference. On `test-v2`, the failures of `fixed` and `fixed-v2` were also checked by hand (same file, section "test-v2").
 - **Groups.** The table gives each metric for all questions and for each kind of question. The development set has 12 single-page, 8 trap, 7 multi-page and 7 unanswerable questions; the test set has 15, 10, 8 and 7. A mean of a group of 7 to 15 questions has a large spread.
 
 ## Run it yourself
@@ -231,4 +234,4 @@ Each tool and model in this table allows commercial use. No package in this tabl
 
 ## Known limits
 
-`docs/limits.md` gives the full list. In short: each test set has 40 questions and the development set 34, so one question changes a rate by several points; the same config gives different numbers on two runs; a gain on the development set may not hold on new questions (`fixed-v2`: 0.950 on dev, 0.758 on `test-v2`, `eval/ablation.md` §8.2); the team wrote the questions; the judge is an LLM, checked by hand on one run by one person; the documents are public guidance (a snapshot of 2026-11-29), not legal advice or a company policy; only Great Britain and Northern Ireland, only English.
+`docs/limits.md` gives the full list. In short: each test set has 40 questions and the development set 34, so one question changes a rate by several points; the same config gives different numbers on two runs; a gain on the development set may not hold on new questions (`fixed-v2`: 0.950 on dev, 0.758 on `test-v2`, `eval/ablation.md` §8.2); the team wrote the questions; the judge is an LLM, checked by hand on one dev run and on the `test-v2` failures, by one person; faithfulness counts facts of the question (the asker's town) as unsupported; the documents are public guidance (a snapshot of 2026-11-29), not legal advice or a company policy; only Great Britain and Northern Ireland, only English.

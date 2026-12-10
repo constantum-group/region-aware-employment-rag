@@ -424,6 +424,7 @@ The targets were written before the runs (D-new-fixedv2-03). They do not change 
 - `fixed-v2` meets 4 of the 8 targets. `fixed` would meet 4 of them (false refusals, wrong region, refusals, cost).
 - **Against `fixed`** (`results/compare/fixed_vs_fixed-v2_test-v2.md`): `fixed-v2` is faster (first words p50 −3,730 ms, full answer p95 −5,249 ms), has more supported citations (0.853 against 0.810) and a higher faithfulness (+0.028). It is less correct (−0.091, 3 answer points of 33), mostly in the trap group (0.550 against 0.800), and costs about 10 times more for each question.
 - **The test of D-new-fixedv2-11 holds:** "`fixed-v2` has a lower correct score than `fixed`, or a faithfulness below 0.80" (0.758 against 0.848; 0.784). The owner decides what follows. The README shows both versions with these facts and names no best version (D-new-testv2-02).
+- **The owner's decision (session 18, 2026-12-09):** a hand check of the failures finds 3 judge errors and 1 inconsistent label in `fixed-v2`, and none in `fixed` (`eval/judge-check.md` §"test-v2"). With the hand labels the correct score is 0.864 for `fixed-v2` and 0.848 for `fixed`. The demo shows `fixed-v2` (D-new-fixedv2-12). The numbers of this section stay the judge numbers.
 
 ### 8.2 Noise statement
 
