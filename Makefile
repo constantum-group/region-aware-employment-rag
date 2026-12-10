@@ -1,4 +1,4 @@
-.PHONY: install test lint ingest costs validate-questions spot-check check-frozen chunk context run score index ask app eval table compare showcase
+.PHONY: install test lint ingest costs validate-questions spot-check check-frozen chunk context run score index ask app eval table compare
 
 # Shortcuts for people who use make. The check for every machine is
 # `uv run --locked python tools/check.py <level>` (D-new-ci-08); make is not needed.
@@ -99,9 +99,3 @@ table:
 # On test the only pair is A=baseline B=fixed; it writes results/comparison.md and .csv (R-09).
 compare:
 	uv run --locked python -m ragdemo.eval.table --compare $(A) $(B) $(SET)
-
-# Write the public showcase (PLAN.md R-19, ARCHITECTURE.md §2.41) to the folder OUT, with
-# the video link VIDEO (optional). No API call. Example:
-# make showcase OUT=logs/showcase-preview
-showcase:
-	uv run --locked python -m ragdemo.showcase $(OUT) $(VIDEO)

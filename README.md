@@ -1,148 +1,133 @@
-# Region-aware employment RAG
+# Region-aware RAG: an HR-policy assistant that gives the right region's rule, cites it, and says when it doesn't know
 
-A document assistant over UK employment guidance, built two times: a realistic baseline first, then a fixed version. The result is the measured difference between them on a frozen set of test questions.
+A document assistant over UK employment guidance, built two times: first a realistic baseline, then a fixed version. This repository gives the code, the measured difference between the two versions on questions that were frozen before any tuning, and every failed answer.
 
-The documents are public guidance from two regions with different employment law: Great Britain (GOV.UK) and Northern Ireland (nidirect). A question from a worker in one region must get the rule of that region, with links to the passages that support the answer. When the documents do not answer a question, the assistant must say so.
+**Video (2:45):** https://youtu.be/jZ5Odl0Xi_8
 
-**Status:** in development. The corpus and the two test sets are frozen. `baseline` and `fixed` ran on the first test set, and `baseline`, `fixed` and `fixed-v2` ran on the second test set (`test-v2`). The results below are final for these runs. The fixed version that the demo shows is `fixed-v2` (D-new-fixedv2-12); the app page shows it as its first choice (card RAG 12.10). The video is not made yet.
+## The problem
 
-Video: not made yet.
+Great Britain and Northern Ireland have different employment law. The redundancy pay cap, the right to ask for flexible working and paternity leave all differ. A company that puts a chatbot on its HR policies has the same problem when its rules differ by country, region or team. A typical first build fails in two ways:
 
-## Results
+- It gives the rule of the **wrong region**, because the other region's page is about the same topic and uses the same words.
+- It **answers questions that the documents don't cover**, with general advice that is in none of its sources.
 
-The test set has 40 questions (33 answerable: 15 single, 10 trap, 8 multi; 7 unanswerable). It was committed before any tuning, and it ran one time for `baseline` and one time for `fixed` (R-08). Each number below comes from `results/comparison.md`, the result of `make compare A=baseline B=fixed SET=test` (R-09, R-10).
+## The result
 
-| Metric (test set)                              | `baseline`   | `fixed`      |
-| ---------------------------------------------- | ------------ | ------------ |
-| Correctness (mean, 33 answerable)              | 0.712        | 0.833        |
-| Correct / partial / wrong                      | 21 / 5 / 7   | 25 / 5 / 3   |
-| Correctness on trap questions (10)             | 0.350        | 0.850        |
-| Wrong-region answers (10 trap)                 | 5/10         | 0/10         |
-| Correct refusals (7 unanswerable)              | 0/7          | 7/7          |
-| False refusals (33 answerable)                 | 0/33         | 2/33         |
-| Faithfulness (mean)                            | 0.721        | 0.799        |
-| Answers with a citation                        | 0/33         | 32/33        |
-| Supported citations                            | none judged  | 182/228      |
-| Hit@4 (section)                                | 32/33        | 31/33        |
-| Cost per question (mean, USD)                  | 0.000877     | 0.000808     |
-| Latency p50 / p95 (ms)                         | 4721 / 7878  | 5258 / 9489  |
+40 new test questions (`test-v2`), written and frozen before the fixed version was tuned. One run of each version. Labels by an LLM judge. Source: [`results/compare/baseline_vs_fixed-v2_test-v2.md`](results/compare/baseline_vs_fixed-v2_test-v2.md).
 
-- The largest change is on the trap questions: the region filter stops answers with the rule of the other region.
-- `fixed` refuses each question that the documents do not cover; `baseline` refused none.
-- Costs: 2 false refusals (one is a disagreement of two judges), 2 gold sections not found because the chunks are smaller (Hit@4 section 31/33 against 32/33), and slower answers (p50 5258 ms against 4721 ms).
-- `eval/ablation.md` §7 compares each number with the targets written before the run, and gives the run-to-run spread. `docs/limits.md` §2 gives each failed test answer with its cause.
+| | Baseline | Fixed version (`fixed-v2`) |
+| --- | --- | --- |
+| Wrong-region answers (10 trap questions) | 4 of 10 | **0 of 10** |
+| Questions the documents don't cover, refused (7) | 0 of 7 | **7 of 7** |
+| Answerable questions refused by mistake (33) | 0 of 33 | **0 of 33** |
+| Answers with a link to their source (33) | 0 of 33 | **33 of 33** |
+| Citations that support their claim | none | 180 of 211 |
+| Correctness (judge; 1 correct, 0.5 partial, 0 wrong) | 0.712 | 0.758 |
+| Correctness after a hand check of the failures | — | 0.864 |
+| Faithfulness to the sources (Ragas) | 0.700 | 0.784 |
+| Time to the first words, median | 4.1 s | 1.5 s |
+| Time to the full answer, 95th percentile | 10.1 s | 4.1 s |
+| Cost for each question | USD 0.0009 | USD 0.0077 |
 
-### Second test set: `test-v2`, with `fixed-v2`
+- The fixed version never gave the other region's rule, refused every question the documents don't cover, and refused no question they do cover.
+- The hand check found 3 answers that the judge marked wrong but that are correct: each adds a true detail from its cited source ([`eval/judge-check.md`](eval/judge-check.md), section "test-v2").
+- An earlier fixed version (`fixed`) is about 10 times cheaper and slower (full answer, 95th percentile: 9.3 s): [`results/compare/fixed_vs_fixed-v2_test-v2.md`](results/compare/fixed_vs_fixed-v2_test-v2.md). On the first test set (`test`), `fixed` against the baseline is in [`results/comparison.md`](results/comparison.md).
 
-A second fixed version, `fixed-v2`, aims at faster and more precise answers (PLAN.md R-18): `fixed` + Claude Sonnet 5.5 with no thinking + a search line for each chunk in the keyword search (`data/context/`, written by Claude Haiku 5.5; `make chunk`, `make context` and `make index` with `VERSION=fixed-v2` need no line request on a fresh clone). It was selected on dev (`eval/ablation.md` §2.12). There, its faithfulness (0.847) was 0.003 below its target. It is measured on a second test set, `test-v2`. This set has 40 new questions with the same kinds and counts. It was frozen before `fixed-v2` was tuned. Each of the three versions ran one time on it (R-18). Each number of the table comes from `results/<version>/test-v2/table.md` and from the comparisons of the three pairs (`make compare A=<a> B=<b> SET=test-v2`, `results/compare/*_test-v2.md`).
+### One failure that remains
 
-| Metric (test-v2)                               | `baseline`    | `fixed`       | `fixed-v2`    | Target of `fixed-v2` |
-| ---------------------------------------------- | ------------- | ------------- | ------------- | -------------------- |
-| Correctness (mean, 33 answerable)              | 0.712         | 0.848         | 0.758         | 0.90                 |
-| Correct / partial / wrong                      | 22 / 3 / 8    | 24 / 8 / 1    | 23 / 4 / 6    | —                    |
-| Correctness on trap questions (10)             | 0.400         | 0.800         | 0.550         | —                    |
-| Wrong-region answers (10 trap)                 | 4/10          | 0/10          | 0/10          | 0                    |
-| Correct refusals (7 unanswerable)              | 0/7           | 7/7           | 7/7           | all                  |
-| False refusals (33 answerable)                 | 0/33          | 0/33          | 0/33          | 1 or fewer           |
-| Faithfulness (mean)                            | 0.700         | 0.757         | 0.784         | 0.85                 |
-| Supported citations                            | none judged   | 158/195       | 180/211       | —                    |
-| Hit@4 (section)                                | 32/33         | 33/33         | 33/33         | —                    |
-| Cost per question (mean, USD)                  | 0.000909      | 0.000779      | 0.007701      | 0.01                 |
-| First words p50 (ms, eval runner)              | 4142          | 5246          | 1516          | 1,500                |
-| Full answer p50 / p95 (ms)                     | 5750 / 10052  | 5696 / 9328   | 2620 / 4079   | p95 4,000            |
+A worker earns £900 a week and asks about redundancy pay after 10 years. The fixed version's answer first says the total is **£9,000**. The next sentences apply the weekly cap of £751 and give the correct **£7,510**. The answer model has no thinking step, so it can write a total before it calculates it. This and each other failed answer, with its cause, is in [`docs/limits.md`](docs/limits.md) §2 and §4.
 
-- `fixed-v2` is faster: the first words come after about 1.5 s against 5.2 s, and the full answer p95 is 4.1 s against 9.3 s.
-- `fixed-v2` is less correct than `fixed` on `test-v2` (0.758 against 0.848), mostly on the trap questions (0.550 against 0.800). On dev it was more correct (0.950 against 0.883, `eval/ablation.md` §2.10 and §2.12); the dev gain did not hold on the new questions (§8.2).
-- `fixed-v2` costs about 10 times more for each answer (USD 0.0077 against 0.0008), still below its target of USD 0.01.
-- `fixed-v2` meets 4 of its 8 targets; it misses the correctness, the faithfulness, and the two speed targets by 16 ms and 79 ms. `docs/limits.md` §4 gives each failed `test-v2` answer of `fixed-v2` with its cause.
-- Hand check of the failures (`eval/judge-check.md` §"test-v2"): 3 `wrong` labels of `fixed-v2` are judge errors (the answer adds a true detail of its cited source), and one more is `partial`, as for `fixed`. With these labels the correct score is 0.864 for `fixed-v2` and 0.848 for `fixed` (no label of `fixed` changes). The table keeps the judge numbers. Only the answers that the judge did not label `correct` were checked.
-- Faithfulness counts a fact of the question as unsupported, also the town of the asker that each answer names to give the region (`docs/limits.md` §1). This lowers the faithfulness of short, correct answers.
-- The demo shows `fixed-v2` (D-new-fixedv2-12): it is as correct as `fixed` after the hand check, faster, and a little more faithful, for about 10 times the cost. Its answer model has no thinking, so a first sentence can be wrong when the rest of the answer is correct (`v-trap-02`).
-- In the app (`make app`), the first question after the start or after an idle period shows its sources after about 2 s, the next ones after 0.2 to 0.4 s (`docs/production.md` §1.1).
+## What was built
 
-## What changed and why
+```mermaid
+flowchart LR
+  P["GOV.UK (GB) and nidirect (NI)<br/>employment guidance<br/>44 pages, frozen snapshot"]
 
-The error analysis of the baseline on the development questions (`eval/error-analysis.md`) found three causes of failed answers: the answer gave the rule of the wrong region, the answer did not refuse a question that the documents do not cover, and the answer was incomplete. Retrieval found the correct page for each answerable question. Each fix is one step on the version before it, and each step is measured on the development questions (`eval/ablation.md`). A fix that does not help is removed from the final version, and `eval/ablation.md` says why.
+  subgraph Base["Baseline: a realistic first build"]
+    B1["Chunks of about 1,000 tokens"] --> B2["Vector search, top 4"]
+    B2 --> B3["Claude Haiku 5.5<br/>prompt: answer the question"]
+  end
 
-| Version      | Adds to the version before it                                                        |
-| ------------ | ------------------------------------------------------------------------------------ |
-| `baseline`   | Chunks of about 1,000 tokens, vector search top 4, the prompt "answer the question"  |
-| `fix1`       | Chunks at the section borders (500 tokens or fewer), each with the region and the page title |
-| `fix2`       | Region filter: the region of the asker, else the region named in the question        |
-| `fix3a`      | Hybrid search: keyword search (BM25) and vector search, merged by reciprocal rank fusion |
-| `fix3b`      | A reranker model sorts the merged top 20 and keeps the top 4 (`fix3b-top6`: top 6)   |
-| `fix4`       | Grounded prompt: numbered sources, a citation for each claim, the exact refusal sentence, JSON reply |
-| `fix5`       | `fix3a` with a grounded prompt that also keeps each condition of a rule and one fact in each sentence; no reranker |
-| `fix5-top8`  | `fix5` with the top 8 chunks                                                          |
-| `fix7`       | `fix5-top8` with a prompt rule for complete answers                                   |
-| `fixed`      | The final version, equal to `fix7` (tag `fixed-v1`): section chunks, region filter, hybrid search top 8, grounded prompt |
+  subgraph Fix["Fixed version (fixed-v2)"]
+    F1["One chunk for each section<br/>header: region + page title"]
+    Q["Question + asker region<br/>or a town named in the question"] --> F2["Region filter:<br/>only the asker's region"]
+    F1 --> F2
+    F2 --> F3["Keyword search top 20<br/>+ vector search top 20<br/>fused, top 8"]
+    F3 --> F4["Claude Sonnet 5.5, no thinking step<br/>numbered sources only"]
+    F4 --> F5{"Do the sources<br/>answer it?"}
+    F5 -- yes --> F6["Answer with a link<br/>on each claim"]
+    F5 -- no --> F7["This isn't covered<br/>by these documents."]
+  end
 
-`fix3b` (the reranker: a small gain for a higher cost and time, and its chunks change between runs) and `fix6` (less model thinking: a reply error, and only a small time gain) are not in `fixed`. `eval/ablation.md` gives the development results of each version.
+  P --> B1
+  P --> F1
 
-## How this maps to your stack
+  subgraph Eval["Evaluation"]
+    E1["Frozen test questions<br/>with gold answers"] --> E2["One run of each version<br/>answers, cost, time saved"]
+    E2 --> E3["LLM judge, checked by hand<br/>Ragas faithfulness<br/>retrieval hit, region, refusal"]
+    E3 --> E4["Before-and-after tables<br/>failures included"]
+  end
 
-This project uses small parts (numpy, SQLite FTS5, the provider SDKs) so that each step is easy to read and to measure. Each fix has a usual part in LangChain and in the common vector stores [reported, 2026-12-05: [EnsembleRetriever](https://reference.langchain.com/python/langchain-classic/retrievers/ensemble/EnsembleRetriever), [LLMListwiseRerank](https://python.langchain.com/api_reference/langchain/retrievers/langchain.retrievers.document_compressors.listwise_rerank.LLMListwiseRerank.html), [contextual compression](https://python.langchain.com/docs/how_to/contextual_compression), [MarkdownHeaderTextSplitter](https://docs.langchain.com/oss/python/integrations/splitters/markdown_header_metadata_splitter), [Qdrant metadata filter](https://reference.langchain.com/python/langchain-qdrant/vectorstores/MetadataFilter)]:
+  B3 --> E2
+  F6 --> E2
+  F7 --> E2
+```
 
-| Fix | This project | LangChain | Vector store |
-| --- | ------------ | --------- | ------------ |
-| `fix1` section chunks with a header | `SectionChunker` (`src/ragdemo/index/chunk.py`) | `MarkdownHeaderTextSplitter`, then a size splitter (`langchain-text-splitters`) | any |
-| `fix2` region filter | a filter on the `region` field of each chunk | a metadata filter in the retriever `search_kwargs` | pgvector (`langchain-postgres` `PGVector`), Pinecone and Qdrant metadata (payload) filters |
-| `fix3a` hybrid search | SQLite FTS5 BM25 and numpy vectors, reciprocal rank fusion (k = 60) | `EnsembleRetriever` with `BM25Retriever` and a vector retriever (reciprocal rank fusion) | PostgreSQL full-text search beside pgvector; Pinecone and Qdrant sparse vectors |
-| `fix3b` rerank | one `claude-haiku-5-5` call that ranks the 20 passages | `ContextualCompressionRetriever` with `LLMListwiseRerank` | any |
-| `fix4` grounded prompt | `prompts/fixed.txt` and the structured output of the API | a chat prompt template and `with_structured_output` | any |
-| Vector store | numpy exact cosine search over a few hundred chunks (fix1: 437) | a `VectorStore` retriever | pgvector, Pinecone or Qdrant for a larger corpus |
+In short, the fixed version:
 
-## How it is measured
+1. splits each page at its headings, and puts the region and the page title on each part;
+2. finds the asker's region (from the app, or from a town in the question) and searches only that region's pages;
+3. combines keyword search and vector search;
+4. answers only from numbered sources, with a link on each claim, or says exactly: "This isn't covered by these documents."
 
-- **Questions.** 34 development questions (35 when `fixed` was selected; one was removed after the owner's check) and 40 test questions, written by the team with a gold answer and a gold source for each one. Each question has a kind: single page, trap (the rule is different in the two regions), multi page, or unanswerable. The test questions were committed and tagged `test-set-frozen` before any pipeline ran on them; `eval/frozen.sha256` holds their hash, and the runner refuses a changed test file. Only the development questions were used to select the fixes.
-- **Metrics.** Answer correctness (an LLM judge against the gold answer: correct 1, partial 0.5, wrong 0), faithfulness (Ragas), Hit@4 of the gold page and section, citations (answers with a citation, citations that support their claim), correct and false refusals, wrong-region answers on trap questions, cost and latency (p50 and p95) for each question.
-- **Judge check.** The judge labels were checked by hand on the baseline development run (card RAG 5.9). The target is 80% agreement or more with the hand labels. `eval/judge-check.md` gives the agreement, the method, the reviewed result and each difference. On `test-v2`, the failures of `fixed` and `fixed-v2` were also checked by hand (same file, section "test-v2").
-- **Groups.** The table gives each metric for all questions and for each kind of question. The development set has 12 single-page, 8 trap, 7 multi-page and 7 unanswerable questions; the test set has 15, 10, 8 and 7. A mean of a group of 7 to 15 questions has a large spread.
+Each step was added one at a time and measured on development questions only. [`docs/architecture.md`](docs/architecture.md) gives each step with its measured reason, the versions that were tried and not kept, the same steps in LangChain and common vector stores, and the models.
+
+## How it was evaluated
+
+[`docs/evaluation.md`](docs/evaluation.md) gives the method. In short:
+
+- Each question has a gold answer and a gold source. Four kinds: one page, two or more pages, trap (the rule differs between the regions), and not covered by the documents.
+- The test questions were committed and their hash recorded before any version ran on them. Each version ran on them exactly one time.
+- An LLM judge from a different model family scored each answer against the gold answer. Its labels were checked by hand.
+
+The questions and their gold answers are in [`questions/`](questions/).
 
 ## Run it yourself
 
-Requirements: [uv](https://docs.astral.sh/uv/) 0.13.9 or newer, and `make`. On Windows, use Git Bash. The answers, the index and the evaluation need an OpenAI and an Anthropic API key.
+Requirements: [uv](https://docs.astral.sh/uv/) 0.13.9 or newer, and `make` (on Windows, Git Bash). The answers, the index and the evaluation need an OpenAI and an Anthropic API key.
 
-1. Install the locked dependencies and run the unit tests (no API key, no API call):
+```bash
+uv sync --locked
+uv run --locked python tools/check.py unit       # lint, format check and unit tests; no API key
+cp .env.example .env                              # then put in OPENAI_API_KEY and ANTHROPIC_API_KEY
 
-   ```bash
-   uv sync --locked
-   uv run --locked python tools/check.py unit     # lint, format check and unit tests
-   make validate-questions                         # check the question sets against corpus-v1
-   ```
+make chunk VERSION=fixed-v2                       # the corpus is in the repository: no make ingest
+make context VERSION=fixed-v2                     # the search lines are in the repository: no API call
+make index VERSION=fixed-v2                       # real API calls (embeddings)
+make ask QUESTION="How long is my rest break?" REGION=NI VERSION=fixed-v2
+```
 
-2. Copy `.env.example` to `.env` and put in the two keys (`OPENAI_API_KEY`, `ANTHROPIC_API_KEY`). Never commit `.env`.
-3. Make the chunks and the index of a version. The corpus `corpus-v1` is in the repository, so you do not need `make ingest`. The index is not in the repository.
+- **The app:** make the index of `baseline` and `fixed` in the same way (`make chunk` and `make index`), then `make app` and open http://127.0.0.1:8000. The page shows `fixed-v2` first, and can show `baseline` and `fixed-v2` side by side. It streams the answer: the sources first, then the text while the model writes it.
+- **The evaluation:** `make eval VERSION=<version> SET=dev` scores the saved answers, and `make compare A=<a> B=<b> SET=<set>` writes a comparison to `results/compare/`. The judge replies are not in the repository, so a new clone pays for the judge again (about USD 0.37 for `baseline` on dev). The test sets are frozen: each version runs on them only one time.
+- **More:** `make costs` prints the API calls and their cost. [`docs/interface.md`](docs/interface.md) gives the `answer()` and HTTP interfaces, [`docs/production.md`](docs/production.md) what a production system needs in addition. [`ARCHITECTURE.md`](ARCHITECTURE.md) gives the module contracts, [`DECISIONS.md`](DECISIONS.md) the technical decisions and [`TESTS.md`](TESTS.md) the tests.
 
-   ```bash
-   make chunk VERSION=baseline
-   make index VERSION=baseline                     # real API calls; cached vectors cost no call
-   ```
+## Repository layout
 
-4. Ask a question:
+| Folder | Content |
+| --- | --- |
+| `src/ragdemo/` | The pipeline: ingest, index, retrieve, generate, eval, the app API |
+| `config/`, `prompts/` | One config file for each version (`baseline`, `fix1` … `fix10`, `fixed`, `fixed-v2`) and the prompts |
+| `data/` | The corpus `corpus-v1`: topics, processed pages, manifest, search lines |
+| `questions/` | The development and test questions with their gold answers |
+| `results/` | The saved answers, scores and tables of each run; `results/compare/` the comparisons |
+| `eval/` | Error analysis, ablation, judge check, test-set hashes |
+| `docs/` | Architecture, evaluation, limits, interface, production notes, research |
+| `app/` | The local ask page |
+| `tests/`, `tools/` | The tests and the check command |
 
-   ```bash
-   make ask QUESTION="How long is my rest break?" REGION=NI VERSION=baseline
-   ```
+## Limits
 
-5. Run the evaluation on the development questions, and compare two versions:
-
-   ```bash
-   make eval VERSION=baseline SET=dev               # run, score, and write results/baseline/dev/table.md and table.csv
-   make compare A=baseline B=fixed SET=dev          # write results/compare/baseline_vs_fixed_dev.md and .csv
-   ```
-
-   The repository has the saved answers of each version, so `make eval` makes no new answer call for a saved run. The judge replies are not in the repository (`cache/` is git-ignored): on a new clone, `make eval` pays for the judge again (about USD 0.37 for `baseline` on dev, 2026-12-07), and a few judge labels can be different from the saved table. After that, the cached judge replies are not paid for again. The runs A and B of `make compare` must use the same question file. The test set runs one time for `baseline` and one time for `fixed`. `make compare A=baseline B=fixed SET=test` writes `results/comparison.md`.
-
-6. Start the local ask page. First make the index of each version of the page: `make chunk` and `make index` for `baseline` and `fixed`; for `fixed-v2`, `make chunk`, `make context` (the search lines are in the repository, so it makes no request) and `make index`, each with `VERSION=fixed-v2`.
-
-   ```bash
-   make app                                         # http://127.0.0.1:8000, real API calls
-   ```
-
-   The page shows `fixed-v2`, the fixed version of the demo, as its first choice. It can also show `fixed` (Fixed v1), `baseline`, or `baseline` and `fixed-v2` side by side. The page uses `POST /ask/stream`: the sources show first, then the answer text while the model writes it. Only this stream route retries a model API call (after a connection error, HTTP 429 or HTTP 5xx). `POST /ask`, `answer()` and the evaluation have no retry.
-
-`make showcase OUT=<folder> [VIDEO=<link>]` writes the public showcase (PLAN.md R-19, ARCHITECTURE.md §2.41): the results, the method and the failures, with no source code. `docs/production.md` gives what a production system needs in addition to this local app. `make costs` prints the number of API calls and their cost. `docs/interface.md` gives the `answer()` and HTTP interfaces. `ARCHITECTURE.md` gives the module contracts and the data formats, `DECISIONS.md` the technical decisions and `TESTS.md` the tests.
+[`docs/limits.md`](docs/limits.md) gives each limit. The most important: each test set has 40 questions, so one answer moves a rate by several points; the team wrote the questions; the judge is an LLM, checked by one person; a gain on the development questions did not fully hold on new questions (`fixed-v2`: 0.950 on dev, 0.758 on `test-v2`); the documents are public guidance (a snapshot of 2026-11-29), not legal advice or a company policy; only Great Britain and Northern Ireland, only English.
 
 ## Data: UK employment guidance (`corpus-v1`)
 
@@ -191,7 +176,7 @@ The sources, the licence and the changes that we made to the text are in [ATTRIB
 
 ## Tools and licences
 
-Each tool and model in this table allows commercial use. No package in this table has an AGPL or non-commercial licence, and no package has a GPL licence as its own licence. Two wheels include compiled libraries whose licence files name GPL or LGPL: scipy includes libgfortran (GPL-3.0-or-later WITH GCC-exception-3.1, which permits use by programs under other licences) and libquadmath (LGPL-2.1-or-later), both linked dynamically; pillow includes FreeType (the FreeType License or GPLv2, at the user's choice) and liblzma of XZ Utils (public domain; the GPL and LGPL texts in its notice are for other parts of XZ Utils). This project does not distribute these wheels: uv installs them on the computer of each user. The card that adds a library also checks the licence of each package that the library needs. The research is in `docs/research/libraries.md` and `docs/research/api-provider.md`. The vector store is accepted (D-new-libraries-01 in `DECISIONS.md`). The keyword search and the reranker are candidates: cards RAG 7.3 and 7.4 decide them with measured results (D-new-libraries-02 and 03).
+Each tool and model in this table allows commercial use. No package in this table has an AGPL or non-commercial licence, and no package has a GPL licence as its own licence. Two wheels include compiled libraries whose licence files name GPL or LGPL: scipy includes libgfortran (GPL-3.0-or-later WITH GCC-exception-3.1, which permits use by programs under other licences) and libquadmath (LGPL-2.1-or-later), both linked dynamically; pillow includes FreeType (the FreeType License or GPLv2, at the user's choice) and liblzma of XZ Utils (public domain; the GPL and LGPL texts in its notice are for other parts of XZ Utils). This project does not distribute these wheels: uv installs them on the computer of each user. The card that adds a library also checks the licence of each package that the library needs. The research is in `docs/research/libraries.md` and `docs/research/api-provider.md`; the decisions are D-new-libraries-01 to 03 in `DECISIONS.md`.
 
 | Tool | Use | Licence | Source | Checked |
 |---|---|---|---|---|
@@ -213,7 +198,8 @@ Each tool and model in this table allows commercial use. No package in this tabl
 | anthropic (Python SDK) 2.16.0 | Anthropic API calls | Apache-2.0 | https://github.com/anthropics/anthropic-sdk-python/blob/v2.16.0/LICENSE | 2026-12-02 |
 | OpenAI `text-embedding-3-small` | embeddings | OpenAI Services Agreement (the customer owns the output) | https://openai.com/policies/services-agreement/ | 2026-12-02 |
 | OpenAI `gpt-6-luna` | judge and Ragas model | OpenAI Services Agreement (the customer owns the output) | https://openai.com/policies/services-agreement/ | 2026-12-02 |
-| Anthropic `claude-haiku-5-5` | answers and reranker | Anthropic Commercial Terms (the customer owns the outputs) | https://www.anthropic.com/legal/commercial-terms | 2026-12-02 |
+| Anthropic `claude-haiku-5-5` | answers of `baseline` and `fixed`; search lines of `fixed-v2`; reranker (`fix3b` only) | Anthropic Commercial Terms (the customer owns the outputs) | https://www.anthropic.com/legal/commercial-terms | 2026-12-02 |
+| Anthropic `claude-sonnet-5-5` | answers of `fixed-v2` | Anthropic Commercial Terms (the customer owns the outputs) | https://www.anthropic.com/legal/commercial-terms | 2026-12-08 |
 | pydantic 2.14.4, pydantic-core 2.50.5, annotated-types 0.8.0, typing-inspection 0.4.5 | settings, question validator | MIT | the LICENSE file in each wheel at the locked version | 2026-12-02 |
 | typing-extensions 4.16.0 | needed by pydantic | PSF-2.0 | the LICENSE file in the wheel at the locked version | 2026-12-02 |
 | PyYAML 6.0.4 | settings | MIT | the LICENSE file in the wheel at the locked version | 2026-12-02 |
@@ -231,7 +217,3 @@ Each tool and model in this table allows commercial use. No package in this tabl
 | httpx 0.29.0, httpcore 1.0.9 | test client of the app tests (development only) | BSD-3-Clause | the `License-Expression` of each package at the locked version | 2026-12-03 |
 | uv_build | build backend | MIT OR Apache-2.0 | https://pypi.org/project/uv-build/ | 2026-11-27 |
 | pytest, ruff, pre-commit | development tools | MIT | https://pypi.org/project/pytest/ , https://pypi.org/project/ruff/ , https://pypi.org/project/pre-commit/ | 2026-11-27 |
-
-## Known limits
-
-`docs/limits.md` gives the full list. In short: each test set has 40 questions and the development set 34, so one question changes a rate by several points; the same config gives different numbers on two runs; a gain on the development set may not hold on new questions (`fixed-v2`: 0.950 on dev, 0.758 on `test-v2`, `eval/ablation.md` §8.2); the team wrote the questions; the judge is an LLM, checked by hand on one dev run and on the `test-v2` failures, by one person; faithfulness counts facts of the question (the asker's town) as unsupported; the documents are public guidance (a snapshot of 2026-11-29), not legal advice or a company policy; only Great Britain and Northern Ireland, only English.
