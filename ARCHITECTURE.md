@@ -33,13 +33,11 @@ region-aware-employment-rag/
 │   ├── retry.py       the retries of the app (§2.37)
 │   ├── eval/          questions (§2.8), spot_check (§2.9), frozen (§2.10), runner (§2.12), hit (§2.17), score (§2.18), judge and judge_client (§2.19), metrics, tables, compare
 │   ├── cli.py         ragdemo ask (§2.16)
-│   ├── showcase.py    the public showcase command (§2.41)
 │   └── app.py         local API: POST /ask, POST /ask/stream, GET /pages, GET /health, GET / (§2.25, §2.37)
 ├── eval/              frozen.sha256, error-analysis.md, ablation.md, judge-check.md
 ├── results/{version}/{set}/   outputs.jsonl, scores.jsonl, table.md, table.csv, run.json
 ├── app/               index.html: the ask page (§2.26)
-├── docs/              interface.md, limits.md, acceptance.md, production.md (card RAG 9.5)
-├── showcase/          README.md, architecture.md, evaluation.md, ATTRIBUTION.md: the hand-written text of the public showcase (§2.41)
+├── docs/              architecture.md, evaluation.md (the public pages, §2.41), interface.md, limits.md, acceptance.md, production.md (card RAG 9.5)
 ├── logs/calls.jsonl   (git-ignored)
 ├── cache/embeddings/  one .npy file for each embedded text (git-ignored, §2.13)
 ├── cache/judge/       one .txt file for each judge reply (git-ignored, §2.19)
@@ -850,15 +848,12 @@ Card RAG 12.8. D-new-fixedv2-07 item E, D-new-fixedv2-10. Target: the vocabulary
 - **Selection:** the offline sweep `logs/commands/242-sweep.py` selected `context_use: keyword` (`eval/ablation.md` §2.12): with `vector`, `d-trap-08` lost a gold section.
 - **Limits:** the lines are model text, written once (USD 0.17 for 437 chunks with Claude Haiku 5.5); the prompt asks for questions that the chunk answers, but a line can name a case that the chunk does not cover. Only the retrieval reads a line, never the answer model. The writer sends one request at a time (about 10 minutes for 437 chunks).
 
-### 2.41 The public showcase (`src/ragdemo/showcase.py`, `showcase/`)
-PLAN.md R-19, D-new-showcase-01 (session 20). Company decision 0051 option 2: the video and a public showcase repository, with no source code.
-- **Command:** `make showcase OUT=<folder> [VIDEO=<link>]` (`python -m ragdemo.showcase <folder> [<link>]`). No API call. Exit code 2 with the usage for a wrong argument count; exit code 1 with the `ShowcaseError` message.
-- **Inputs:** `showcase/README.md`, `showcase/architecture.md`, `showcase/evaluation.md`, `showcase/ATTRIBUTION.md` (the hand-written text; the README has one `{video}` field), `.editorconfig`, `.gitattributes`, `results/comparison.md`, `results/compare/baseline_vs_fixed-v2_test-v2.md`, `results/compare/baseline_vs_fixed_test-v2.md`, `questions/test.jsonl`, `questions/test-v2.jsonl`, `docs/limits.md`, `eval/judge-check.md`, `eval/ablation.md` (the list `COPIES`), and `results/<version>/<set>/scores.jsonl` and `outputs.jsonl` of `baseline` and `fixed` on `test`, and of `baseline`, `fixed` and `fixed-v2` on `test-v2` (`SETS`).
-- **Outputs** (18 files in `<folder>`): each file of `COPIES` at its showcase path (`results/summary-test.md`, `results/summary-test-v2.md`, `results/summary-test-v2-fixed.md`, `docs/…`, `questions/…`); `results/<set>.md`: one row for each question with the label of each version and the pass count of each version; `results/failures-<set>.md`: each failed answer of `fixed` (on `test`) and `fixed-v2` (on `test-v2`) with the question, the gold answer, the full answer and the judge reason; the mark file `.showcase`.
-- **Labels:** an unanswerable question passes only with `refused`. An answerable question passes only with `correct`, no `wrong_region` and no `refused`; a failed label names each problem (`wrong, wrong region`; `correct, false refusal`). The pass counts agree with the published numbers: `fixed` 31/40 on `test`, `fixed-v2` 30/40 on `test-v2`.
-- **Folder rule:** the folder is created, or it holds only `BASE` (`.git`, `README.md`, `.editorconfig`, `.gitattributes`: a clone of the company template after its `.claude/` and `.github/` are removed), or it holds the mark file of an earlier run. Then each entry except `.git` and the mark file is removed and the files are written. Any other folder stops the command and loses no file.
-- **Errors:** `ShowcaseError`: a missing input file; a question with no score of a version; a source in `FORBIDDEN` (`src/`, `prompts/`, `config/`, `tools/`, `tests/`, `data/`, `cache/`, `app/`, `.env`); a README with no `{video}` field; an email address or a telephone number in any output text (checked before the folder changes); a folder that the folder rule refuses.
-- **Limits:** the numbers in the hand-written text of `showcase/` are typed; the agent checked each one against the result files (D-new-showcase-03). The tables are generated. The contact check finds email addresses and UK-style telephone numbers only.
+### 2.41 The public pages (`README.md`, `docs/architecture.md`, `docs/evaluation.md`)
+PLAN.md R-19, D-new-showcase-05 (session 22). Company decision 0051 option 1: this repository is public, with the video.
+- The README gives the problem, the `test-v2` result table of `baseline` and `fixed-v2`, one failure that remains, the architecture diagram (Mermaid), the evaluation method in short, how to run the code, the data, the attribution (R-11) and the licences (R-12).
+- `docs/architecture.md` gives the steps of `fixed-v2`, the versions that were tried, the same steps in common tools, and the models. `docs/evaluation.md` gives the method and the file of each number.
+- Limits: the numbers of these pages are typed. Each one comes from a file of `results/compare/` or `eval/judge-check.md` (R-10); a new result needs a hand check of them.
+- Removed (session 22): the showcase command `make showcase` (`src/ragdemo/showcase.py`, `showcase/`) of session 20. A separate showcase repository is not necessary when this repository is public (D-new-showcase-05).
 
 ## 3. Data formats
 
