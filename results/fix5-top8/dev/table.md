@@ -2,7 +2,7 @@
 
 - Version: `fix5-top8`
 - Set: `dev`
-- Git commit: `15e38c7`
+- Git commit: `0ca8083`
 - Started: `2026-12-06T10:47:08.593013Z`
 - Finished: `2026-12-06T10:49:57.087204Z`
 - Forced: `true`

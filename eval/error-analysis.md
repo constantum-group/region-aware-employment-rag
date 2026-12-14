@@ -1,6 +1,6 @@
 # Error analysis of the baseline (dev set)
 
-Card RAG 6.3. Source data: the committed baseline dev run on `main` (`results/baseline/dev/outputs.jsonl`, `scores.jsonl`, `table.md`; commit `cbefa6f`, 2026-12-04, handover 27 v2), `questions/dev.jsonl`, and the owner's reviewed hand labels of card RAG 5.9 (`eval/judge-check.md`, `eval/judge-check-labels.jsonl`). Dev set only. The test set was not used (R-08). The first baseline run (2026-12-03, now in `results/baseline/dev/superseded/`) is not used.
+Card RAG 6.3. Source data: the committed baseline dev run on `main` (`results/baseline/dev/outputs.jsonl`, `scores.jsonl`, `table.md`; commit `e102743`, 2026-12-04, handover 27 v2), `questions/dev.jsonl`, and the owner's reviewed hand labels of card RAG 5.9 (`eval/judge-check.md`, `eval/judge-check-labels.jsonl`). Dev set only. The test set was not used (R-08). The first baseline run (2026-12-03, now in `results/baseline/dev/superseded/`) is not used.
 
 ## 1. Result
 

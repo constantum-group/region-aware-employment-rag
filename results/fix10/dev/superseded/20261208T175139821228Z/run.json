@@ -1,7 +1,7 @@
 {
   "version": "fix10",
   "set": "dev",
-  "git_commit": "bd5aa6cc0ec37c736271d48605dc6db41d7401b4",
+  "git_commit": "a7d8781ba817155575cd81f14510e80934726269",
   "changed_files": [
     "DECISIONS.md",
     "Makefile",

@@ -56,7 +56,7 @@ The one test run of `fixed` (tag `fixed-v1`, 2026-12-06). A failed answer and it
 
 ## 4. Failures of the `fixed-v2` version on test-v2
 
-The one `test-v2` run of `fixed-v2` (tag `fixed-v2`, run at `17e39d3`, 2026-12-08). The method is that of §2: the cause is the first pipeline step that went wrong, and the labels are the judge labels; no hand label exists for `test-v2` [run, `results/fixed-v2/test-v2/scores.jsonl` and `outputs.jsonl`, 2026-12-09]. The last column gives the label of `fixed` on the same question.
+The one `test-v2` run of `fixed-v2` (tag `fixed-v2`, run at `fc71b9b`, 2026-12-08). The method is that of §2: the cause is the first pipeline step that went wrong, and the labels are the judge labels; no hand label exists for `test-v2` [run, `results/fixed-v2/test-v2/scores.jsonl` and `outputs.jsonl`, 2026-12-09]. The last column gives the label of `fixed` on the same question.
 
 | Question        | Kind   | Judge label | Cause | Evidence | `fixed` |
 | --------------- | ------ | ----------- | ----- | -------- | ------- |

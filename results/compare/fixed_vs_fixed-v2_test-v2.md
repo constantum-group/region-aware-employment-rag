@@ -4,7 +4,7 @@
 |---|---|---|
 | Version | `fixed` | `fixed-v2` |
 | Set | `test-v2` | `test-v2` |
-| Git commit | `17e39d3` | `17e39d3` |
+| Git commit | `fc71b9b` | `fc71b9b` |
 | Started | `2026-12-08T20:34:28.468858Z` | `2026-12-08T20:56:16.219903Z` |
 | Finished | `2026-12-08T20:38:20.229768Z` | `2026-12-08T20:58:03.037162Z` |
 | Forced | `false` | `false` |

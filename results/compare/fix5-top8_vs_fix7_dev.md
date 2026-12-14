@@ -4,7 +4,7 @@
 |---|---|---|
 | Version | `fix5-top8` | `fix7` |
 | Set | `dev` | `dev` |
-| Git commit | `15e38c7` | `1c07c47` |
+| Git commit | `0ca8083` | `72d08be` |
 | Started | `2026-12-06T10:47:08.593013Z` | `2026-12-06T11:36:47.741270Z` |
 | Finished | `2026-12-06T10:49:57.087204Z` | `2026-12-06T11:39:54.364430Z` |
 | Forced | `true` | `true` |
