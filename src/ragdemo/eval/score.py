@@ -22,7 +22,7 @@ from typing import Any, NamedTuple
 
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
-from ragdemo.command import USAGE_EXIT_CODE, run_command
+from ragdemo.command import command_parser, run_command
 from ragdemo.contract import ContractError, check_result
 from ragdemo.costs import CallLog, CostsError, Prices
 from ragdemo.eval.citations import CitationError, parse_citations
@@ -64,7 +64,6 @@ logger = logging.getLogger(__name__)
 SCORES_FILE = "scores.jsonl"
 EVAL_CONFIG = Path("config") / "eval.yaml"
 PROMPTS_FOLDER = Path("prompts")
-USAGE = "usage: uv run --locked python -m ragdemo.eval.score VERSION SET (SET is dev, test or test-v2)"
 
 QuestionLoader = Callable[[str, Path], list[Question]]
 CorpusLoader = Callable[[Path], Corpus]
@@ -587,13 +586,13 @@ def run(
 
 
 def main(arguments: list[str], **options: Any) -> int:
-    if len(arguments) != 2 or arguments[1] not in SETS:
-        print(USAGE, file=sys.stderr)
-        return USAGE_EXIT_CODE
+    parser = command_parser("ragdemo.eval.score")
+    parser.add_argument("version", metavar="VERSION")
+    parser.add_argument("set", metavar="SET", choices=SETS)
     return run_command(
-        [],
-        USAGE,
-        lambda: run(arguments[0], arguments[1], **options),
+        arguments,
+        parser,
+        lambda parsed: run(parsed.version, parsed.set, **options),
         (ScoreError, SettingsError, CostsError),
         logger,
     )

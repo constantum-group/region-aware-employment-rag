@@ -18,7 +18,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
-from ragdemo.command import run_command
+from ragdemo.command import command_parser, run_command
 from ragdemo.files import REPO_ROOT, parse_json, sha256, write_atomic
 from ragdemo.ingest.parse import PROCESSED_DIR, count_words
 from ragdemo.ingest.raw import (
@@ -35,7 +35,8 @@ from ragdemo.ingest.topics import TOPICS_CSV, Topic, load_topics
 logger = logging.getLogger(__name__)
 
 MANIFEST_CSV = REPO_ROOT / "data" / "manifest.csv"
-USAGE = "usage: uv run --locked python -m ragdemo.ingest.manifest"
+PARSER = command_parser("ragdemo.ingest.manifest")
+USAGE = PARSER.format_usage().strip()
 COLUMNS = (
     "slug",
     "url",
@@ -237,7 +238,7 @@ def _log_counts(name: str, rows: list[Row]) -> None:
 
 def main(arguments: list[str], **run_options: Any) -> int:
     return run_command(
-        arguments, USAGE, lambda: run(**run_options), ManifestError, logger
+        arguments, PARSER, lambda parsed: run(**run_options), ManifestError, logger
     )
 
 

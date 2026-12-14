@@ -17,14 +17,15 @@ from pathlib import Path
 
 from pydantic import BaseModel, ConfigDict, Field
 
-from ragdemo.command import run_command
+from ragdemo.command import command_parser, run_command
 from ragdemo.eval.questions import Question, QuestionsError, load_questions
 from ragdemo.files import REPO_ROOT, read_yaml_model
 
 logger = logging.getLogger(__name__)
 
 CONFIG_FILE = Path("config") / "questions.yaml"
-USAGE = "usage: uv run --locked python -m ragdemo.eval.spot_check"
+PARSER = command_parser("ragdemo.eval.spot_check")
+USAGE = PARSER.format_usage().strip()
 
 
 class SpotCheckError(Exception):
@@ -100,7 +101,9 @@ def _run(root: Path) -> None:
 
 
 def main(arguments: list[str], *, root: Path = REPO_ROOT) -> int:
-    return run_command(arguments, USAGE, lambda: _run(root), SpotCheckError, logger)
+    return run_command(
+        arguments, PARSER, lambda parsed: _run(root), SpotCheckError, logger
+    )
 
 
 if __name__ == "__main__":

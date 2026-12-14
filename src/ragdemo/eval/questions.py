@@ -22,7 +22,7 @@ from typing import Literal, get_args
 
 from pydantic import BaseModel, ConfigDict, ValidationError
 
-from ragdemo.command import USAGE_EXIT_CODE, run_command
+from ragdemo.command import UniqueValues, command_parser, run_command
 from ragdemo.files import REPO_ROOT, parse_json, problems, sha256
 from ragdemo.ingest.raw import REGIONS, Region
 from ragdemo.ingest.topics import load_topics
@@ -61,10 +61,6 @@ TOPIC_SEPARATE: frozenset[frozenset[str]] = frozenset(
 )
 SAME = "same"
 MANIFEST_COLUMNS = ("slug", "url", "region", "processed_sha256")
-USAGE = (
-    "usage: uv run --locked python -m ragdemo.eval.questions [--complete] SET [SET]"
-    " [SET] (SET is dev, test or test-v2)"
-)
 
 
 class QuestionsError(Exception):
@@ -484,19 +480,15 @@ def _text_key(text: str) -> str:
 
 
 def main(arguments: list[str], *, root: Path = REPO_ROOT) -> int:
-    complete = arguments[:1] == ["--complete"]
-    names = arguments[1:] if complete else arguments
-    if (
-        not 1 <= len(names) <= len(SETS)
-        or len(set(names)) != len(names)
-        or any(name not in SETS for name in names)
-    ):
-        print(USAGE, file=sys.stderr)
-        return USAGE_EXIT_CODE
+    parser = command_parser("ragdemo.eval.questions")
+    parser.add_argument("--complete", action="store_true")
+    parser.add_argument(
+        "sets", metavar="SET", nargs="+", choices=SETS, action=UniqueValues
+    )
     return run_command(
-        [],
-        USAGE,
-        lambda: check_sets(names, complete=complete, root=root),
+        arguments,
+        parser,
+        lambda parsed: check_sets(parsed.sets, complete=parsed.complete, root=root),
         QuestionsError,
         logger,
     )

@@ -278,7 +278,7 @@ def test_main_with_argument(paths, capsys):
     """T-manifest-05: ARCHITECTURE.md §2.6 command: an argument prints the usage
     message on stderr and gives exit code 2; no manifest file is written."""
     assert main(["--all"], **paths) == 2
-    assert capsys.readouterr().err == USAGE + "\n"
+    assert capsys.readouterr().err.startswith(USAGE)
     assert not paths["manifest_path"].exists()
 
 

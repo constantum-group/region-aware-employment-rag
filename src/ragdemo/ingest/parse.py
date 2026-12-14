@@ -22,7 +22,7 @@ from html.parser import HTMLParser
 from pathlib import Path
 from typing import Any, NamedTuple
 
-from ragdemo.command import run_command
+from ragdemo.command import command_parser, run_command
 from ragdemo.files import REPO_ROOT, parse_json, write_atomic
 from ragdemo.ingest.raw import (
     RAW_DIR,
@@ -36,7 +36,8 @@ from ragdemo.ingest.raw import (
 logger = logging.getLogger(__name__)
 
 PROCESSED_DIR = REPO_ROOT / "data" / "processed"
-USAGE = "usage: uv run --locked python -m ragdemo.ingest.parse"
+PARSER = command_parser("ragdemo.ingest.parse")
+USAGE = PARSER.format_usage().strip()
 
 # Both sites publish their pages under the Open Government Licence v3.0 (RAG 2.5).
 LICENCE = "OGL-UK-3.0"
@@ -510,7 +511,9 @@ def run(
 
 
 def main(arguments: list[str], **run_options: Any) -> int:
-    return run_command(arguments, USAGE, lambda: run(**run_options), ParseError, logger)
+    return run_command(
+        arguments, PARSER, lambda parsed: run(**run_options), ParseError, logger
+    )
 
 
 if __name__ == "__main__":
