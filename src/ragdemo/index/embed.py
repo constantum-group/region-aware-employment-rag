@@ -22,7 +22,7 @@ import numpy as np
 from openai import OpenAI
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
-from ragdemo.command import USAGE_EXIT_CODE, run_command
+from ragdemo.command import command_parser, run_command
 from ragdemo.costs import Call, CallLog, CostsError, Prices
 from ragdemo.files import REPO_ROOT, problems, sha256, write_atomic
 from ragdemo.index.chunk import Chunk
@@ -297,14 +297,12 @@ def run(version: str, *, index_dir: Path = Chunk.FOLDER) -> Path:
 
 
 def main(arguments: list[str]) -> int:
-    usage = "usage: uv run --locked python -m ragdemo.index.embed VERSION"
-    if len(arguments) != 1:
-        print(usage, file=sys.stderr)
-        return USAGE_EXIT_CODE
+    parser = command_parser("ragdemo.index.embed")
+    parser.add_argument("version", metavar="VERSION")
     return run_command(
-        [],
-        usage,
-        lambda: run(arguments[0]),
+        arguments,
+        parser,
+        lambda parsed: run(parsed.version),
         (EmbedError, SettingsError, CostsError, ContextError),
         logging.getLogger(__name__),
     )

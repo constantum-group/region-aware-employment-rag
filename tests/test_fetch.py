@@ -452,7 +452,7 @@ def test_argument_gives_usage(capsys):
     """T-fetch-19: an argument prints the usage on stderr and exits with code 2."""
     http = FakeHttp({})
     assert main(["--all"], http=http) == 2
-    assert capsys.readouterr().err.strip() == fetch.USAGE
+    assert capsys.readouterr().err.startswith(fetch.USAGE)
     assert http.calls == []
 
 

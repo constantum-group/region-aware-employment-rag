@@ -16,7 +16,7 @@ from typing import Any, ClassVar, Literal, NamedTuple
 
 from pydantic import BaseModel, ConfigDict, Field, ValidationError, model_validator
 
-from ragdemo.command import run_command
+from ragdemo.command import command_parser, run_command
 from ragdemo.files import REPO_ROOT, problems, read_yaml_model
 
 Purpose = Literal["embed", "answer", "judge", "rerank", "context"]
@@ -190,8 +190,8 @@ def run(prices_path: Path = Prices.FILE, log_path: Path = CallLog.FILE) -> Spend
 def main(arguments: list[str], **options: Any) -> int:
     return run_command(
         arguments,
-        "usage: uv run --locked python -m ragdemo.costs",
-        lambda: run(**options),
+        command_parser("ragdemo.costs"),
+        lambda parsed: run(**options),
         CostsError,
         logging.getLogger(__name__),
     )

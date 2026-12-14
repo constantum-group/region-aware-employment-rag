@@ -18,7 +18,7 @@ from typing import Any, ClassVar
 
 import tiktoken
 
-from ragdemo.command import USAGE_EXIT_CODE, run_command
+from ragdemo.command import command_parser, run_command
 from ragdemo.eval.questions import CorpusSection, QuestionsError, load_corpus
 from ragdemo.files import REPO_ROOT, write_atomic
 from ragdemo.settings import SettingsError, load_config
@@ -37,9 +37,6 @@ class Chunk:
     SEPARATOR: ClassVar[str] = "\n\n"
     PATH_SEPARATOR: ClassVar[str] = " › "
     FILE: ClassVar[str] = "chunks.jsonl"
-    USAGE: ClassVar[str] = (
-        "usage: uv run --locked python -m ragdemo.index.chunk VERSION"
-    )
 
     chunk_id: str
     url: str
@@ -296,13 +293,12 @@ def run(
 
 
 def main(arguments: list[str], **run_options: Any) -> int:
-    if len(arguments) != 1:
-        print(Chunk.USAGE, file=sys.stderr)
-        return USAGE_EXIT_CODE
+    parser = command_parser("ragdemo.index.chunk")
+    parser.add_argument("version", metavar="VERSION")
     return run_command(
-        [],
-        Chunk.USAGE,
-        lambda: run(arguments[0], **run_options),
+        arguments,
+        parser,
+        lambda parsed: run(parsed.version, **run_options),
         (ChunkError, SettingsError, QuestionsError),
         logging.getLogger(__name__),
     )

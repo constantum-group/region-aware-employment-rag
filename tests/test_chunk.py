@@ -144,7 +144,9 @@ def test_command(tmp_path, caplog, capsys):
 
     assert main([]) == 2
     assert main(["baseline", "fixed"]) == 2
-    assert Chunk.USAGE in capsys.readouterr().err
+    assert capsys.readouterr().err.startswith(
+        "usage: uv run --locked python -m ragdemo.index.chunk [-h] VERSION"
+    )
     assert main(["fix9"], index_dir=tmp_path) == 1
     assert "settings: no config for version 'fix9'" in caplog.text
 

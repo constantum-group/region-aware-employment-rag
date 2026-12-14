@@ -23,7 +23,7 @@ from typing import Any, ClassVar, Literal
 from anthropic import Anthropic
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
-from ragdemo.command import USAGE_EXIT_CODE, run_command
+from ragdemo.command import command_parser, run_command
 from ragdemo.costs import Call, CallLog, CostsError, Prices
 from ragdemo.files import REPO_ROOT, problems, sha256, write_atomic
 from ragdemo.index.chunk import Chunk
@@ -325,14 +325,12 @@ def run(
 
 
 def main(arguments: list[str], **run_options: Any) -> int:
-    usage = "usage: uv run --locked python -m ragdemo.index.context VERSION"
-    if len(arguments) != 1:
-        print(usage, file=sys.stderr)
-        return USAGE_EXIT_CODE
+    parser = command_parser("ragdemo.index.context")
+    parser.add_argument("version", metavar="VERSION")
     return run_command(
-        [],
-        usage,
-        lambda: run(arguments[0], **run_options),
+        arguments,
+        parser,
+        lambda parsed: run(parsed.version, **run_options),
         (ContextError, SettingsError, CostsError),
         logging.getLogger(__name__),
     )

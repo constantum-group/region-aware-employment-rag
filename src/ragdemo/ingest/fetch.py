@@ -26,7 +26,7 @@ from urllib.parse import urlsplit
 
 from pydantic import BaseModel, ConfigDict, Field
 
-from ragdemo.command import run_command
+from ragdemo.command import command_parser, run_command
 from ragdemo.files import REPO_ROOT, parse_json, read_yaml_model
 from ragdemo.ingest.raw import (
     RAW_DIR,
@@ -42,7 +42,8 @@ from ragdemo.ingest.topics import TOPICS_CSV, load_topics
 logger = logging.getLogger(__name__)
 
 CONFIG_FILE = REPO_ROOT / "config" / "ingest.yaml"
-USAGE = "usage: uv run --locked python -m ragdemo.ingest.fetch"
+PARSER = command_parser("ragdemo.ingest.fetch")
+USAGE = PARSER.format_usage().strip()
 
 CONTENT_API = "https://www.gov.uk/api/content/"
 PREFIXES = {
@@ -411,7 +412,9 @@ def run(
 
 
 def main(arguments: list[str], **run_options: Any) -> int:
-    return run_command(arguments, USAGE, lambda: run(**run_options), FetchError, logger)
+    return run_command(
+        arguments, PARSER, lambda parsed: run(**run_options), FetchError, logger
+    )
 
 
 if __name__ == "__main__":

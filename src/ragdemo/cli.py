@@ -46,12 +46,12 @@ def show(result: dict[str, Any]) -> str:
 def main(arguments: list[str] | None = None) -> int:
     """Answer the question and print the result. A wrong argument exits with
     code 2 (argparse); a known error is logged and exits with code 1."""
-    commands = parser()
-    parsed = commands.parse_args(arguments)
     return run_command(
-        [],
-        commands.format_usage(),
-        lambda: print(show(answer(parsed.question, parsed.region, parsed.version))),
+        arguments,
+        parser(),
+        lambda parsed: print(
+            show(answer(parsed.question, parsed.region, parsed.version))
+        ),
         (
             AnswerInputError,
             SettingsError,

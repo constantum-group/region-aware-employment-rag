@@ -7,6 +7,7 @@ of the module reads and writes the files. The contract is ARCHITECTURE.md §2.21
 (made as an isolated component, RULES.md §6).
 """
 
+import argparse
 import csv
 import io
 import json
@@ -19,7 +20,7 @@ from typing import NamedTuple
 import numpy
 from pydantic import ValidationError
 
-from ragdemo.command import USAGE_EXIT_CODE, run_command
+from ragdemo.command import command_parser, run_command
 from ragdemo.eval.questions import SETS
 from ragdemo.eval.runner import (
     OUTPUTS_FILE,
@@ -686,11 +687,6 @@ def render_compare_csv(comparison: dict[str, dict[str, Delta]]) -> str:
 TABLE_MD = "table.md"
 TABLE_CSV = "table.csv"
 COMPARE_FOLDER = "compare"
-USAGE = (
-    "usage: uv run --locked python -m ragdemo.eval.table VERSION SET\n"
-    "       uv run --locked python -m ragdemo.eval.table --compare A B SET\n"
-    "(SET is dev, test or test-v2)"
-)
 
 
 class Run(NamedTuple):
@@ -811,26 +807,21 @@ def write_compare(
 
 
 def main(arguments: list[str], *, root: Path = REPO_ROOT) -> int:
-    if len(arguments) == 2 and arguments[1] in SETS:
-        version, set_name = arguments
-        return run_command(
-            [],
-            USAGE,
-            lambda: write_table(version, set_name, root=root),
-            TableError,
-            logger,
-        )
-    if len(arguments) == 4 and arguments[0] == "--compare" and arguments[3] in SETS:
-        _, version_a, version_b, set_name = arguments
-        return run_command(
-            [],
-            USAGE,
-            lambda: write_compare(version_a, version_b, set_name, root=root),
-            TableError,
-            logger,
-        )
-    print(USAGE, file=sys.stderr)
-    return USAGE_EXIT_CODE
+    parser = command_parser("ragdemo.eval.table")
+    runs = parser.add_mutually_exclusive_group(required=True)
+    runs.add_argument("version", metavar="VERSION", nargs="?")
+    runs.add_argument("--compare", nargs=2, metavar=("A", "B"))
+    parser.add_argument("set", metavar="SET", choices=SETS)
+    return run_command(
+        arguments, parser, lambda parsed: _write(parsed, root), TableError, logger
+    )
+
+
+def _write(parsed: argparse.Namespace, root: Path) -> None:
+    if parsed.compare is None:
+        return write_table(parsed.version, parsed.set, root=root)
+    version_a, version_b = parsed.compare
+    return write_compare(version_a, version_b, parsed.set, root=root)
 
 
 if __name__ == "__main__":

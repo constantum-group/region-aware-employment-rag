@@ -165,9 +165,7 @@ def test_cli_errors(fake_build, capsys):
     assert cli.main(["ask", "  "]) == 1
     assert cli.main(["ask", "Question?", "--version", "fix9"]) == 1
     assert fake_build.versions == []
-    with pytest.raises(SystemExit) as stopped:
-        cli.main(["ask", "Question?", "--region", "UK"])
-    assert stopped.value.code == 2
+    assert cli.main(["ask", "Question?", "--region", "UK"]) == 2
 
 
 def test_interface_document_refers_to_the_contract():

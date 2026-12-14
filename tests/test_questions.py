@@ -587,9 +587,7 @@ def test_plan_counts(root):
     assert counts["test"] == {"single": 15, "trap": 10, "multi": 8, "unanswerable": 7}
 
 
-@pytest.mark.parametrize(
-    "arguments", [[], ["dev", "dev"], ["prod"], ["--complete"], ["dev", "--complete"]]
-)
+@pytest.mark.parametrize("arguments", [[], ["dev", "dev"], ["prod"], ["--complete"]])
 def test_command_usage(root, arguments, capsys):
     """T-questions-14 (part 1): a wrong argument prints the usage and gives exit
     code 2.

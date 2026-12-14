@@ -30,7 +30,7 @@ from typing import Any, NamedTuple
 
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
-from ragdemo.command import ERROR_EXIT_CODE, USAGE_EXIT_CODE
+from ragdemo.command import command_parser, run_command
 from ragdemo.contract import ContractError, StreamFunction, check_result
 from ragdemo.eval.frozen import FROZEN_FILES, FrozenError, check_frozen
 from ragdemo.eval.questions import (
@@ -72,10 +72,6 @@ RESULTS_FOLDER = "results"
 OUTPUTS_FILE = "outputs.jsonl"
 RUN_FILE = "run.json"
 SUPERSEDED_FOLDER = "superseded"
-USAGE = (
-    "usage: uv run --locked python -m ragdemo.eval.runner VERSION SET [--force]"
-    " (SET is dev, test or test-v2)"
-)
 
 # git(arguments, root) -> stdout. It raises RunnerError when git fails.
 GitFunction = Callable[[list[str], Path], bytes]
@@ -457,18 +453,17 @@ def _read_outputs(path: Path, label: str, question_list: list[Question]) -> set[
 def main(arguments: list[str], **options: object) -> int:
     """The command. Exit code 0, 1 for an error of the runner, 2 for wrong
     arguments. `options` go to `run` (the tests give a temporary root)."""
-    force = "--force" in arguments
-    names = [argument for argument in arguments if argument != "--force"]
-    if len(names) != 2 or arguments.count("--force") > 1 or names[1] not in SETS:
-        print(USAGE, file=sys.stderr)
-        return USAGE_EXIT_CODE
-    logging.basicConfig(level=logging.INFO, format="%(levelname)s %(message)s")
-    try:
-        run(names[0], names[1], force=force, **options)
-    except RunnerError as problem:
-        logger.error("%s", problem)
-        return ERROR_EXIT_CODE
-    return 0
+    parser = command_parser("ragdemo.eval.runner")
+    parser.add_argument("version", metavar="VERSION")
+    parser.add_argument("set", metavar="SET", choices=SETS)
+    parser.add_argument("--force", action="store_true")
+    return run_command(
+        arguments,
+        parser,
+        lambda parsed: run(parsed.version, parsed.set, force=parsed.force, **options),
+        RunnerError,
+        logger,
+    )
 
 
 if __name__ == "__main__":

@@ -16,7 +16,7 @@ import re
 import sys
 from pathlib import Path
 
-from ragdemo.command import run_command
+from ragdemo.command import command_parser, run_command
 from ragdemo.files import REPO_ROOT, sha256
 
 logger = logging.getLogger(__name__)
@@ -28,7 +28,8 @@ FROZEN_FILES = {
         Path("questions") / "test-v2.jsonl",
     ),
 }
-USAGE = "usage: uv run --locked python -m ragdemo.eval.frozen"
+PARSER = command_parser("ragdemo.eval.frozen")
+USAGE = PARSER.format_usage().strip()
 
 
 class FrozenError(Exception):
@@ -84,7 +85,9 @@ def _run(root: Path) -> None:
 
 
 def main(arguments: list[str], *, root: Path = REPO_ROOT) -> int:
-    return run_command(arguments, USAGE, lambda: _run(root), FrozenError, logger)
+    return run_command(
+        arguments, PARSER, lambda parsed: _run(root), FrozenError, logger
+    )
 
 
 if __name__ == "__main__":

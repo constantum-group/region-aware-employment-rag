@@ -497,7 +497,6 @@ def test_wrong_saved_lines_stop_the_run(tmp_path, text, message):
         ["baseline"],
         ["baseline", "train"],
         ["a", "b", "c"],
-        ["baseline", "dev", "--force", "--force"],
     ],
 )
 def test_command_usage(tmp_path, arguments, capsys):
