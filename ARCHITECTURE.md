@@ -1007,7 +1007,7 @@ The 8 fix keys of §5 (`chunker` to `prompt`) default to their baseline value ("
 | fix5-top8 | `top_k` | 8 | Card RAG 7.6: the fix1 chunks have a mean of 149 tokens (baseline 742), so the top 4 gives about 600 tokens of source text (baseline about 3,000). 8 chunks give about 1,200 tokens (`eval/ablation.md` §5). |
 | fix6 | `answer_effort` | `low` | Card RAG 7.7, D-new-fixedv1-09: less thinking for a lower latency (the answer call is 99.6% of the latency, `eval/ablation.md` §2.5). A model setting, not a RAG fix. Dropped: a reply error in run 1, about 1 s faster (D-new-fixedv1-11, `eval/ablation.md` §2.7). |
 | fix7 | `prompt` | `grounded-v3` | Card RAG 7.9, D-new-fixedv1-12: fix5-top8 with the rule for complete answers (§2.36). |
-| fixed | all keys | the values of `fix7` | D-new-fixedv1-13: selected by the keep rule of D-new-fixedv1-12 on 3 dev runs of 35 questions (`eval/ablation.md` §2.9). Frozen at tag `fixed-v1` (`1c6ed61`) for card RAG 8.1. |
+| fixed | all keys | the values of `fix7` | D-new-fixedv1-13: selected by the keep rule of D-new-fixedv1-12 on 3 dev runs of 35 questions (`eval/ablation.md` §2.9). Frozen at tag `fixed-v1` (`07d3e1a`) for card RAG 8.1. |
 | fix9a | `prompt` | `grounded-v4` | Card RAG 12.5, D-new-fixedv2-07 item B: the reply has no `refused` field (§2.38). fix9a starts from `fixed` (`fix8` = `fixed`, D-new-fixedv2-06). |
 | fix9a | `answer_thinking` | `disabled` | D-new-fixedv2-07 item A: Claude Haiku 5.5 with no thinking (the answer call is 99.6% of the time, about 80% of its output is thinking, `eval/ablation.md` §2.10). `answer_effort` stays `medium`. |
 | fix9b | `prompt` | `grounded-v4` | As fix9a. fix9b starts from `fixed`, not from fix9a. |

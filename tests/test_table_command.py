@@ -25,7 +25,7 @@ DATA = Path(__file__).parent / "data" / "table"
 RUN = {
     "version": "baseline",
     "set": "dev",
-    "git_commit": "6d0f5922ad91941c709c8588d8f9176cc17cd445",
+    "git_commit": "0f9c17b812e0aa09e14a67981e6fa592487cfdbd",
     "changed_files": [],
     "config_sha256": "a8",
     "questions_sha256": "23",

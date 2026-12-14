@@ -2,7 +2,7 @@
 
 Card RAG 7.6. Each fix version is the version before it plus one fix (D-new-fixes-01, ARCHITECTURE.md §2.30 to §2.34 and §5.5). Dev set only (R-08): the test set runs one time for `baseline` and one time for `fixed`.
 
-Status: each version ran on dev on 2026-12-05: `fix4` in card RAG 7.5 (commit `af7e8bc`), the other versions in cards RAG 7.1 to 7.4 (commit `4b11b43`, the same code; `4b11b43` adds only the fix4 results). The owner decided to remove the reranker from `fixed` (D-new-libraries-03, §2.3). The proposal for `config/fixed.yaml` is card RAG 7.6.
+Status: each version ran on dev on 2026-12-05: `fix4` in card RAG 7.5 (commit `039ddcf`), the other versions in cards RAG 7.1 to 7.4 (commit `e69e3e8`, the same code; `e69e3e8` adds only the fix4 results). The owner decided to remove the reranker from `fixed` (D-new-libraries-03, §2.3). The proposal for `config/fixed.yaml` is card RAG 7.6.
 
 ## 1. Versions
 
@@ -40,13 +40,13 @@ Each value comes from `results/<version>/dev/table.csv` (card RAG 5.8). "Δ" is 
 | `fix5` (run 3 of 3) | 0.750    | 0.847        | 12/12      | 11/12         | 12/12                   | 69/94               | 3/3              | 0/12           | 0/4               | 0.000696        | 5763 / 7968            |
 | `fix5-top8` (run 3 of 3) = `fixed` | 0.833 | 0.777 | 12/12 | 12/12         | 12/12                   | 65/86               | 3/3              | 0/12           | 0/4               | 0.000804        | 5995 / 8792            |
 
-The rows `fix5` and `fix5-top8` are the third of 3 runs of each version (§2.4) [run, `results/<version>/dev/table.md`; runs 1 and 2 in `results/<version>/dev/superseded/`; logs `logs/commands/201-dev-runs.txt`, `202-noise-runs.txt`, `203-noise-resume.txt`, 2026-12-05]. Their `run.json` gives commit `e45810b` and the list of the files that were not committed yet. Those files are the code of this card: `logs/commands/202-hashes.txt` has their sha256 at the runs, and the merge commit of card RAG 7.6 has the same code, prompt and config bytes, except `config/fixed.yaml` (the freeze, not used by these runs) and one comment in `src/ragdemo/settings.py` (checked before the merge: `logs/commands/204-verify.txt`, with the file of the runs in `logs/commands/204-settings-at-runs.py`).
+The rows `fix5` and `fix5-top8` are the third of 3 runs of each version (§2.4) [run, `results/<version>/dev/table.md`; runs 1 and 2 in `results/<version>/dev/superseded/`; logs `logs/commands/201-dev-runs.txt`, `202-noise-runs.txt`, `203-noise-resume.txt`, 2026-12-05]. Their `run.json` gives commit `3f18277` and the list of the files that were not committed yet. Those files are the code of this card: `logs/commands/202-hashes.txt` has their sha256 at the runs, and the merge commit of card RAG 7.6 has the same code, prompt and config bytes, except `config/fixed.yaml` (the freeze, not used by these runs) and one comment in `src/ragdemo/settings.py` (checked before the merge: `logs/commands/204-verify.txt`, with the file of the runs in `logs/commands/204-settings-at-runs.py`).
 
-The `baseline` row is the committed run of `results/baseline/dev/table.md` (commit `cbefa6f`, 2026-12-04) [run]. Its values are the judge labels. The owner's reviewed hand labels give correctness 0.750 and wrong-region 0/4 (`eval/judge-check.md`). The same config gave correctness 0.750 and wrong-region 0/4 on its first run (handover 27 v2), so a fix must beat this variation. Compare each fix with this committed run, not with a new baseline run.
+The `baseline` row is the committed run of `results/baseline/dev/table.md` (commit `e102743`, 2026-12-04) [run]. Its values are the judge labels. The owner's reviewed hand labels give correctness 0.750 and wrong-region 0/4 (`eval/judge-check.md`). The same config gave correctness 0.750 and wrong-region 0/4 on its first run (handover 27 v2), so a fix must beat this variation. Compare each fix with this committed run, not with a new baseline run.
 
-The rows `fix1` to `fix3b-top6` are the runs of commit `4b11b43` (2026-12-05) [run, `results/<version>/dev/table.md`, log `logs/commands/191-ablation-start.txt`]. The `fix3b` row is the third of the 3 runs of the rerank test (§2.3). The first two runs are in `results/fix3b/dev/superseded/` and have no scores.
+The rows `fix1` to `fix3b-top6` are the runs of commit `e69e3e8` (2026-12-05) [run, `results/<version>/dev/table.md`, log `logs/commands/191-ablation-start.txt`]. The `fix3b` row is the third of the 3 runs of the rerank test (§2.3). The first two runs are in `results/fix3b/dev/superseded/` and have no scores.
 
-The `fix4` row is the run of commit `af7e8bc` (2026-12-05) [run, `results/fix4/dev/table.md`]. The comparison with `baseline` is in `results/compare/baseline_vs_fix4_dev.md` [run]. That delta holds all four fixes, not the grounded prompt alone (D-new-fixes-01):
+The `fix4` row is the run of commit `039ddcf` (2026-12-05) [run, `results/fix4/dev/table.md`]. The comparison with `baseline` is in `results/compare/baseline_vs_fix4_dev.md` [run]. That delta holds all four fixes, not the grounded prompt alone (D-new-fixes-01):
 - correctness 0.667 → 0.833 (wrong answers 3 → 0; multi 0.333 → 0.833);
 - correct refusals 0/3 → 3/3, with no false refusal (0/12);
 - wrong-region answers 1/4 → 0/4, and other-region sources 1.000 → 0.000 on the trap questions. The baseline 1/4 is a judge error (`eval/judge-check.md`), so this change is not clear;
@@ -186,7 +186,7 @@ Each version ran 3 times on the 35 dev questions (28 answerable: 12 single, 9 tr
 
 - The keep rule of D-new-fixedv1-12 (written before the runs) selects `fix7`: its mean faithfulness (0.864) is higher than the highest `fix5-top8` run (0.861), and each target of §2.6 holds on dev (correct refusals 7/7, wrong region 1 against 2, p95 under 10 s in each run, cost under the baseline's 0.000902).
 - The selection is close: the faithfulness gain is 0.003 above the limit, and the ranges of the runs overlap; the correct score is 0.006 lower; there are fewer partial answers (9 against 16) but more wrong answers (8 against 4); the answers are longer (p50 about 0.9 s more, cost 11% more).
-- `config/fixed.yaml` = `config/fix7.yaml`, frozen at the tag `fixed-v1` (commit `1c6ed61`).
+- `config/fixed.yaml` = `config/fix7.yaml`, frozen at the tag `fixed-v1` (commit `07d3e1a`).
 - The test run of `fixed` (card RAG 8.1) ran one time at `fixed-v1` on 2026-12-06 [run, `results/fixed/test/`]. The comparison with `baseline` and the result of each target of §2.6 are card RAG 8.2 (`results/comparison.md`).
 
 ### 2.10 `fixed` on the 34-question dev set and the `fix8` retrieval sweep (card RAG 12.4, D-new-fixedv1-14, D-new-fixedv2-06)
@@ -230,7 +230,7 @@ Each version ran 3 times on the 35 dev questions (28 answerable: 12 single, 9 tr
 
 ### 2.11 `fix9a` and `fix9b`: answers with no thinking (card RAG 12.5, D-new-fixedv2-07, D-new-fixedv2-09)
 
-Each version ran 3 times on the 34 dev questions at commit `5811dac` [run, `logs/commands/229-fix9a.txt` (fix9a runs 1 to 3; the score of run 3 stopped on an OpenAI HTTP 504 in a judge call), `logs/commands/230-fix9.txt` (score of fix9a run 3, fix9b runs 1 to 3), `results/fix9a/dev/`, `results/fix9b/dev/` and their `superseded/` folders, 2026-12-07]. The retrieval and the chunks are those of `fixed` (`cmp` of `chunks.jsonl`: same bytes), so each difference comes from the answer call. `fixed` is the reference of §2.10.
+Each version ran 3 times on the 34 dev questions at commit `b29d4ef` [run, `logs/commands/229-fix9a.txt` (fix9a runs 1 to 3; the score of run 3 stopped on an OpenAI HTTP 504 in a judge call), `logs/commands/230-fix9.txt` (score of fix9a run 3, fix9b runs 1 to 3), `results/fix9a/dev/`, `results/fix9b/dev/` and their `superseded/` folders, 2026-12-07]. The retrieval and the chunks are those of `fixed` (`cmp` of `chunks.jsonl`: same bytes), so each difference comes from the answer call. `fixed` is the reference of §2.10.
 
 | Mean of 3 runs (spread) | `fixed` (§2.10) | `fix9a` (Haiku 5.5, no thinking) | `fix9b` (Sonnet 5.5, no thinking) | Target (D-new-fixedv2-03) |
 | --- | --- | --- | --- | --- |
@@ -268,7 +268,7 @@ Each version ran 3 times on the 34 dev questions at commit `5811dac` [run, `logs
 | vector | 26 | 23 | 59 | 4 / 3 | — | `d-trap-08` |
 | both | 27 | 25 | 51 | 6 / 4 | `d-single-07` | — |
 
-**Dev runs.** 3 runs of `fix9b` and 3 of `fix10` (`context_use: keyword`) on the 34 dev questions, one after the other on 2026-12-08, at commit `bd5aa6c` with the fix10 files not yet committed (their sha256 was the same before and after the runs, `logs/commands/243-hashes.txt`) [run, `243-runs.txt`, `244-resume.txt`, `results/fix9b/dev/`, `results/fix10/dev/` and their `superseded/` folders]. The OpenAI judge stopped on HTTP 429 (no credits) in the score of `fix10` run 2; after new credits, the score went on from the judge cache (`244-resume.txt`).
+**Dev runs.** 3 runs of `fix9b` and 3 of `fix10` (`context_use: keyword`) on the 34 dev questions, one after the other on 2026-12-08, at commit `a7d8781` with the fix10 files not yet committed (their sha256 was the same before and after the runs, `logs/commands/243-hashes.txt`) [run, `243-runs.txt`, `244-resume.txt`, `results/fix9b/dev/`, `results/fix10/dev/` and their `superseded/` folders]. The OpenAI judge stopped on HTTP 429 (no credits) in the score of `fix10` run 2; after new credits, the score went on from the judge cache (`244-resume.txt`).
 
 | Mean of 3 runs (spread) | `fix9b` (2026-12-08) | `fix10` | Target (D-new-fixedv2-03) |
 | --- | --- | --- | --- |
@@ -353,7 +353,7 @@ The chunks of fix5 are the chunks of fix1, so the embedding cache makes the inde
 
 ## 6. Unsupported citations of `fix4` (handover 32, item 5)
 
-Source: the 21 citation pairs with the label `not_supported` in `results/fix4/dev/scores.jsonl` (commit `4b11b43`), read with the reason of the judge. No API call. Each pair has one cause; the cause is a judgement of one person from the claim and the reason [run, 2026-12-05].
+Source: the 21 citation pairs with the label `not_supported` in `results/fix4/dev/scores.jsonl` (commit `e69e3e8`), read with the reason of the judge. No API call. Each pair has one cause; the cause is a judgement of one person from the claim and the reason [run, 2026-12-05].
 
 | Cause | Pairs | Questions | Fault of the answer? | Change that is necessary |
 | ----- | ----- | --------- | -------------------- | ------------------------ |
@@ -369,7 +369,7 @@ Proposal (PROPOSED, the owner decides with the step runs): if the step runs do n
 
 ## 7. The test run: `baseline` and `fixed` (card RAG 8.2)
 
-Source: `results/comparison.md`, written by `make compare A=baseline B=fixed SET=test` from the one test run of each version (R-08): `baseline` at `325e8fe` (2026-12-05), `fixed` at `1c6ed61` (tag `fixed-v1`, 2026-12-06), both with `forced: false` [run, contributor's laptop, 2026-12-07]. No API call. The pipeline does not change after this section (R-08).
+Source: `results/comparison.md`, written by `make compare A=baseline B=fixed SET=test` from the one test run of each version (R-08): `baseline` at `24dc58e` (2026-12-05), `fixed` at `07d3e1a` (tag `fixed-v1`, 2026-12-06), both with `forced: false` [run, contributor's laptop, 2026-12-07]. No API call. The pipeline does not change after this section (R-08).
 
 ### 7.1 The targets of §2.6
 
@@ -404,7 +404,7 @@ The targets were written before the test run (D-new-fixedv1-08). They do not cha
 
 ## 8. The test-v2 runs: `baseline`, `fixed` and `fixed-v2` (card RAG 12.7)
 
-Source: the one `test-v2` run of each version (card RAG 12.6, D-new-fixedv2-02, D-new-testv2-01): `results/baseline/test-v2/`, `results/fixed/test-v2/`, `results/fixed-v2/test-v2/`, all at `17e39d3` with `forced: false` (2026-12-08), and the comparisons of the three pairs, `results/compare/baseline_vs_fixed_test-v2.md`, `fixed_vs_fixed-v2_test-v2.md` and `baseline_vs_fixed-v2_test-v2.md` (`make compare`, no API call) [run, contributor's laptop, 2026-12-09]. `test-v2` has 40 new questions (33 answerable: 15 single, 10 trap, 8 multi; 7 unanswerable). The versions do not change after this section.
+Source: the one `test-v2` run of each version (card RAG 12.6, D-new-fixedv2-02, D-new-testv2-01): `results/baseline/test-v2/`, `results/fixed/test-v2/`, `results/fixed-v2/test-v2/`, all at `fc71b9b` with `forced: false` (2026-12-08), and the comparisons of the three pairs, `results/compare/baseline_vs_fixed_test-v2.md`, `fixed_vs_fixed-v2_test-v2.md` and `baseline_vs_fixed-v2_test-v2.md` (`make compare`, no API call) [run, contributor's laptop, 2026-12-09]. `test-v2` has 40 new questions (33 answerable: 15 single, 10 trap, 8 multi; 7 unanswerable). The versions do not change after this section.
 
 ### 8.1 The targets of D-new-fixedv2-03
 

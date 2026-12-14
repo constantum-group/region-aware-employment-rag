@@ -1,7 +1,7 @@
 {
   "version": "baseline",
   "set": "test-v2",
-  "git_commit": "17e39d34aba00991faa43ba50eff8de4d7bb8e2c",
+  "git_commit": "fc71b9b5bcc7bedb53c867f1250398c6366f3df5",
   "changed_files": [],
   "config_sha256": "02deac40642532776df422571ebe52274e2c86247210a81d5d3585fda3e17981",
   "questions_sha256": "e05d4578050438daff0c1d9ebfbfe3b94a78200c42fb96bbc819a3f14fddf4f9",

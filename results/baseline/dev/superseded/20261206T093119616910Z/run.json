@@ -1,7 +1,7 @@
 {
   "version": "baseline",
   "set": "dev",
-  "git_commit": "ca598d3d3efd7a45c8a4e03b3d22fce47dab77d4",
+  "git_commit": "de770be49397eae5a5f3c7707bdbf6e970ff05c8",
   "changed_files": [
     "DECISIONS.md"
   ],

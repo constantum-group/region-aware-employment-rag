@@ -10,7 +10,7 @@ These hand labels check the judge. They do not give a metric value (D-new-eval-0
 
 ## What was checked
 
-- Run: the baseline dev run of commit `cbefa6f` (`results/baseline/dev/`), 15 questions. The judge labels are in `results/baseline/dev/scores.jsonl`.
+- Run: the baseline dev run of commit `e102743` (`results/baseline/dev/`), 15 questions. The judge labels are in `results/baseline/dev/scores.jsonl`.
 - Judge labels (ARCHITECTURE.md §2.19):
   - correctness (`correct`, `partial`, `wrong`): the 12 answerable answers;
   - refusal (`refused`, `hedged`, `answered`): the 15 answers;
@@ -112,7 +112,7 @@ None.
 On the trap questions, `fixed-v2` goes from 0.550 (4 / 3 / 3) to 0.750 (6 / 3 / 1); `fixed` stays 0.800. These hand labels check the judge. The published numbers stay the judge numbers (D-new-eval-04).
 
 ### Method
-- Run: the one `test-v2` run of each version (`results/fixed/test-v2/`, `results/fixed-v2/test-v2/`, commit `17e39d3`).
+- Run: the one `test-v2` run of each version (`results/fixed/test-v2/`, `results/fixed-v2/test-v2/`, commit `fc71b9b`).
 - Checked: each answerable answer that the judge did not label `correct` (9 of `fixed`, 10 of `fixed-v2`). The `correct` labels were not checked.
 - The agent read each answer with the question, the gold answer, the judge reason and the text of the cited source, and proposed a label. The owner accepted each proposal. Not blind.
 
