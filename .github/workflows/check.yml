@@ -6,4 +6,25 @@ on:
 
 jobs:
   company-check:
-    uses: constantum-group/claude-files/.github/workflows/company-check.yml@main
+    name: company-check / check
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - uses: actions/create-github-app-token@v3
+        id: token
+        with:
+          client-id: ${{ vars.COMPANY_CHECK_CLIENT_ID }}
+          private-key: ${{ secrets.COMPANY_CHECK_PRIVATE_KEY }}
+          repositories: claude-files
+          permission-contents: read
+      - uses: actions/checkout@v7
+        with:
+          repository: constantum-group/claude-files
+          token: ${{ steps.token.outputs.token }}
+          path: .company
+          persist-credentials: false
+      - uses: ./.company/.github/actions/company-check
