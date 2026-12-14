@@ -9,7 +9,7 @@
 		}
 	},
 	"enabledPlugins": {
-		"claude-files@constantum": true
+		"company-standard@constantum": true
 	},
 	"hooks": {
 		"UserPromptSubmit": [
